@@ -4,7 +4,7 @@ import { Badge, Button } from './ui'
 
 /** "Charge to 100% once": lift the charge limit for one full charge. */
 export function FullOnce({ compact = false }: { compact?: boolean }) {
-  const { data: st, setData } = usePoll<FullOnceState>('/battery/full-once', 20000)
+  const { data: st, setData, refresh: refreshFullOnce } = usePoll<FullOnceState>('/battery/full-once', 20000)
   const { refresh } = useSettings()
   const toast = useToast()
   if (!st?.available) return null
@@ -16,6 +16,7 @@ export function FullOnce({ compact = false }: { compact?: boolean }) {
       refresh()
     } catch (e) {
       toast('error', (e as Error).message)
+      refreshFullOnce()
     }
   }
   if (compact) {

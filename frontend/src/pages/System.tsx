@@ -14,7 +14,7 @@ type SystemInfo = {
 
 const CHECKER = 'https://www.asus.com/support/warranty-status-inquiry/'
 
-function WarrantyCard({ s, onSaved }: { s: SystemInfo; onSaved: (v: SystemInfo) => void }) {
+function WarrantyCard({ s, onSaved, onError }: { s: SystemInfo; onSaved: (v: SystemInfo) => void; onError: () => void }) {
   const toast = useToast()
   const w = s.warranty
   const [editing, setEditing] = useState(false)
@@ -26,6 +26,7 @@ function WarrantyCard({ s, onSaved }: { s: SystemInfo; onSaved: (v: SystemInfo) 
       toast('ok', msg)
     } catch (e) {
       toast('error', (e as Error).message)
+      onError()
     }
   }
   const daysLeft = w ? Math.ceil((new Date(w.end).getTime() - Date.now()) / 86400000) : 0
@@ -65,7 +66,7 @@ function WarrantyCard({ s, onSaved }: { s: SystemInfo; onSaved: (v: SystemInfo) 
 }
 
 export function System() {
-  const { data: s, setData } = usePoll<SystemInfo>('/system', 30000)
+  const { data: s, setData, refresh } = usePoll<SystemInfo>('/system', 30000)
   if (!s) return <div className="page"><Card><p className="muted">Loading…</p></Card></div>
   const rows: [string, React.ReactNode][] = [
     ['Model', `${s.vendor ?? ''} ${s.model ?? ''}`],
@@ -80,7 +81,7 @@ export function System() {
   ]
   return (
     <div className="page">
-      <WarrantyCard s={s} onSaved={setData} />
+      <WarrantyCard s={s} onSaved={setData} onError={refresh} />
       <Card title="This laptop">
         <table className="table kv"><tbody>
           {rows.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v ?? '—'}</td></tr>)}

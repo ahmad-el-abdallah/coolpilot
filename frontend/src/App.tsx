@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { api, type Setting } from './api'
 import { SearchPalette, type SearchItem } from './components/SearchPalette'
-import { SettingsContext, ToastContext, type Toast } from './hooks'
+import { SettingsContext, ToastContext, usePoll, type Toast } from './hooks'
 import { Alerts } from './pages/Alerts'
 import { Battery } from './pages/Battery'
 import { Dashboard } from './pages/Dashboard'
@@ -85,7 +85,8 @@ const pageFromHash = (): PageId => {
 
 export default function App() {
   const [page, setPage] = useState<PageId>(pageFromHash)
-  const [settings, setSettings] = useState<Setting[]>([])
+  const { data: settingsData, setData: setSettings, refresh } = usePoll<Setting[]>('/settings', 10000)
+  const settings = settingsData ?? []
   const [toasts, setToasts] = useState<Toast[]>([])
   const [search, setSearch] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
@@ -129,10 +130,6 @@ export default function App() {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'error' ? 7000 : 3000)
   }, [])
 
-  const refresh = useCallback(async () => {
-    try { setSettings(await api.get<Setting[]>('/settings')) } catch (e) { toast('error', (e as Error).message) }
-  }, [toast])
-  useEffect(() => { refresh() }, [refresh])
   useEffect(() => {
     api.get<{ device: string }>('/system').then((d) => setDevice(d.device)).catch(() => {})
   }, [])
@@ -140,7 +137,7 @@ export default function App() {
   const set = useCallback(async (key: string, value: unknown) => {
     try {
       const updated = await api.post<Setting>(`/settings/${key}`, { value })
-      setSettings((all) => all.map((s) => (s.key === key ? updated : s)))
+      setSettings((all) => (all ?? []).map((s) => (s.key === key ? updated : s)))
       toast('ok', `${updated.label} updated`)
       if (key === 'platform_profile' || key === 'cpu_boost') refresh() // firmware changes related values
       return true

@@ -55,6 +55,7 @@ export function Report() {
       refresh()
     } catch (e) {
       toast('error', (e as Error).message)
+      refresh()
     }
   }
 
@@ -66,6 +67,7 @@ export function Report() {
       refresh()
     } catch (e) {
       toast('error', (e as Error).message)
+      refresh()
     }
   }
 

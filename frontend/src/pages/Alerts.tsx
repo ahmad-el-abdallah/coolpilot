@@ -6,7 +6,7 @@ import { usePoll, useToast } from '../hooks'
 const when = (ts: number) => new Date(ts * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 export function Alerts() {
-  const { data, setData } = usePoll<AlertsState>('/alerts', 15000)
+  const { data, setData, refresh } = usePoll<AlertsState>('/alerts', 15000)
   const toast = useToast()
   const [testing, setTesting] = useState(false)
 
@@ -17,6 +17,7 @@ export function Alerts() {
       return true
     } catch (e) {
       toast('error', (e as Error).message)
+      refresh()
       return false
     }
   }

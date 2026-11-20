@@ -44,7 +44,7 @@ function PointerRow({ id, label, side, onCommit }: {
 
 export function Input() {
   const { data: pointer, setData: setPointer, refresh: refreshPointer } = usePoll<PointerState>('/pointer', 15000)
-  const { data: inputLua, setData: setInputLua } = usePoll<HyprInputLua>('/pointer/input-lua', 30000)
+  const { data: inputLua, setData: setInputLua, refresh: refreshInputLua } = usePoll<HyprInputLua>('/pointer/input-lua', 30000)
   const { data: kbd, setData: setKbd, refresh: refreshKbd } = usePoll<KeyboardRgbState>('/keyboard', 15000)
   const toast = useToast()
   const [draft, setDraft] = useState<{ mode: KeyboardRgbMode; rgb: [number, number, number]; speed: number } | null>(null)
@@ -59,6 +59,7 @@ export function Input() {
       toast('ok', updated.backup ? `Applied - previous file backed up to ${updated.backup}` : 'Applied')
     } catch (e) {
       toast('error', (e as Error).message)
+      refreshInputLua()
     }
   }
 

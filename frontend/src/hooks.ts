@@ -18,7 +18,9 @@ export function usePoll<T>(path: string, ms: number) {
     const id = setInterval(() => {
       if (document.visibilityState === 'visible') refresh()
     }, ms)
-    return () => clearInterval(id)
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVisible) }
   }, [refresh, ms])
   return { data, error, refresh, setData }
 }

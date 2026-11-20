@@ -46,6 +46,7 @@ export function Fans() {
       else toast('ok', mode === 'default' ? 'Fans back to factory default' : 'Stability fan curve on — kept after reboot and mode changes')
     } catch (e) {
       toast('error', (e as Error).message)
+      refresh()
     } finally {
       setBusy(false)
     }
