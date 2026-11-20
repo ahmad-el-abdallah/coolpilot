@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { api, type Setting } from './api'
 import { SearchPalette, type SearchItem } from './components/SearchPalette'
 import { SettingsContext, ToastContext, type Toast } from './hooks'
@@ -63,6 +63,16 @@ const PAGES = [
   { id: 'system', label: 'System & warranty', icon: 'ⓘ', keywords: 'serial bios warranty info model' },
 ] as const
 type PageId = (typeof PAGES)[number]['id']
+
+const NAV_SECTIONS: { label: string; pageIds: PageId[] }[] = [
+  { label: 'Performance', pageIds: ['dashboard', 'stability', 'power'] },
+  { label: 'Hardware', pageIds: ['fans', 'gpu', 'battery', 'input', 'displays', 'workspaces'] },
+  { label: 'Automation', pageIds: ['profiles', 'alerts'] },
+  { label: 'Diagnostics & history', pageIds: ['history', 'report', 'diagnostics'] },
+  { label: 'System', pageIds: ['system'] },
+]
+
+const PAGE_BY_ID = Object.fromEntries(PAGES.map((p) => [p.id, p])) as Record<PageId, (typeof PAGES)[number]>
 
 const GROUP_PAGE: Record<Setting['group'], PageId> = {
   power: 'power', cpu: 'power', gpu: 'gpu', battery: 'battery', display: 'battery',
@@ -193,10 +203,18 @@ export default function App() {
             <div className="brand"><span className="logo">C</span><div><b>CoolPilot</b><small title={device}>{device || '…'}</small></div></div>
             <button className="search-btn" onClick={() => setSearch(true)}>⌕ Search <kbd>Ctrl K</kbd></button>
             <nav>
-              {PAGES.map((p) => (
-                <a key={p.id} href={`#/${p.id}`} className={p.id === page ? 'active' : ''} onClick={(e) => { e.preventDefault(); go(p.id) }}>
-                  <span className="icon">{p.icon}</span>{p.label}
-                </a>
+              {NAV_SECTIONS.map((section) => (
+                <Fragment key={section.label}>
+                  <h3 className="nav-section-label">{section.label}</h3>
+                  {section.pageIds.map((id) => {
+                    const p = PAGE_BY_ID[id]
+                    return (
+                      <a key={p.id} href={`#/${p.id}`} className={p.id === page ? 'active' : ''} onClick={(e) => { e.preventDefault(); go(p.id) }}>
+                        <span className="icon">{p.icon}</span>{p.label}
+                      </a>
+                    )
+                  })}
+                </Fragment>
               ))}
             </nav>
           </aside>
