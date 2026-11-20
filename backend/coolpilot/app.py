@@ -12,7 +12,7 @@ import time
 from flask import Flask, jsonify, request, send_from_directory
 
 from . import alerts, backup, battery, blackbox, diag, fanmode, profiles, report, security, stability
-from .hw import fans, gpu, keyboard_rgb, pointer, sensors, sysfs
+from .hw import fans, gpu, keyboard_rgb, monitors, pointer, sensors, sysfs, workspaces
 from .hw.device import device_name
 
 DIST = os.environ.get(
@@ -196,6 +196,39 @@ def create_app(token: str | None = None) -> Flask:
         try:
             return jsonify(pointer.set(kind, float(body["value"])))
         except (pointer.PointerError, TypeError, ValueError) as e:
+            return _err(str(e))
+
+    @app.get("/api/monitors")
+    def api_monitors():
+        return jsonify(monitors.describe())
+
+    @app.post("/api/monitors/arrange")
+    def api_monitors_arrange():
+        body = request.get_json(silent=True) or {}
+        try:
+            return jsonify(monitors.arrange(body.get("monitors", [])))
+        except monitors.MonitorError as e:
+            return _err(str(e))
+
+    @app.get("/api/workspaces")
+    def api_workspaces():
+        return jsonify(workspaces.describe())
+
+    @app.post("/api/workspaces/switch")
+    def api_workspaces_switch():
+        body = request.get_json(silent=True) or {}
+        try:
+            return jsonify(workspaces.switch(int(body["workspace"])))
+        except (workspaces.WorkspaceError, KeyError, TypeError, ValueError) as e:
+            return _err(str(e))
+
+    @app.post("/api/workspaces/move")
+    def api_workspaces_move():
+        body = request.get_json(silent=True) or {}
+        try:
+            return jsonify(workspaces.move(str(body.get("address", "")),
+                                           int(body["workspace"]), bool(body.get("follow", False))))
+        except (workspaces.WorkspaceError, KeyError, TypeError, ValueError) as e:
             return _err(str(e))
 
     @app.get("/api/keyboard")

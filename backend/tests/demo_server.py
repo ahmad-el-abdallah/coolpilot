@@ -25,7 +25,7 @@ os.environ["COOLPILOT_PORT"] = str(PORT)
 os.environ["COOLPILOT_DIST"] = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist")
 
 from coolpilot import alerts, blackbox, diag, profiles, stability  # noqa: E402
-from coolpilot.hw import gpu, pointer  # noqa: E402
+from coolpilot.hw import gpu, monitors, pointer, workspaces  # noqa: E402
 
 NOW = time.time()
 DAY = 86400
@@ -178,6 +178,76 @@ def fake_pointer() -> None:
         "available": True, "content": content, "path": "~/.config/hypr/input.lua", "backup": "input.lua.bak.example"}
 
 
+def fake_monitors() -> None:
+    """Monitor arrangement comes from the logged-in Hyprland session, not sysfs
+    (see hw/monitors.py) - fake it too, same reason as fake_pointer()."""
+    state = {
+        "eDP-1": {"name": "eDP-1", "description": "Built-in display", "width": 1920, "height": 1080,
+                  "refresh_rate": 144.0, "x": 0, "y": 0, "scale": 1.0, "transform": 0, "focused": True,
+                  "disabled": False, "mirror_of": None, "available_modes": ["1920x1080@144.00", "1920x1080@60.00"]},
+        "HDMI-A-1": {"name": "HDMI-A-1", "description": "External monitor", "width": 1920, "height": 1080,
+                     "refresh_rate": 60.0, "x": 1920, "y": 0, "scale": 1.0, "transform": 0, "focused": False,
+                     "disabled": False, "mirror_of": None, "available_modes": ["1920x1080@60.00"]},
+    }
+
+    def describe():
+        return {"available": True, "monitors": list(state.values())}
+
+    def arrange(layout):
+        for item in layout:
+            cur = state.setdefault(item["name"], {"name": item["name"], "description": None,
+                                                   "width": 1920, "height": 1080, "available_modes": []})
+            cur.update({"x": item.get("x", cur.get("x", 0)), "y": item.get("y", cur.get("y", 0)),
+                       "scale": item.get("scale", cur.get("scale", 1.0)),
+                       "transform": item.get("transform", cur.get("transform", 0)),
+                       "disabled": not item.get("enabled", True),
+                       "mirror_of": item.get("mirror_of")})
+        return describe()
+
+    monitors.describe = describe
+    monitors.arrange = arrange
+
+
+def fake_workspaces() -> None:
+    """Workspace/window state comes from the logged-in Hyprland session - fake
+    it too, same reason as fake_pointer()."""
+    windows = {
+        1: [{"address": "0xaaa1", "title": "CoolPilot", "class": "brave-browser", "floating": False},
+            {"address": "0xaaa2", "title": "~/coolpilot", "class": "foot", "floating": False}],
+        2: [{"address": "0xaaa3", "title": "Spotify", "class": "spotify", "floating": False}],
+    }
+    active = {"id": 1}
+
+    def describe():
+        return {"available": True, "workspaces": [
+            {"id": n, "monitor": "eDP-1" if n % 2 else "HDMI-A-1", "active": n == active["id"],
+             "windows": windows.get(n, [])}
+            for n in range(1, 11)]}
+
+    def switch(workspace):
+        active["id"] = workspace
+        return describe()
+
+    def move(address, workspace, follow=False):
+        found = None
+        for ws in list(windows):
+            keep = []
+            for w in windows[ws]:
+                if w["address"] == address:
+                    found = w
+                else:
+                    keep.append(w)
+            windows[ws] = keep
+        windows.setdefault(workspace, []).append(found or {"address": address, "title": "window", "class": "", "floating": False})
+        if follow:
+            active["id"] = workspace
+        return describe()
+
+    workspaces.describe = describe
+    workspaces.switch = switch
+    workspaces.move = move
+
+
 def fake_settings() -> None:
     profiles.save_current("Uni lectures", "Silent and cool for long days on battery")
     stability.turn_on()
@@ -221,6 +291,8 @@ def main() -> None:
                             "vram_used": 412.0, "vram_total": 8188.0, "pstate": "P8", "driver": "580.95"}
     alerts.sessions = lambda: [(1000, "/nonexistent")]   # looks logged in; nothing can be shown
     fake_pointer()
+    fake_monitors()
+    fake_workspaces()
     fake_blackbox()
     fake_settings()
     blackbox._last = {"ts": time.time(), "gpu_temp": 47.0, "gpu_state": "active"}

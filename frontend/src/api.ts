@@ -138,6 +138,23 @@ export type HyprInputLua = { available: boolean; content: string | null; path: s
 export type KeyboardRgbMode = 'static' | 'breathing' | 'color_cycle' | 'strobe'
 export type KeyboardRgbState = { available: boolean; mode: KeyboardRgbMode; rgb: [number, number, number]; speed: number }
 
+export type MonitorInfo = {
+  name: string; description: string | null
+  width: number; height: number; refresh_rate: number | null
+  x: number; y: number; scale: number; transform: number
+  focused: boolean; disabled: boolean; mirror_of: string | null
+  available_modes: string[]
+}
+export type MonitorsState = { available: boolean; monitors: MonitorInfo[] }
+export type MonitorArrangeItem = {
+  name: string; enabled: boolean; x: number; y: number; mode: string
+  scale: number; transform: number; primary: boolean; mirror_of: string | null
+}
+
+export type WorkspaceWindow = { address: string; title: string; class: string; floating: boolean }
+export type WorkspaceSlot = { id: number; monitor: string | null; active: boolean; windows: WorkspaceWindow[] }
+export type WorkspacesState = { available: boolean; workspaces: WorkspaceSlot[] }
+
 export type BackupInfo = {
   device: string | null; exported: number | null; this_device: string
   profiles: string[]; stability_items: number; stability_on?: boolean; preferences: string[]; warnings: string[]

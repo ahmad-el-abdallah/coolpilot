@@ -57,6 +57,18 @@ session is logged in, so `coolpilot/desktop.py` reaches into that user's own D-B
 socket (the same way `alerts.py` delivers a desktop notification) to read and set it. See
 `coolpilot/hw/pointer.py`.
 
+Monitor arrangement (`coolpilot/hw/monitors.py`) and the workspace switcher (`coolpilot/hw/workspaces.py`)
+reach into the session the same way, Hyprland only (no Sway/GNOME/KDE/X11 branch, unlike pointer.py).
+Monitors persist into `~/.config/hypr/monitors.lua` (`hl.monitor({...})` calls - the same native-Lua
+mechanism `input.lua` already uses) with the same backup/reload/rollback safety net as
+`pointer.set_hypr_input_lua()`; workspace switching is pure live `hyprctl dispatch` with nothing to
+persist. Two things learned the hard way, from testing against a real session rather than the
+wiki: this Hyprland build's `dispatch` CLI takes a Lua expression (`hl.dsp.focus({workspace="3"})`,
+`hl.dsp.window.move({workspace="3", follow=false, window="address:0x..."})`), not the classic
+comma-separated form; and a monitor's enabled state needs an explicit `disabled = true`/`false` field
+every time (`mode = "disable"`, the classic `.conf` syntax, is rejected, and Hyprland remembers the
+disabled state across calls that don't mention the field at all).
+
 Crash/boot history (`diag.crash_history()`) normally comes from `journalctl`. On a system with no
 systemd-journald (OpenRC: Alpine, Gentoo, Artix, Devuan...) it falls back to the black box's own
 data instead (`blackbox.boots_from_samples()`): a boot with no "clean shutdown" marker - written by
@@ -77,6 +89,8 @@ backend/            Flask API (Python)
   coolpilot/hw/             sysfs settings whitelist, sensors, fans, GPU, keyboard RGB
   coolpilot/desktop.py      reach into a logged-in user's session (D-Bus, compositor) from root
   coolpilot/hw/pointer.py   touchpad/mouse sensitivity per desktop (Hyprland, Sway, GNOME, KDE, X11)
+  coolpilot/hw/monitors.py   Hyprland monitor arrangement (position/resolution/primary/mirror) -> monitors.lua
+  coolpilot/hw/workspaces.py Hyprland workspace switch/move windows, live only, nothing persisted
   coolpilot/profiles.py     profiles, apply order, boot / resume re-apply, factory reset
   coolpilot/stability.py    configurable Stability mode
   coolpilot/fanmode.py      Default / Stability / Custom fan mode that sticks

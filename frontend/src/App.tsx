@@ -8,6 +8,7 @@ import { Dashboard } from './pages/Dashboard'
 import { Diagnostics } from './pages/Diagnostics'
 import { Fans } from './pages/Fans'
 import { Gpu } from './pages/Gpu'
+import { Displays } from './pages/Displays'
 import { History } from './pages/History'
 import { Input } from './pages/Input'
 import { Power } from './pages/Power'
@@ -15,6 +16,7 @@ import { Profiles } from './pages/Profiles'
 import { Report } from './pages/Report'
 import { Stability } from './pages/Stability'
 import { System } from './pages/System'
+import { Workspaces } from './pages/Workspaces'
 
 // monochrome bolt: the ⚡ character is drawn as a colour emoji by most fonts
 const Bolt = () => (
@@ -30,6 +32,19 @@ const BellIcon = () => (
   </svg>
 )
 
+const DisplaysIcon = () => (
+  <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true">
+    <path fill="currentColor" fillRule="evenodd" clipRule="evenodd"
+      d="M1 4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V4zm2 0h10v8H3V4zm8 11h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-1h2v1h8v-3h-3v-2z" />
+  </svg>
+)
+
+const WorkspacesIcon = () => (
+  <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true">
+    <path fill="currentColor" d="M3 4h7v7H3V4zm0 9h7v7H3v-7zm9-9h7v7h-7V4zm0 9h7v7h-7v-7z" />
+  </svg>
+)
+
 const PAGES = [
   { id: 'dashboard', label: 'Dashboard', icon: '◉', keywords: 'home overview sensors temperature live stability' },
   { id: 'stability', label: 'Stability mode', icon: '⛨', keywords: 'stability safe workaround freeze crash protect configure preset cool' },
@@ -38,6 +53,8 @@ const PAGES = [
   { id: 'gpu', label: 'GPU', icon: '▣', keywords: 'nvidia rtx graphics' },
   { id: 'battery', label: 'Battery & Display', icon: '▭', keywords: 'charge limit brightness keyboard backlight screen' },
   { id: 'input', label: 'Input & Keyboard', icon: '⌨', keywords: 'touchpad mouse pointer speed sensitivity keyboard rgb color backlight lighting aura effect' },
+  { id: 'displays', label: 'Displays', icon: <DisplaysIcon />, keywords: 'monitor screen resolution arrangement position primary mirror extend hyprland' },
+  { id: 'workspaces', label: 'Workspaces', icon: <WorkspacesIcon />, keywords: 'workspace switch move window desktop hyprland' },
   { id: 'profiles', label: 'Profiles & backup', icon: '☰', keywords: 'save preset boot startup backup restore export import file reinstall' },
   { id: 'alerts', label: 'Alerts', icon: <BellIcon />, keywords: 'alerts notifications notify desktop popup warning hot temperature crash' },
   { id: 'history', label: 'History & black box', icon: '◷', keywords: 'history chart graph black box recorder crash timeline temperature over time' },
@@ -154,6 +171,8 @@ export default function App() {
     items.push({ id: 'pointer-mouse', title: 'Mouse speed', hint: 'Input & Keyboard', keywords: 'mouse pointer sensitivity slow fast', run: () => go('input', 'pointer-mouse') })
     items.push({ id: 'keyboard-rgb', title: 'Keyboard lighting color & effect', hint: 'Input & Keyboard', keywords: 'rgb color effect static breathing strobe aura', run: () => go('input', 'keyboard-rgb') })
     items.push({ id: 'hypr-input-lua', title: 'Download Hyprland input.lua', hint: 'Input & Keyboard', keywords: 'hyprland lua export share omarchy config download', run: () => go('input', 'hypr-input-lua') })
+    items.push({ id: 'display-canvas', title: 'Arrange displays', hint: 'Displays', keywords: 'monitor screen resolution drag position mirror primary', run: () => go('displays', 'display-canvas') })
+    items.push({ id: 'workspace-grid', title: 'Switch or move windows between workspaces', hint: 'Workspaces', keywords: 'workspace window move switch desktop', run: () => go('workspaces', 'workspace-grid') })
     action('a-full-once', 'Charge to 100% once', 'battery full trip charge limit 100', () => api.post('/battery/full-once', { enabled: true }), 'Charging to 100% once')
     items.push({ id: 'last-crash', title: 'What happened in the last crash', hint: 'History', keywords: 'black box freeze crash reset recording', run: () => go('history') })
     items.push({ id: 'repair-report', title: 'Make a repair report (PDF)', hint: 'Repair report', keywords: 'asus warranty service center print pdf', run: () => go('report') })
@@ -194,6 +213,8 @@ export default function App() {
             {page === 'gpu' && <Gpu />}
             {page === 'battery' && <Battery />}
             {page === 'input' && <Input />}
+            {page === 'displays' && <Displays />}
+            {page === 'workspaces' && <Workspaces />}
             {page === 'profiles' && <Profiles />}
             {page === 'alerts' && <Alerts />}
             {page === 'history' && <History />}

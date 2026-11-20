@@ -43,6 +43,10 @@ cool and steady to reduce freezes until it is repaired.
     <td><img src="docs/screenshots/alerts.png" alt="Alerts page: desktop alerts with a switch for each one"><br><sub><b>Alerts</b>: desktop notifications, each one can be switched off</sub></td>
   </tr>
   <tr>
+    <td><img src="docs/screenshots/displays.png" alt="Displays page: drag-and-drop monitor arrangement, resolution, primary and mirror, Hyprland only"><br><sub><b>Displays</b>: drag-and-drop monitor arrangement, like Windows' display settings</sub></td>
+    <td><img src="docs/screenshots/workspaces.png" alt="Workspaces page: a grid of 10 Hyprland workspaces with window cards you can drag between them"><br><sub><b>Workspaces</b>: switch workspaces or drag windows between them, without leaving CoolPilot</sub></td>
+  </tr>
+  <tr>
     <td colspan="2"><img src="docs/screenshots/report.png" alt="Repair report for the service center"><br><sub><b>Repair report</b>: everything the service center needs, as PDF or HTML</sub></td>
   </tr>
 </table>
@@ -62,6 +66,8 @@ cool and steady to reduce freezes until it is repaired.
 | **GPU** | NVIDIA Dynamic Boost and temperature target, live GPU stats (doesn't wake a sleeping GPU). |
 | **Battery & Display** | Charge limit (e.g. 80%, sticks across reboot like the Fans page mode), battery health, screen brightness, keyboard backlight, panel overdrive. |
 | **Input & Keyboard** | Touchpad and mouse sensitivity, applied straight to your desktop session (Hyprland, Sway, GNOME, KDE Plasma or X11 — whichever is running). On Hyprland, export your `input.lua` to share with other Omarchy users or apply one someone shared with you. Keyboard RGB: color (swatches or a picker), effect (static, breathing, color cycle, strobe) and speed, on ASUS keyboards that expose it. |
+| **Displays** *(Hyprland only)* | Drag-and-drop monitor arrangement, like Windows' display settings: reposition monitors (edges snap to each other), enable/disable one, pick its resolution, set which is primary, or mirror one onto another. Written straight into `~/.config/hypr/monitors.lua`, with an automatic backup and rollback if the new arrangement doesn't reload cleanly. |
+| **Workspaces** *(Hyprland only)* | See all 10 workspaces and their windows at a glance. Click one to switch to it, or drag a window card to move it to another workspace (including an empty one) without jumping your view away from what you're doing. |
 | **Alerts** | Desktop notifications when the CPU gets too hot, when Stability mode turns off, and after a freeze or unexpected restart. Turn all alerts off at once or each one separately, set the temperature threshold, send a test alert, and see recent alerts. Works with any desktop that shows notifications (GNOME, KDE, Hyprland/mako, Sway, …). |
 | **Profiles & backup** | Built-in Stability, Quiet, Balanced, Performance, **Gaming** (Turbo, full boost, highest power limits the firmware allows, maximum GPU boost, cooler fan curve) and **Factory defaults** (Balanced on battery, Turbo on the charger, switching by itself). Save your own, apply them, or set one to apply at every boot. **Export all settings to one file** and import them after a reinstall, on another distro or on another laptop (values are fitted to the new machine's limits). |
 | **History & black box** | An always-on recorder writes temperatures, load, fans and power to disk every 2 s. After a freeze or reset you see **what the laptop was doing in its last 2 minutes**, plus charts over 6 hours to 90 days with crash markers and Stability-mode periods. |
@@ -124,6 +130,7 @@ X11 / Wayland / ES2 builds — any of them works.
 | CPU boost switch | AMD (`amd-pstate` / `acpi-cpufreq`) or Intel (`intel_pstate`) |
 | Keyboard RGB color/effect | `kbd_rgb_mode` (asus-wmi, most TUF/ROG models) — write-only, so CoolPilot remembers the last value it set |
 | Touchpad/mouse sensitivity | a supported desktop session: Hyprland and Sway are applied directly; GNOME and KDE Plasma persist on their own; X11 falls back to `xinput` |
+| Displays & Workspaces pages | a Hyprland session — not available on Sway, GNOME, KDE Plasma or X11 |
 
 Not supported: distros whose init system is neither systemd nor OpenRC (e.g. Void/runit,
 s6, dinit), and NixOS through the installer (paths like `/opt` and `/etc/systemd/system` —
