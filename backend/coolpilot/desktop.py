@@ -35,10 +35,14 @@ def sessions() -> list[tuple[int, str]]:
 
 
 def run_as_user(uid: int, rundir: str, cmd: list[str], extra_env: dict | None = None,
-                 timeout: float = 5) -> subprocess.CompletedProcess | None:
+                 timeout: float = 5, wait: bool = True) -> subprocess.CompletedProcess | None:
     """Run cmd inside uid's session (its XDG_RUNTIME_DIR/D-Bus bus), as that user
     when we're root. Returns None if the uid/home can't be resolved or the
-    command can't be started."""
+    command can't be started.
+
+    wait=False launches a detached, long-lived process (e.g. a daemon) instead
+    of waiting for it to exit - there's nothing meaningful to capture, so this
+    always returns None on success too."""
     try:
         home = pwd.getpwuid(uid).pw_dir
         gid = pwd.getpwuid(uid).pw_gid
@@ -49,6 +53,13 @@ def run_as_user(uid: int, rundir: str, cmd: list[str], extra_env: dict | None = 
     if extra_env:
         env.update(extra_env)
     as_user = {"user": uid, "group": gid, "extra_groups": []} if os.geteuid() == 0 and uid != 0 else {}
+    if not wait:
+        try:
+            subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True, **as_user)
+        except OSError:
+            pass
+        return None
     try:
         return subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=timeout, **as_user)
     except (OSError, subprocess.SubprocessError):

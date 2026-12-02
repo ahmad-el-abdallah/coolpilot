@@ -12,7 +12,7 @@ import time
 from flask import Flask, jsonify, request, send_from_directory
 
 from . import alerts, backup, battery, blackbox, diag, fanmode, profiles, report, security, stability
-from .hw import fans, gpu, keyboard_rgb, monitors, pointer, sensors, sysfs, workspaces
+from .hw import fans, gpu, keyboard_rgb, monitors, nightlight, pointer, sensors, sysfs, workspaces
 from .hw.device import device_name
 
 DIST = os.environ.get(
@@ -244,6 +244,22 @@ def create_app(token: str | None = None) -> Flask:
         except (keyboard_rgb.KeyboardError, TypeError, ValueError) as e:
             return _err(str(e))
         return jsonify(keyboard_rgb.state())
+
+    @app.get("/api/nightlight")
+    def api_nightlight():
+        return jsonify(nightlight.describe())
+
+    @app.post("/api/nightlight")
+    def api_nightlight_set():
+        body = request.get_json(silent=True) or {}
+        try:
+            return jsonify(nightlight.set_mode(
+                str(body.get("mode")),
+                permanent_temp=body.get("permanent_temp"),
+                day_temp=body.get("day_temp"), day_time=body.get("day_time"),
+                night_temp=body.get("night_temp"), night_time=body.get("night_time")))
+        except (nightlight.NightLightError, TypeError, ValueError) as e:
+            return _err(str(e))
 
     @app.post("/api/fans/<int:fan>")
     def api_fan(fan):

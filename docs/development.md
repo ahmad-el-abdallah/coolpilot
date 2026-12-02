@@ -69,6 +69,39 @@ comma-separated form; and a monitor's enabled state needs an explicit `disabled 
 every time (`mode = "disable"`, the classic `.conf` syntax, is rejected, and Hyprland remembers the
 disabled state across calls that don't mention the field at all).
 
+Night Light (`coolpilot/hw/nightlight.py`) drives Hyprland's `hyprsunset` daemon, a separate
+process from Hyprland itself with its own plain config format: `~/.config/hypr/hyprsunset.conf`
+holds one or more `profile { time = HH:MM; identity = true | temperature = N }` blocks, and
+`hyprctl hyprsunset <request>` is a live IPC path (`temperature <N>` sets it, bare `temperature`
+queries it, `identity` turns the filter off) that never touches that file. Unlike monitors.lua,
+hyprsunset has no reload command - the file is only read at process startup - so CoolPilot is the
+only source of truth for mode/schedule (hyprsunset can't report either back, same situation as
+`keyboard_rgb.py`), replayed by `nightlight.enforce()` at boot/resume. It isn't started by default:
+CoolPilot launches it detached (`setsid uwsm-app -- hyprsunset`, the same way Omarchy's own
+`omarchy-toggle-nightlight` does) when needed, and resends a temperature until it actually sticks
+(a freshly-started daemon briefly re-applies its own config-file default and can silently override
+a value set right after starting it - this race is documented in Omarchy's own script). The daemon
+is killed and restarted whenever the config file's content actually changes *and* it's already
+running - not just on a schedule change: confirmed live that a daemon started with one profile, with
+its file then edited in place to a different value with no restart, applies the stale in-memory
+value at the next scheduled time regardless of what's now on disk (a profile at `22:09` kept showing
+the original `3500` after the file was rewritten to `2200` without a restart). So even a plain
+permanent-mode temperature tweak needs a restart once something is already running, since the old
+`00:00` profile would otherwise re-fire at the next midnight. Off pushes `identity` for an immediate
+effect and then stops the daemon outright, rather than leaving it running with stale profiles that
+could silently re-assert a tint later.
+
+`enforce()` can't be the whole story for surviving a reboot: it runs as root at boot/resume, before
+a desktop session necessarily exists, so it has nothing to reach when nobody's logged in yet. The
+real fix is `o.launch_on_start("hyprsunset")`, added to `~/.config/hypr/autostart.lua` whenever mode
+isn't "off" (removed again when it is) - the documented Hyprland autostart hook (confirmed against
+`helpers.lua`'s own `o.launch_on_start` implementation), so hyprsunset launches itself and loads the
+already-persisted config fresh on every later Hyprland start, with no CoolPilot service involved.
+Also confirmed live: hyprsunset loads *every* `profile{}` block in the file, not just CoolPilot's -
+Omarchy's own shipped default block kept competing with CoolPilot's schedule at its own time
+otherwise - so any profile block outside CoolPilot's marked region gets commented out (backed up
+first) whenever mode isn't "off".
+
 Crash/boot history (`diag.crash_history()`) normally comes from `journalctl`. On a system with no
 systemd-journald (OpenRC: Alpine, Gentoo, Artix, Devuan...) it falls back to the black box's own
 data instead (`blackbox.boots_from_samples()`): a boot with no "clean shutdown" marker - written by
@@ -91,6 +124,7 @@ backend/            Flask API (Python)
   coolpilot/hw/pointer.py   touchpad/mouse sensitivity per desktop (Hyprland, Sway, GNOME, KDE, X11)
   coolpilot/hw/monitors.py   Hyprland monitor arrangement (position/resolution/primary/mirror) -> monitors.lua
   coolpilot/hw/workspaces.py Hyprland workspace switch/move windows, live only, nothing persisted
+  coolpilot/hw/nightlight.py Hyprland night light (blue-light filter) via hyprsunset -> hyprsunset.conf, Off/Permanent/Schedule
   coolpilot/profiles.py     profiles, apply order, boot / resume re-apply, factory reset
   coolpilot/stability.py    configurable Stability mode
   coolpilot/fanmode.py      Default / Stability / Custom fan mode that sticks

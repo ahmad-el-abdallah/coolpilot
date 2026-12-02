@@ -11,6 +11,7 @@ import { Gpu } from './pages/Gpu'
 import { Displays } from './pages/Displays'
 import { History } from './pages/History'
 import { Input } from './pages/Input'
+import { NightLight } from './pages/NightLight'
 import { Power } from './pages/Power'
 import { Profiles } from './pages/Profiles'
 import { Report } from './pages/Report'
@@ -45,6 +46,13 @@ const WorkspacesIcon = () => (
   </svg>
 )
 
+// monochrome crescent moon: 🌙 is a colour emoji in most fonts
+const NightLightIcon = () => (
+  <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true">
+    <path fill="currentColor" d="M20.7 15.9A8.7 8.7 0 0 1 9.1 4.3a1 1 0 0 0-1.2-1.3A10 10 0 1 0 22 17.1a1 1 0 0 0-1.3-1.2z" />
+  </svg>
+)
+
 const PAGES = [
   { id: 'dashboard', label: 'Dashboard', icon: '◉', keywords: 'home overview sensors temperature live stability' },
   { id: 'stability', label: 'Stability mode', icon: '⛨', keywords: 'stability safe workaround freeze crash protect configure preset cool' },
@@ -55,6 +63,7 @@ const PAGES = [
   { id: 'input', label: 'Input & Keyboard', icon: '⌨', keywords: 'touchpad mouse pointer speed sensitivity keyboard rgb color backlight lighting aura effect' },
   { id: 'displays', label: 'Displays', icon: <DisplaysIcon />, keywords: 'monitor screen resolution arrangement position primary mirror extend hyprland' },
   { id: 'workspaces', label: 'Workspaces', icon: <WorkspacesIcon />, keywords: 'workspace switch move window desktop hyprland' },
+  { id: 'nightlight', label: 'Night Light', icon: <NightLightIcon />, keywords: 'blue light filter hyprsunset warm screen color temperature schedule night' },
   { id: 'profiles', label: 'Profiles & backup', icon: '☰', keywords: 'save preset boot startup backup restore export import file reinstall' },
   { id: 'alerts', label: 'Alerts', icon: <BellIcon />, keywords: 'alerts notifications notify desktop popup warning hot temperature crash' },
   { id: 'history', label: 'History & black box', icon: '◷', keywords: 'history chart graph black box recorder crash timeline temperature over time' },
@@ -66,7 +75,7 @@ type PageId = (typeof PAGES)[number]['id']
 
 const NAV_SECTIONS: { label: string; pageIds: PageId[] }[] = [
   { label: 'Performance', pageIds: ['dashboard', 'stability', 'power'] },
-  { label: 'Hardware', pageIds: ['fans', 'gpu', 'battery', 'input', 'displays', 'workspaces'] },
+  { label: 'Hardware', pageIds: ['fans', 'gpu', 'battery', 'input', 'displays', 'workspaces', 'nightlight'] },
   { label: 'Automation', pageIds: ['profiles', 'alerts'] },
   { label: 'Diagnostics & history', pageIds: ['history', 'report', 'diagnostics'] },
   { label: 'System', pageIds: ['system'] },
@@ -180,6 +189,7 @@ export default function App() {
     items.push({ id: 'hypr-input-lua', title: 'Download Hyprland input.lua', hint: 'Input & Keyboard', keywords: 'hyprland lua export share omarchy config download', run: () => go('input', 'hypr-input-lua') })
     items.push({ id: 'display-canvas', title: 'Arrange displays', hint: 'Displays', keywords: 'monitor screen resolution drag position mirror primary', run: () => go('displays', 'display-canvas') })
     items.push({ id: 'workspace-grid', title: 'Switch or move windows between workspaces', hint: 'Workspaces', keywords: 'workspace window move switch desktop', run: () => go('workspaces', 'workspace-grid') })
+    items.push({ id: 'nightlight-page', title: 'Night Light (blue light filter)', hint: 'Night Light', keywords: 'blue light filter hyprsunset warm temperature schedule night', run: () => go('nightlight') })
     action('a-full-once', 'Charge to 100% once', 'battery full trip charge limit 100', () => api.post('/battery/full-once', { enabled: true }), 'Charging to 100% once')
     items.push({ id: 'last-crash', title: 'What happened in the last crash', hint: 'History', keywords: 'black box freeze crash reset recording', run: () => go('history') })
     items.push({ id: 'repair-report', title: 'Make a repair report (PDF)', hint: 'Repair report', keywords: 'asus warranty service center print pdf', run: () => go('report') })
@@ -230,6 +240,7 @@ export default function App() {
             {page === 'input' && <Input />}
             {page === 'displays' && <Displays />}
             {page === 'workspaces' && <Workspaces />}
+            {page === 'nightlight' && <NightLight />}
             {page === 'profiles' && <Profiles />}
             {page === 'alerts' && <Alerts />}
             {page === 'history' && <History />}

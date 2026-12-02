@@ -155,6 +155,16 @@ export type WorkspaceWindow = { address: string; title: string; class: string; f
 export type WorkspaceSlot = { id: number; monitor: string | null; active: boolean; windows: WorkspaceWindow[] }
 export type WorkspacesState = { available: boolean; workspaces: WorkspaceSlot[] }
 
+export type NightLightMode = 'off' | 'permanent' | 'schedule'
+export type NightLightState = {
+  available: boolean; daemon_running: boolean; live_temp: number | null
+  mode: NightLightMode
+  permanent_temp: number
+  day_temp: number; day_time: string
+  night_temp: number; night_time: string
+}
+export type NightLightResult = NightLightState & { restarted: boolean }
+
 export type BackupInfo = {
   device: string | null; exported: number | null; this_device: string
   profiles: string[]; stability_items: number; stability_on?: boolean; preferences: string[]; warnings: string[]

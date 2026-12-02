@@ -340,7 +340,7 @@ def apply_boot(reapply: bool = False) -> dict:
     the charger is plugged/unplugged): Stability mode if it's on, else the last
     applied profile, else the boot one. The fan mode and charge limit are always put back."""
     from . import battery, fanmode, stability
-    from .hw import keyboard_rgb
+    from .hw import keyboard_rgb, nightlight
     cfg = config()
     results: dict = {}
     if reapply and stability.is_on():
@@ -354,6 +354,7 @@ def apply_boot(reapply: bool = False) -> dict:
             results = apply(name)
     results.update(fanmode.enforce())
     results.update(keyboard_rgb.enforce())
+    results.update(nightlight.enforce())
     results.update(battery.enforce_boot_limit())
     return results
 
