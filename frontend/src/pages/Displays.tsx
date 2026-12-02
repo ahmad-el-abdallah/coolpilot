@@ -12,12 +12,30 @@ function modeSize(mode: string, fallback: [number, number]): [number, number] {
   return m ? [Number(m[1]), Number(m[2])] : fallback
 }
 
+/** The mode string (as it appears in available_modes, e.g. "1920x1080@60.00Hz")
+ * that matches what's actually running right now - not just the first option
+ * in the list - so a draft starts from the monitor's real current Hz instead
+ * of silently resetting it. Matches by nearest Hz rather than an exact string,
+ * since the live refresh rate and the mode list can round slightly differently. */
+function currentMode(m: MonitorInfo): string {
+  if (m.refresh_rate == null) return m.available_modes[0] ?? 'preferred'
+  let best: string | null = null
+  let bestDiff = Infinity
+  for (const mo of m.available_modes) {
+    const parsed = /^(\d+)x(\d+)@([\d.]+)Hz$/.exec(mo)
+    if (!parsed || Number(parsed[1]) !== m.width || Number(parsed[2]) !== m.height) continue
+    const diff = Math.abs(Number(parsed[3]) - m.refresh_rate)
+    if (diff < bestDiff) { best = mo; bestDiff = diff }
+  }
+  return best ?? m.available_modes[0] ?? 'preferred'
+}
+
 function draftFrom(monitors: MonitorInfo[], primary: string | null): Record<string, MonitorArrangeItem> {
   const out: Record<string, MonitorArrangeItem> = {}
   for (const m of monitors) {
     out[m.name] = {
       name: m.name, enabled: !m.disabled, x: m.x, y: m.y,
-      mode: m.available_modes[0] ?? 'preferred', scale: m.scale, transform: m.transform,
+      mode: currentMode(m), scale: m.scale, transform: m.transform,
       primary: primary ? m.name === primary : m.focused, mirror_of: m.mirror_of,
     }
   }
