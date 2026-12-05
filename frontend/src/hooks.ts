@@ -60,6 +60,7 @@ export const fmt = {
   w: (v?: number | null) => (v == null ? '—' : `${v.toFixed(1)} W`),
   pct: (v?: number | null) => (v == null ? '—' : `${Math.round(v)}%`),
   rpm: (v?: number | null) => (v == null ? '—' : `${v} rpm`),
+  mem: (mb?: number | null) => (mb == null ? '—' : mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`),
 }
 
 export function tempTone(t?: number | null): 'good' | 'warn' | 'bad' | undefined {

@@ -6,6 +6,7 @@ import { Alerts } from './pages/Alerts'
 import { Battery } from './pages/Battery'
 import { Dashboard } from './pages/Dashboard'
 import { Diagnostics } from './pages/Diagnostics'
+import { Docker } from './pages/Docker'
 import { Fans } from './pages/Fans'
 import { Gpu } from './pages/Gpu'
 import { Displays } from './pages/Displays'
@@ -61,6 +62,13 @@ const ChipIcon = () => (
   </svg>
 )
 
+// monochrome whale: 🐳 is a colour emoji in most fonts
+const DockerIcon = () => (
+  <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true">
+    <path fill="currentColor" d="M20 6h-3.6c-.3-.8-.9-1.4-1.6-1.7-.5-.2-1-.2-1.5-.1C11.8 4 10 5.2 9 6.6 8.2 5.4 7 4.5 5.5 4c-.8-.3-1.5-.2-2.1.2C2.6 4.7 1.5 5.9 1 7.2.5 8.5.5 10 1.5 11c.3.3.7.5 1.1.5H2v8H1v2h22v-2h-1v-8h-1.5c.4 0 .8-.2 1.1-.5 1-1 1-2.5.5-3.8zM7 10c0-1.1.9-2 2-2s2 .9 2 2-.9 2-2 2-2-.9-2-2zm10 0c0-1.1.9-2 2-2s2 .9 2 2-.9 2-2 2-2-.9-2-2z"/>
+  </svg>
+)
+
 const PAGES = [
   { id: 'dashboard', label: 'Dashboard', icon: '◉', keywords: 'home overview sensors temperature live stability' },
   { id: 'stability', label: 'Stability mode', icon: '⛨', keywords: 'stability safe workaround freeze crash protect configure preset cool' },
@@ -73,6 +81,7 @@ const PAGES = [
   { id: 'workspaces', label: 'Workspaces', icon: <WorkspacesIcon />, keywords: 'workspace switch move window desktop hyprland' },
   { id: 'nightlight', label: 'Night Light', icon: <NightLightIcon />, keywords: 'blue light filter hyprsunset warm screen color temperature schedule night' },
   { id: 'processes', label: 'Processes', icon: <ChipIcon />, keywords: 'memory ram process top htop clean drop caches' },
+  { id: 'docker', label: 'Docker', icon: <DockerIcon />, keywords: 'container docker compose start stop restart logs resources cpu memory' },
   { id: 'profiles', label: 'Profiles & backup', icon: '☰', keywords: 'save preset boot startup backup restore export import file reinstall' },
   { id: 'alerts', label: 'Alerts', icon: <BellIcon />, keywords: 'alerts notifications notify desktop popup warning hot temperature crash' },
   { id: 'history', label: 'History & black box', icon: '◷', keywords: 'history chart graph black box recorder crash timeline temperature over time' },
@@ -84,7 +93,7 @@ type PageId = (typeof PAGES)[number]['id']
 
 const NAV_SECTIONS: { label: string; pageIds: PageId[] }[] = [
   { label: 'Performance', pageIds: ['dashboard', 'stability', 'power'] },
-  { label: 'Hardware', pageIds: ['fans', 'gpu', 'battery', 'input', 'displays', 'workspaces', 'nightlight', 'processes'] },
+  { label: 'Hardware', pageIds: ['fans', 'gpu', 'battery', 'input', 'displays', 'workspaces', 'nightlight', 'processes', 'docker'] },
   { label: 'Automation', pageIds: ['profiles', 'alerts'] },
   { label: 'Diagnostics & history', pageIds: ['history', 'report', 'diagnostics'] },
   { label: 'System', pageIds: ['system'] },
@@ -209,6 +218,8 @@ export default function App() {
     items.push({ id: 'crash-test', title: 'Run a crash test', hint: 'Diagnostics', keywords: 'stress test freeze cpu ram gpu', run: () => go('diagnostics') })
     items.push({ id: 'processes-page', title: 'Memory processes & clean RAM', hint: 'Processes', keywords: 'memory ram process top htop clean drop caches free', run: () => go('processes') })
     action('a-clean-ram', 'Clean RAM (drop caches)', 'memory ram clean drop caches free', () => api.post('/processes/clean', {}), 'RAM caches dropped')
+    items.push({ id: 'docker-page', title: 'Docker containers', hint: 'Docker', keywords: 'container docker compose start stop restart logs resources cpu memory', run: () => go('docker') })
+    items.push({ id: 'docker-stats', title: 'Docker resource usage', hint: 'Docker', keywords: 'docker stats cpu memory network disk', run: () => go('docker') })
     return items
   }, [settings, go, toast, refresh])
 
@@ -253,6 +264,7 @@ export default function App() {
             {page === 'workspaces' && <Workspaces />}
             {page === 'nightlight' && <NightLight />}
             {page === 'processes' && <Processes />}
+            {page === 'docker' && <Docker />}
             {page === 'profiles' && <Profiles />}
             {page === 'alerts' && <Alerts />}
             {page === 'history' && <History />}

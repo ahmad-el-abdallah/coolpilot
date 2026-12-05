@@ -126,6 +126,25 @@ for t in stress-ng glmark2; do command -v "$t" >/dev/null || missing+=("$t"); do
 if ((${#missing[@]})); then warn "optional, for crash tests: ${missing[*]}  →  $(hint tools)"; else ok "crash-test tools (stress-ng, glmark2)"; fi
 command -v powerprofilesctl >/dev/null && ok "powerprofilesctl" || warn "powerprofilesctl not found — performance mode is written directly"
 
+# ------------------------------------------------------------------ Docker
+if command -v docker >/dev/null; then
+  ok "Docker CLI found"
+  if [[ $INIT == systemd ]] && systemctl is-active --quiet docker 2>/dev/null; then
+    ok "Docker daemon running (systemd)"
+  elif [[ $INIT == openrc ]] && rc-service docker status 2>/dev/null | grep -q started; then
+    ok "Docker daemon running (OpenRC)"
+  else
+    warn "Docker daemon not running — start with: sudo systemctl start docker (or rc-service docker start)"
+  fi
+  if [[ -S /var/run/docker.sock ]]; then
+    ok "Docker socket accessible at /var/run/docker.sock"
+  else
+    warn "Docker socket not found at /var/run/docker.sock — Docker management will not work"
+  fi
+else
+  warn "Docker not installed — Docker management will be unavailable"
+fi
+
 # ------------------------------------------------------------------ conflicting tools
 is_running() {
   if [[ $INIT == systemd ]]; then systemctl is-active --quiet "$1" 2>/dev/null
@@ -181,7 +200,7 @@ if [[ ! -x $DEST/venv/bin/python ]] || ! "$DEST/venv/bin/python" -c 'import sys;
   rm -rf "$DEST/venv"
   "$PYTHON" -m venv "$DEST/venv"
 fi
-"$DEST/venv/bin/python" -m pip install --quiet --disable-pip-version-check --upgrade "flask>=3.0" "waitress>=3.0"
+"$DEST/venv/bin/python" -m pip install --quiet --disable-pip-version-check --upgrade "flask>=3.0" "waitress>=3.0" "docker>=7.0"
 command -v restorecon >/dev/null && restorecon -R "$DEST" 2>/dev/null || true   # SELinux (Fedora)
 
 echo "==> coolpilot command (/usr/local/bin/coolpilot)"

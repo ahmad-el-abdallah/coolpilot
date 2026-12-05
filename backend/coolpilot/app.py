@@ -12,7 +12,7 @@ import time
 from flask import Flask, jsonify, request, send_from_directory
 
 from . import alerts, backup, battery, blackbox, diag, fanmode, profiles, report, security, stability
-from .hw import fans, gpu, keyboard_rgb, monitors, nightlight, pointer, processes, sensors, sysfs, workspaces
+from .hw import docker, fans, gpu, keyboard_rgb, monitors, nightlight, pointer, processes, sensors, sysfs, workspaces
 from .hw.device import device_name
 
 DIST = os.environ.get(
@@ -255,6 +255,71 @@ def create_app(token: str | None = None) -> Flask:
         except RuntimeError as e:
             return _err(str(e))
         return jsonify(result)
+
+    # ------------------------------------------------------------------ docker
+    @app.get("/api/docker/containers")
+    def api_docker_containers():
+        all_param = request.args.get("all", "true").lower() == "true"
+        try:
+            containers = docker.list_containers(all_param)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify([c.to_dict() for c in containers])
+
+    @app.get("/api/docker/containers/<container_id>")
+    def api_docker_inspect(container_id):
+        try:
+            info = docker.inspect_container(container_id)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(info)
+
+    @app.post("/api/docker/containers/<container_id>/start")
+    def api_docker_start(container_id):
+        try:
+            result = docker.start_container(container_id)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/containers/<container_id>/stop")
+    def api_docker_stop(container_id):
+        timeout = int(request.args.get("timeout", "10"))
+        try:
+            result = docker.stop_container(container_id, timeout)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/containers/<container_id>/restart")
+    def api_docker_restart(container_id):
+        try:
+            result = docker.restart_container(container_id)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/containers/<container_id>/restart-policy")
+    def api_docker_restart_policy(container_id):
+        body = request.get_json(silent=True) or {}
+        policy = str(body.get("policy", "unless-stopped"))
+        try:
+            result = docker.set_restart_policy(container_id, policy)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.get("/api/docker/stats")
+    def api_docker_stats():
+        try:
+            stats = docker.get_stats()
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify([s.to_dict() for s in stats])
+
+    @app.get("/api/docker/available")
+    def api_docker_available():
+        return jsonify({"available": docker.available()})
 
     @app.get("/api/keyboard")
     def api_keyboard():

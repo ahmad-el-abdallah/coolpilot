@@ -189,3 +189,15 @@ export type CleanResult = {
   before: Record<string, number>
   after: Record<string, number>
 }
+
+export type DockerContainer = {
+  id: string; name: string; image: string; status: string; state: string
+  ports: string[]; created: string; restart_policy: string; labels: Record<string, string>
+}
+
+export type DockerStats = {
+  id: string; name: string; cpu_percent: number; memory_usage_mb: number
+  memory_limit_mb: number; memory_percent: number; network_rx_mb: number
+  network_tx_mb: number; block_read_mb: number; block_write_mb: number
+  pids: number; timestamp: number
+}
