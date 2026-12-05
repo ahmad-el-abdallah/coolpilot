@@ -1,5 +1,10 @@
 # Development
 
+> ⚠️ **After any code changes**: Run `sudo ./install.sh` to rebuild and reinstall.
+> - Backend changes: installs updated Python code to `/opt/coolpilot/backend/`
+> - Frontend changes: runs `npm run build` (needs Node 20.19+/22.12+) and copies `dist/` to `/opt/coolpilot/frontend/dist/`
+> - Restarts the `coolpilot` service
+
 ```bash
 # backend tests (use a fake sysfs tree - safe to run anywhere)
 cd backend && uv run pytest          # or: python -m venv .venv && pip install flask waitress pytest

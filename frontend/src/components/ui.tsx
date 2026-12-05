@@ -119,12 +119,12 @@ export function Badge({ children, tone }: { children: ReactNode; tone?: 'good' |
   return <span className={`badge ${tone ?? ''}`}>{children}</span>
 }
 
-export function Button({ children, onClick, kind = 'default', disabled, type = 'button', title }: {
+export function Button({ children, onClick, kind = 'default', disabled, type = 'button', title, size }: {
   children: ReactNode; onClick?: () => void; kind?: 'default' | 'primary' | 'danger' | 'ghost'
-  disabled?: boolean; type?: 'button' | 'submit'; title?: string
+  disabled?: boolean; type?: 'button' | 'submit'; title?: string; size?: 'sm' | 'md'
 }) {
   return (
-    <button type={type} className={`btn ${kind}`} onClick={onClick} disabled={disabled} title={title}>
+    <button type={type} className={`btn ${kind} ${size ? `btn-${size}` : ''}`} onClick={onClick} disabled={disabled} title={title}>
       {children}
     </button>
   )

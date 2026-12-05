@@ -1,0 +1,187 @@
+# Pages Reference (17)
+
+All pages accessible via sidebar navigation or `Ctrl+K` search.
+
+---
+
+## 1. Dashboard
+**Live overview** with sparklines (90s history):
+- **Stability mode** hero card — toggle on/off
+- **CPU** — temp, clock, usage, load
+- **GPU** — temp, power, usage (shows 💤 when suspended)
+- **Battery** — charge, draw, health, "Charge to 100% once" widget
+- **Cooling** — CPU/GPU fan RPM, SSD temp
+- **Memory (RAM)** — used/total/available %, module temps, usage sparkline
+- **Quick mode switch** — Stability, Quiet, Balanced, Performance, Gaming
+- **Factory reset** — modal with options
+
+---
+
+## 2. Stability Mode
+**Configurable protections** against freezes/resets:
+- **Sections**: Heat, CPU, Limits, GPU, Battery, Fans
+- Each item: enable/disable, customize value, see recommended
+- **Live apply**: changes take effect immediately while Stability is on
+- **Disable item** → restores pre-Stability value
+- **Fans**: enable/disable + choose preset (stability/silent/balanced/cool/max)
+- **Boot toggle**: apply Stability at startup
+- **Status badges**: applied / different / off / firmware / unsupported
+
+---
+
+## 3. Power & CPU
+**Performance mode & CPU tuning**:
+- Platform profile (Silent/Quiet/Balanced/Performance/Turbo)
+- CPU boost on/off
+- CPU max/min frequency (MHz)
+- CPU energy preference (power/balance_performance/performance)
+- CPU power limits (PL1/PL2/PL3 in watts) — from asus-armoury
+- Shows 🔒 when firmware locks range (on battery)
+
+---
+
+## 4. Fans
+**Custom fan curves** (ASUS hwmon `asus_custom_fan_curve`):
+- **2 fans**: CPU fan, GPU fan
+- **8-point curves**: temp (°C) vs PWM (0-255), must be monotonic
+- **Presets**: stability, silent, balanced, cool, max
+- **Modes**: Default (factory), Stability (anti-freeze), Custom (user)
+- **Visual editor**: drag points, real-time preview
+- **Reset** → factory curves
+
+---
+
+## 5. GPU
+**NVIDIA GPU limits** (asus-armoury):
+- GPU Dynamic Boost (watts) — extra power borrowed from CPU budget
+- GPU temperature target (°C) — throttles to stay under
+- Shows current power state, temp, watts, usage, P-state
+- 🔒 when locked on battery (Dynamic Boost = 0W)
+
+---
+
+## 6. Battery & Display
+- **Charge limit** (20-100%) — extends battery life when plugged in
+- **Charge to 100% once** — temporary override for trips
+- **Screen brightness** (sysfs backlight)
+- **Keyboard backlight** (0-max brightness)
+- **Panel overdrive** (on/off) — faster pixel response
+
+---
+
+## 7. Input & Keyboard
+- **Touchpad speed** (-1.0 to 1.0) — Hyprland/Sway/GNOME/KDE/X11
+- **Mouse speed** (-1.0 to 1.0) — same backends
+- **Keyboard RGB**: mode (static/breathing/color_cycle/strobe), color, speed
+- **Download Hyprland input.lua** — export current config
+- **Upload Hyprland input.lua** — apply with backup/rollback
+
+---
+
+## 8. Displays (Hyprland only)
+**Monitor arrangement** via drag-and-drop canvas:
+- Position (x,y), resolution, scale, transform (0-3)
+- Primary, mirror, enable/disable
+- Persists to `~/.config/hypr/monitors.lua` (CoolPilot marked block)
+- Backup/reload/rollback on config error
+- `disabled = true/false` required (not `mode="disable"`)
+
+---
+
+## 9. Workspaces (Hyprland only)
+**Live workspace switcher** (10 fixed slots):
+- Shows windows per workspace (title, class, floating)
+- Click to switch workspace
+- Drag window → move to workspace (with follow option)
+- Uses `hyprctl dispatch hl.dsp.focus/move` (Lua expressions)
+
+---
+
+## 10. Night Light (Hyprland only)
+**Blue-light filter** via `hyprsunset` daemon:
+- **Modes**: Off, Permanent, Schedule (day/night temps + times)
+- Config: `~/.config/hypr/hyprsunset.conf` (profile blocks)
+- Live IPC: `hyprctl hyprsunset temperature <N>` / `identity`
+- **Any config change restarts daemon** (config only read at startup)
+- Autostart via `o.launch_on_start("hyprsunset")` in `autostart.lua`
+- Foreign profiles (e.g., Omarchy default) commented out when active
+
+---
+
+## 11. Processes (NEW)
+**Memory process viewer & cache cleaner**:
+- **Table**: PID, Name, RSS (GB), %MEM, Command (sortable, filterable)
+- **Swap info**: used/total/free + percentage
+- **Clean RAM button**: drops caches (`echo 3 > /proc/sys/vm/drop_caches`)
+- **Compact memory option**: also runs `compact_memory` (may stall briefly)
+- **Safe**: only frees cached pages (pagecache, dentries, inodes), not app memory
+- Accessible from Dashboard RAM card + Ctrl+K search
+
+---
+
+## 12. Alerts
+**Desktop notifications** for:
+- CPU hot (configurable threshold)
+- Stability mode off
+- Crash detected
+- **Per-user delivery** (finds all logged-in sessions)
+- **Test button** — sends test notification
+- **Backends**: `notify-send` (libnotify), GNOME/KDE native, mako/dunst/swaync
+
+---
+
+## 13. Profiles & Backup
+- **Built-in profiles**: Stability, Quiet, Balanced, Performance, Gaming, Factory defaults
+- **Save current** as named profile (optional: include fans)
+- **Apply** profile — sets all settings + fan mode + charge limit
+- **Boot profile** — apply at startup
+- **Export/Import** — full settings backup (JSON)
+- **Factory reset** — everything to first-boot state (optionally delete profiles)
+
+---
+
+## 14. History & Black Box
+**Charts** from black box recorder (2s samples → 1min aggregates):
+- **Ranges**: 6h, 24h, 7d, 30d, 90d
+- **Metrics**: CPU temp/usage, GPU temp, battery power, fan RPM, AC, Stability
+- **Crash markers** on timeline
+- **Crash detail** — last 2 minutes before crash (temp peaks, power, state)
+
+---
+
+## 15. Repair Report
+**PDF evidence for warranty/service center**:
+- **Period**: last 30 days (configurable)
+- **Includes**: crash history, black box summaries, temperature peaks, uptime
+- **Exclude boots** from report
+- **Custom symptoms** text field
+- **Warranty info** — start/end date, territory, note (stored locally)
+
+---
+
+## 16. Crash Diagnostics
+**Stress tests** via `crashdiag/crashdiag.sh`:
+- **Tests**: idle, cpu, ram, gpu, disk, all (1-120 min)
+- **Area marks** — 10 zones (1-9, 0) sent via stdin
+- **Logs** — per-test with marks, kernel log tail
+- **Results** — survived/failed with timestamps
+- **Report** — full diagnostic dump (journalctl, dmesg, hw info)
+
+---
+
+## 17. System & Warranty
+- **Device info**: model, vendor, serial, BIOS, CPU, kernel, uptime
+- **CPU driver/governor** (amd_pstate, intel_pstate, etc.)
+- **GPU state** (active/suspended)
+- **Conflicting tools** warning (asusd, TLP, etc.)
+- **Warranty tracker**: start/end date, territory, notes
+- **Feature availability** badges (fan curves, diagnostics, GPU mode switch)
+
+---
+
+## Search (Ctrl+K)
+
+Searches across:
+- **Pages** — by name, keywords
+- **Settings** — by label, help, keywords, choices
+- **Actions** — Stability on/off, profile apply, fan mode, charge full, clean RAM, etc.

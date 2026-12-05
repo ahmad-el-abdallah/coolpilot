@@ -132,16 +132,39 @@ export function Dashboard({ go }: { go: (page: string, anchor?: string) => void 
           <FullOnce compact />
         </Card>
 
-        <Card title="Cooling & memory" actions={<button className="link" onClick={() => go('fans')}>fans →</button>}>
+        <Card title="Cooling" actions={<button className="link" onClick={() => go('fans')}>fans →</button>}>
           <div className="stats">
             <Stat label="CPU fan" value={fmt.rpm(s?.fans[0])} />
             <Stat label="GPU fan" value={fmt.rpm(s?.fans[1])} />
             <Stat label="SSD" value={fmt.temp(s?.ssd.temp)} tone={s?.ssd.temp != null && s.ssd.temp > 70 ? 'warn' : undefined} />
           </div>
-          <div className="stats">
-            <Stat label="RAM" value={s?.ram.used_gb != null ? `${s.ram.used_gb} / ${s.ram.total_gb} GB` : '—'} />
-            <Stat label="RAM temps" value={s?.ram.temps.map((t) => fmt.temp(t)).join(' · ') || '—'} />
-          </div>
+        </Card>
+      </div>
+
+      <div className="grid4">
+        <Card title="Memory (RAM)" actions={<>
+          <button className="link" onClick={() => go('processes')}>processes →</button>
+          <Button kind="ghost" size="sm" onClick={() => go('processes')}>Clean RAM</Button>
+        </>}>
+          {s?.ram.used_gb != null && s?.ram.total_gb != null && s.ram.total_gb > 0 ? (
+            <>
+              <div className="stats">
+                <Stat label="Used" value={`${s.ram.used_gb} / ${s.ram.total_gb} GB`} />
+                <Stat label="Usage" value={fmt.pct((s.ram.used_gb / s.ram.total_gb) * 100)} />
+                <Stat label="Available" value={`${(s.ram.total_gb - s.ram.used_gb).toFixed(1)} GB`} />
+              </div>
+              {s?.ram.temps && s.ram.temps.length > 0 && (
+                <div className="stats ram-temps">
+                  {s.ram.temps.map((t, i) => (
+                    <Stat key={i} label={`Module ${i + 1}`} value={fmt.temp(t)} tone={t != null && t > 70 ? 'warn' : t != null && t > 55 ? 'good' : undefined} />
+                  ))}
+                </div>
+              )}
+              <Sparkline values={col((x) => x.ram.used_gb != null && x.ram.total_gb != null && x.ram.total_gb > 0 ? (x.ram.used_gb / x.ram.total_gb) * 100 : null)} max={100} color="var(--purple)" />
+            </>
+          ) : (
+            <p className="muted">RAM info not available</p>
+          )}
         </Card>
       </div>
 

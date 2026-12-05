@@ -1,0 +1,131 @@
+# Critical Gotchas
+
+## 1. Firmware Reload on Mode Change
+
+**Problem**: When `platform_profile` changes (Fn+F5, another tool, udev event), ASUS firmware reloads its own fan curves and power limits — wiping CoolPilot's settings.
+
+**Solution**: `coolpilot-resume` service fires on every `SUBSYSTEM=="platform-profile"` udev change event to re-apply. Kernel only emits when value *actually* changes → same-value re-applies don't loop.
+
+```bash
+# udev rule (systemd/90-coolpilot.rules, openrc/90-coolpilot.rules)
+SUBSYSTEM=="platform-profile", ACTION=="change", RUN+="/usr/bin/systemctl restart coolpilot-resume.service"
+```
+
+## 2. Fan Mode Persistence
+
+Three modes stored in `config.json`:
+- `default` — factory firmware curves (pwm_enable=2)
+- `stability` — anti-freeze curve (pwm_enable=1, stability preset)
+- `custom` — user-defined curves (pwm_enable=1, custom points)
+
+Re-applied at: boot, resume, platform-profile change. Stability mode's fan option wins while active.
+
+```python
+# fanmode.py
+def enforce() -> dict:
+    spec, _ = desired()  # considers stability mode, config, custom
+    return profiles.apply_fans(spec)
+```
+
+## 3. Keyboard RGB is Write-Only
+
+`kbd_rgb_mode` sysfs node is 0600 (-w-------), cannot be read back even as root.
+
+**Solution**: CoolPilot remembers last value set and replays at boot/resume via `keyboard_rgb.enforce()`.
+
+```python
+# keyboard_rgb.py
+def set(mode, rgb, speed, _save=True):
+    sysfs.write(_rgb_file(), f"1 {mode_n} {r} {g} {b} {speed}")
+    if _save:
+        profiles.update_config(keyboard_rgb={"mode": mode, "rgb": list(rgb), "speed": speed})
+
+def enforce() -> dict:
+    saved = profiles.config().get("keyboard_rgb")
+    set(saved["mode"], tuple(saved["rgb"]), saved["speed"], _save=False)
+```
+
+## 4. Hyprsunset Config Only at Startup
+
+hyprsunset daemon reads `~/.config/hypr/hyprsunset.conf` **once at launch**. Changing file while running does nothing.
+
+**Solution**: CoolPilot kills + restarts daemon on **any** config change (even temperature tweak).
+
+```python
+# nightlight.py
+def _write_conf(uid, cfg) -> bool:
+    # ... writes config ...
+    if changed and was_running:
+        _kill_daemon(uid)
+        _ensure_daemon(uid, rundir)
+        _push(uid, rundir, target)
+```
+
+"Off" mode pushes `identity` then kills daemon.
+
+## 5. Hyprland Monitor `disabled` Field Required
+
+```lua
+-- CORRECT
+hl.monitor({ output = "HDMI-A-1", disabled = true })
+
+-- WRONG (rejected by Lua binding)
+hl.monitor({ output = "HDMI-A-1", mode = "disable" })
+```
+
+Hyprland remembers disabled state across calls that omit the field. Re-enabling needs explicit `disabled = false`.
+
+## 6. Hyprland Workspace Dispatch Uses Lua Expressions
+
+```python
+# CORRECT (Omarchy's style)
+hl.dsp.focus({workspace="3"})
+hl.dsp.window.move({workspace="5", follow=false, window="address:0x..."})
+
+# WRONG (classic comma-separated form)
+hyprctl dispatch workspace 3
+```
+
+## 7. Battery-On Limits
+
+Firmware reduces limits on battery:
+- GPU Dynamic Boost = 0W (locked, shows 🔒)
+- CPU PL1/PL2/PL3 reduced
+
+**Solution**: App clamps values to live range, shows 🔒 instead of failing.
+
+```python
+# profiles.py resolve()
+if lo is not None and hi is not None and lo == hi:
+    raise Skip(f"fixed at {lo}{s.unit} by firmware {_power_source()}")
+```
+
+## 8. Crash Detection Without journald (OpenRC)
+
+On OpenRC (no systemd-journald), crash history falls back to black box:
+
+- `shutdowns` table records clean shutdowns via SIGTERM handler
+- Boot with no `shutdowns` entry (and not current boot) = crash
+
+```python
+# diag.py
+if not shutil.which("journalctl"):
+    from . import blackbox
+    return blackbox.boots_from_samples(limit)
+```
+
+## 9. Conflicting Tools
+
+These silently undo CoolPilot's changes:
+- `asusctl`/`asusd` — manages performance mode, fan curves, charge limit
+- `tlp` — manages CPU boost, EPP, charge thresholds
+- `auto-cpufreq` — manages CPU boost and frequency
+- `tuned` — manages CPU and power profiles
+- `laptop-mode-tools` — manages CPU and power settings
+
+**Solution**: Installer warns when detected. Use one tool only.
+
+```bash
+# Check
+systemctl is-active asusd tlp auto-cpufreq tuned laptop-mode
+```

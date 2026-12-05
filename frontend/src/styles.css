@@ -10,6 +10,7 @@
   --orange: #ff8a3d;
   --green: #3ecf8e;
   --blue: #5aa9ff;
+  --purple: #b794f4;
   --red: #ff5d5d;
   --warn: #f5c542;
   --radius: 12px;
@@ -107,6 +108,8 @@ main { min-width: 0; }
 .stat.bad .stat-value { color: var(--red); }
 .spark { width: 100%; display: block; }
 
+.mt-4 { margin-top: 16px; }
+
 .badge { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
 .badge.good { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
 .badge.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
@@ -125,6 +128,7 @@ main { min-width: 0; }
 .btn.danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, transparent); background: transparent; }
 .btn.ghost { background: transparent; }
 .btn:disabled { opacity: .5; cursor: default; }
+.btn-sm { padding: 4px 10px; font-size: 12px; border-radius: 6px; }
 .link { background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; font: inherit; font-size: 12px; }
 
 .toggle { width: 44px; height: 24px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel-2); position: relative; cursor: pointer; padding: 0; flex: none; transition: background .15s; }

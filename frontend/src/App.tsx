@@ -13,6 +13,7 @@ import { History } from './pages/History'
 import { Input } from './pages/Input'
 import { NightLight } from './pages/NightLight'
 import { Power } from './pages/Power'
+import { Processes } from './pages/Processes'
 import { Profiles } from './pages/Profiles'
 import { Report } from './pages/Report'
 import { Stability } from './pages/Stability'
@@ -53,6 +54,13 @@ const NightLightIcon = () => (
   </svg>
 )
 
+// monochrome chip: 💾 is a colour emoji in most fonts
+const ChipIcon = () => (
+  <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true">
+    <path fill="currentColor" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/>
+  </svg>
+)
+
 const PAGES = [
   { id: 'dashboard', label: 'Dashboard', icon: '◉', keywords: 'home overview sensors temperature live stability' },
   { id: 'stability', label: 'Stability mode', icon: '⛨', keywords: 'stability safe workaround freeze crash protect configure preset cool' },
@@ -64,6 +72,7 @@ const PAGES = [
   { id: 'displays', label: 'Displays', icon: <DisplaysIcon />, keywords: 'monitor screen resolution arrangement position primary mirror extend hyprland' },
   { id: 'workspaces', label: 'Workspaces', icon: <WorkspacesIcon />, keywords: 'workspace switch move window desktop hyprland' },
   { id: 'nightlight', label: 'Night Light', icon: <NightLightIcon />, keywords: 'blue light filter hyprsunset warm screen color temperature schedule night' },
+  { id: 'processes', label: 'Processes', icon: <ChipIcon />, keywords: 'memory ram process top htop clean drop caches' },
   { id: 'profiles', label: 'Profiles & backup', icon: '☰', keywords: 'save preset boot startup backup restore export import file reinstall' },
   { id: 'alerts', label: 'Alerts', icon: <BellIcon />, keywords: 'alerts notifications notify desktop popup warning hot temperature crash' },
   { id: 'history', label: 'History & black box', icon: '◷', keywords: 'history chart graph black box recorder crash timeline temperature over time' },
@@ -75,7 +84,7 @@ type PageId = (typeof PAGES)[number]['id']
 
 const NAV_SECTIONS: { label: string; pageIds: PageId[] }[] = [
   { label: 'Performance', pageIds: ['dashboard', 'stability', 'power'] },
-  { label: 'Hardware', pageIds: ['fans', 'gpu', 'battery', 'input', 'displays', 'workspaces', 'nightlight'] },
+  { label: 'Hardware', pageIds: ['fans', 'gpu', 'battery', 'input', 'displays', 'workspaces', 'nightlight', 'processes'] },
   { label: 'Automation', pageIds: ['profiles', 'alerts'] },
   { label: 'Diagnostics & history', pageIds: ['history', 'report', 'diagnostics'] },
   { label: 'System', pageIds: ['system'] },
@@ -198,6 +207,8 @@ export default function App() {
     action('a-alerts-on', 'Turn desktop alerts on', 'notifications enable', () => api.post('/alerts', { enabled: true }), 'Desktop alerts on')
     action('a-alerts-off', 'Turn desktop alerts off', 'notifications disable mute silence', () => api.post('/alerts', { enabled: false }), 'Desktop alerts off')
     items.push({ id: 'crash-test', title: 'Run a crash test', hint: 'Diagnostics', keywords: 'stress test freeze cpu ram gpu', run: () => go('diagnostics') })
+    items.push({ id: 'processes-page', title: 'Memory processes & clean RAM', hint: 'Processes', keywords: 'memory ram process top htop clean drop caches free', run: () => go('processes') })
+    action('a-clean-ram', 'Clean RAM (drop caches)', 'memory ram clean drop caches free', () => api.post('/processes/clean', {}), 'RAM caches dropped')
     return items
   }, [settings, go, toast, refresh])
 
@@ -241,6 +252,7 @@ export default function App() {
             {page === 'displays' && <Displays />}
             {page === 'workspaces' && <Workspaces />}
             {page === 'nightlight' && <NightLight />}
+            {page === 'processes' && <Processes />}
             {page === 'profiles' && <Profiles />}
             {page === 'alerts' && <Alerts />}
             {page === 'history' && <History />}

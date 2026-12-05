@@ -12,7 +12,7 @@ import time
 from flask import Flask, jsonify, request, send_from_directory
 
 from . import alerts, backup, battery, blackbox, diag, fanmode, profiles, report, security, stability
-from .hw import fans, gpu, keyboard_rgb, monitors, nightlight, pointer, sensors, sysfs, workspaces
+from .hw import fans, gpu, keyboard_rgb, monitors, nightlight, pointer, processes, sensors, sysfs, workspaces
 from .hw.device import device_name
 
 DIST = os.environ.get(
@@ -230,6 +230,31 @@ def create_app(token: str | None = None) -> Flask:
                                            int(body["workspace"]), bool(body.get("follow", False))))
         except (workspaces.WorkspaceError, KeyError, TypeError, ValueError) as e:
             return _err(str(e))
+
+    # ------------------------------------------------------------------ processes
+    @app.get("/api/processes")
+    def api_processes():
+        limit = int(request.args.get("limit", "50"))
+        procs = processes.get_processes(limit)
+        swap = processes.get_swap_info()
+        return jsonify({
+            "processes": [
+                {"pid": p.pid, "name": p.name, "rss_kb": p.rss_kb,
+                 "rss_gb": p.rss_gb, "pct_mem": p.pct_mem, "cmdline": p.cmdline}
+                for p in procs
+            ],
+            "swap": swap,
+        })
+
+    @app.post("/api/processes/clean")
+    def api_processes_clean():
+        body = request.get_json(silent=True) or {}
+        compact = bool(body.get("compact", False))
+        try:
+            result = processes.drop_caches(compact)
+        except RuntimeError as e:
+            return _err(str(e))
+        return jsonify(result)
 
     @app.get("/api/keyboard")
     def api_keyboard():

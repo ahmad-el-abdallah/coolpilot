@@ -1,0 +1,118 @@
+# CLI Reference
+
+The `coolpilot` command is installed to `/usr/local/bin/coolpilot`.
+
+## Commands
+
+```
+coolpilot status                      # live sensor summary
+coolpilot stability on|off|toggle
+coolpilot mode silent|balanced|turbo|next
+coolpilot fans default|stability
+coolpilot profile [name]              # list or apply
+coolpilot gaming                       # max performance
+coolpilot charge full|cancel|NN        # charge to 100% once, or set limit
+coolpilot alerts [on|off|test]
+coolpilot export [file]               # dump all settings
+coolpilot import <file>
+coolpilot bar                         # JSON for status bars (waybar, Omarchy bar)
+coolpilot open                        # open web UI in browser
+```
+
+## Details
+
+### `coolpilot status`
+```bash
+$ coolpilot status
+CoolPilot · ASUS TUF Gaming A15
+Stability mode: off · Performance mode: Balanced
+CPU 55°C at 2.80 GHz · GPU 42°C
+Fans 2300 / 1800 rpm (default fan mode)
+Battery 78% on battery · charge limit 80%
+```
+
+### `coolpilot bar` — Status Bar JSON
+```bash
+$ coolpilot bar
+{"text":"󰈐 55°","tooltip":"CoolPilot · ASUS TUF...\nLeft-click: open · Right-click: Stability on/off · Middle-click: next mode","class":["normal"],"alt":"balanced"}
+```
+- **Waybar/Omarchy bar**: Use as `command` module
+- **Click actions**: Left=open, Right=Stability toggle, Middle=next mode
+
+### `coolpilot stability on|off|toggle`
+```bash
+coolpilot stability on      # enable Stability mode
+coolpilot stability off     # disable, restore previous
+coolpilot stability toggle  # flip current state
+```
+
+### `coolpilot mode silent|balanced|turbo|next`
+```bash
+coolpilot mode balanced     # set platform profile
+coolpilot mode next         # cycle: quiet → balanced → performance
+```
+Aliases: `silent`=`quiet`, `turbo`=`performance`
+
+### `coolpilot fans default|stability`
+```bash
+coolpilot fans default      # factory firmware curves
+coolpilot fans stability    # anti-freeze curve (sticks across boots)
+```
+Custom curves set via web UI → become "custom" mode automatically.
+
+### `coolpilot profile [name]`
+```bash
+coolpilot profile           # list all profiles (* = active, (at boot) = boot profile)
+coolpilot profile Gaming    # apply profile by name (case-insensitive)
+```
+
+### `coolpilot gaming`
+Shortcut for `coolpilot profile Gaming` — max performance profile.
+
+### `coolpilot charge full|cancel|NN`
+```bash
+coolpilot charge full       # charge to 100% once, then restore limit
+coolpilot charge cancel     # cancel the 100% charge
+coolpilot charge 80         # set charge limit to 80%
+```
+
+### `coolpilot alerts [on|off|test]`
+```bash
+coolpilot alerts on         # enable desktop alerts
+coolpilot alerts off        # disable
+coolpilot alerts test       # send test notification
+coolpilot alerts            # show status + configured alerts
+```
+
+### `coolpilot export [file]`
+```bash
+coolpilot export            # print JSON to stdout
+coolpilot export backup.json # save to file
+```
+Exports: profiles, stability config, preferences, device info.
+
+### `coolpilot import <file>`
+```bash
+coolpilot import backup.json
+```
+Restores settings from export. Shows warnings for mismatched hardware.
+
+### `coolpilot open`
+Opens `http://127.0.0.1:8787/` in browser:
+- Omarchy: `omarchy-launch-or-focus-webapp`
+- Chromium family: `--app=` window
+- Fallback: `xdg-open`
+
+## Implementation
+
+`cli.py` uses stdlib only (`urllib`, `json`, `subprocess`) — runs from service venv without importing the app.
+
+Token is scraped from the served HTML page:
+```python
+def _token() -> str:
+    with urllib.request.urlopen(f"{BASE}/") as r:
+        page = r.read().decode()
+    return re.search(r'name="coolpilot-token" content="([^"]+)"', page).group(1)
+```
+
+Any local process can read the token; web pages cannot (same-origin policy).

@@ -169,3 +169,23 @@ export type BackupInfo = {
   device: string | null; exported: number | null; this_device: string
   profiles: string[]; stability_items: number; stability_on?: boolean; preferences: string[]; warnings: string[]
 }
+
+export type ProcessInfo = {
+  pid: number; name: string; rss_kb: number; rss_gb: number; pct_mem: number; cmdline: string
+}
+
+export type SwapInfo = {
+  total_kb: number; used_kb: number; free_kb: number
+  total_gb: number; used_gb: number; free_gb: number; pct_used: number
+}
+
+export type ProcessesState = {
+  processes: ProcessInfo[]
+  swap: SwapInfo
+}
+
+export type CleanResult = {
+  freed_kb: number; freed_gb: number
+  before: Record<string, number>
+  after: Record<string, number>
+}
