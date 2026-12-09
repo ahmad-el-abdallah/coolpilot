@@ -188,12 +188,12 @@ All pages accessible via sidebar navigation or `Ctrl+K` search.
 
 ## 19. Colibri
 Sets up [colibri](https://github.com/JustVugg/colibri) (a local LLM engine) with the public installer
-[ahmad-el-abdallah/colibri-setup](https://github.com/ahmad-el-abdallah/colibri-setup).
+[ahmad-el-abdallah/colibri](https://github.com/ahmad-el-abdallah/colibri).
 - **Status badges**: NVIDIA driver, CUDA toolkit (`/opt/cuda/bin/nvcc`), engine built, model, Colibri app, running now
 - **Set up / repair**: opens the installer **in a terminal in your desktop session** (`xdg-terminal-exec`, as your user, not root), so
   the sudo password prompt works. Options: download the Qwen4-35B-A3B Uncensored model (31 GB, on by default) and CPU only.
   Progress comes from `~/.local/share/colibri-app/setup.status` (`running|ok|failed`) and `install.log`, polled every 2 s.
-  A `running` status older than 6 h counts as a leftover. Uses the local `~/colibri-setup` (or `~/Documents/colibri-setup`),
+  A `running` status older than 6 h counts as a leftover. Uses the local `~/colibri` (or `~/Documents/colibri`),
   else downloads the installer from GitHub.
 - **Open Colibri**: starts `~/.local/bin/colibri-app` in your session
 - API: `GET /api/colibri`, `POST /api/colibri/setup` (`{model, cpu}` booleans only), `POST /api/colibri/open`

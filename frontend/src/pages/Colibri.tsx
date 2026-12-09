@@ -46,7 +46,7 @@ export function Colibri() {
         </div>
         {!st.installer && (
           <p className="banner info" style={{ marginTop: 12 }}>
-            No local installer found: Set up will download it from GitHub (ahmad-el-abdallah/colibri-setup).
+            No local installer found: Set up will download it from GitHub (ahmad-el-abdallah/colibri).
           </p>
         )}
       </Card>

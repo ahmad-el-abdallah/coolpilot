@@ -1,6 +1,6 @@
 """Set up and open colibri (a local LLM engine) from the web UI.
 
-The installer is https://github.com/ahmad-el-abdallah/colibri-setup (install.sh). It needs sudo for
+The installer is https://github.com/ahmad-el-abdallah/colibri (install.sh). It needs sudo for
 pacman/CUDA, so it is NOT run by this root backend: it is opened in a terminal in the desktop
 user's own session, where the password prompt works. The installer reports through a status file
 (`running|ok|failed`) and a log in ~/.local/share/colibri-app/, which this module only reads.
@@ -24,11 +24,11 @@ STATUS_FILE = os.path.join(DATA, "setup.status")
 LOG_FILE = os.path.join(DATA, "install.log")
 APP_CONFIG = os.path.join(HOME, ".config/colibri-app/config.json")
 APP_BIN = os.path.join(HOME, ".local/bin/colibri-app")
-INSTALLERS = [os.path.join(HOME, "colibri-setup/install.sh"),
-              os.path.join(HOME, "Documents/colibri-setup/install.sh")]
+INSTALLERS = [os.path.join(HOME, "colibri/install.sh"),
+              os.path.join(HOME, "Documents/colibri/install.sh")]
 DEFAULT_MODEL = os.path.join(HOME, "models/qwen4-uncensored.colibri")
 NVCC = os.environ.get("COOLPILOT_NVCC", "/opt/cuda/bin/nvcc")
-SETUP_URL = "https://raw.githubusercontent.com/ahmad-el-abdallah/colibri-setup/main/install.sh"
+SETUP_URL = "https://raw.githubusercontent.com/ahmad-el-abdallah/colibri/main/install.sh"
 STALE_AFTER = 6 * 3600   # a "running" status this old is a leftover, not a live install
 LOG_LINES = 40
 
@@ -87,7 +87,7 @@ def _engine(cfg: dict, installer: str | None) -> bool:
     if cfg.get("coli"):
         candidates.append(os.path.join(os.path.dirname(str(cfg["coli"])), "qwen38"))
     if installer:
-        candidates.append(os.path.join(os.path.dirname(installer), "colibri/c/qwen38"))
+        candidates.append(os.path.join(os.path.dirname(installer), "c/qwen38"))
     return any(os.path.isfile(p) for p in candidates)
 
 
@@ -123,7 +123,7 @@ def _wrapper(model: bool, cpu: bool) -> str:
     st = shlex.quote(STATUS_FILE)
     return (
         f"trap 'echo failed > {st}' HUP TERM; set -o pipefail; "
-        "( for d in \"$HOME/colibri-setup\" \"$HOME/Documents/colibri-setup\"; do "
+        "( for d in \"$HOME/colibri\" \"$HOME/Documents/colibri\"; do "
         f"if [ -x \"$d/install.sh\" ]; then exec \"$d/install.sh\" {flags}; fi; done; "
         f"curl -fsSL {SETUP_URL} | bash -s -- {flags} ); rc=$?; "
         f"[ \"$(cat {st} 2>/dev/null)\" = running ] && {{ [ $rc -eq 0 ] && echo ok > {st} || echo failed > {st}; }}; "

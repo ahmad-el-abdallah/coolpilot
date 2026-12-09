@@ -19,7 +19,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(colibri, "LOG_FILE", os.path.join(data, "install.log"))
     monkeypatch.setattr(colibri, "APP_CONFIG", os.path.join(h, ".config/colibri-app/config.json"))
     monkeypatch.setattr(colibri, "APP_BIN", os.path.join(h, ".local/bin/colibri-app"))
-    monkeypatch.setattr(colibri, "INSTALLERS", [os.path.join(h, "colibri-setup/install.sh")])
+    monkeypatch.setattr(colibri, "INSTALLERS", [os.path.join(h, "colibri/install.sh")])
     monkeypatch.setattr(colibri, "NVCC", os.path.join(h, "nvcc"))
     monkeypatch.setattr(colibri, "DEFAULT_MODEL", os.path.join(h, "models/qwen4-uncensored.colibri"))
     launched = []
@@ -47,13 +47,13 @@ def test_status_reads_installer_files(home):
     put(colibri.STATUS_FILE, "ok\n")
     put(colibri.LOG_FILE, "\n".join(f"line {i}" for i in range(100)) + "\n")
     put(str(tmp / "nvcc"))
-    put(str(tmp / "colibri-setup/install.sh"))
-    put(str(tmp / "colibri-setup/colibri/c/qwen38"))
+    put(str(tmp / "colibri/install.sh"))
+    put(str(tmp / "colibri/c/qwen38"))
     put(colibri.APP_BIN)
     os.makedirs(tmp / "models/qwen4-uncensored.colibri")
     st = colibri.status()
     assert st["setup"] == "ok" and st["cuda"] and st["engine"] and st["app"] and st["model"]
-    assert st["installer"].endswith("colibri-setup/install.sh")
+    assert st["installer"].endswith("colibri/install.sh")
     assert len(st["log_tail"]) == colibri.LOG_LINES and st["log_tail"][-1] == "line 99"
 
 
@@ -159,7 +159,7 @@ def test_a_launcher_that_died_does_not_lock_the_page(home, monkeypatch):
 def _run_wrapper(tmp, exit_code, model=False, cpu=False):
     """Execute the real wrapper with a stub installer; PATH is cleared by conftest, so be explicit."""
     import subprocess
-    stub = tmp / "colibri-setup/install.sh"
+    stub = tmp / "colibri/install.sh"
     stub.parent.mkdir(parents=True, exist_ok=True)
     stub.write_text(f'#!/bin/sh\necho "$@" > "{tmp}/args"\nexit {exit_code}\n')
     stub.chmod(0o755)
