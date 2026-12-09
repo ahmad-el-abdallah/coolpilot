@@ -236,3 +236,8 @@ export type DockerSystemDf = {
   images?: number; containers?: number; volumes?: number; build_cache?: number; raw?: string
 }
 export type DockerPruneResult = { ok: boolean; containers_deleted?: string[]; images_deleted?: string[]; space_reclaimed?: number; output?: string }
+
+export type ColibriStatus = {
+  nvidia: boolean; cuda: boolean; installer: string | null; engine: boolean; app: boolean; model: boolean
+  service: boolean; setup: 'idle' | 'running' | 'ok' | 'failed'; log_tail: string[]
+}

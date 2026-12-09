@@ -4,6 +4,7 @@ import { SearchPalette, type SearchItem } from './components/SearchPalette'
 import { SettingsContext, ToastContext, usePoll, type Toast } from './hooks'
 import { Alerts } from './pages/Alerts'
 import { Battery } from './pages/Battery'
+import { Colibri } from './pages/Colibri'
 import { Dashboard } from './pages/Dashboard'
 import { Diagnostics } from './pages/Diagnostics'
 import { Docker } from './pages/Docker'
@@ -69,6 +70,13 @@ const DockerIcon = () => (
   </svg>
 )
 
+// monochrome sparkle: a local AI model
+const ColibriIcon = () => (
+  <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true">
+    <path fill="currentColor" d="M12 2l2.2 6.3L20.5 10l-6.3 1.7L12 18l-2.2-6.3L3.5 10l6.3-1.7L12 2zm7 12l1.1 2.9L23 18l-2.9 1.1L19 22l-1.1-2.9L15 18l2.9-1.1L19 14z" />
+  </svg>
+)
+
 const PAGES = [
   { id: 'dashboard', label: 'Dashboard', icon: '◉', keywords: 'home overview sensors temperature live stability' },
   { id: 'stability', label: 'Stability mode', icon: '⛨', keywords: 'stability safe workaround freeze crash protect configure preset cool' },
@@ -82,6 +90,7 @@ const PAGES = [
   { id: 'nightlight', label: 'Night Light', icon: <NightLightIcon />, keywords: 'blue light filter hyprsunset warm screen color temperature schedule night' },
   { id: 'processes', label: 'Processes', icon: <ChipIcon />, keywords: 'memory ram process top htop clean drop caches' },
   { id: 'docker', label: 'Docker', icon: <DockerIcon />, keywords: 'container docker compose start stop restart logs resources cpu memory' },
+  { id: 'colibri', label: 'Colibri', icon: <ColibriIcon />, keywords: 'colibri llm ai model qwen cuda setup install local chat gguf' },
   { id: 'profiles', label: 'Profiles & backup', icon: '☰', keywords: 'save preset boot startup backup restore export import file reinstall' },
   { id: 'alerts', label: 'Alerts', icon: <BellIcon />, keywords: 'alerts notifications notify desktop popup warning hot temperature crash' },
   { id: 'history', label: 'History & black box', icon: '◷', keywords: 'history chart graph black box recorder crash timeline temperature over time' },
@@ -96,6 +105,7 @@ const NAV_SECTIONS: { label: string; pageIds: PageId[] }[] = [
   { label: 'Power & Performance', pageIds: ['stability', 'power', 'fans', 'gpu'] },
   { label: 'Devices & Display', pageIds: ['battery', 'displays', 'input', 'workspaces', 'nightlight'] },
   { label: 'Containers', pageIds: ['docker'] },
+  { label: 'Local AI', pageIds: ['colibri'] },
   { label: 'System Resources', pageIds: ['processes'] },
   { label: 'Profiles & Automation', pageIds: ['profiles', 'alerts'] },
   { label: 'Diagnostics', pageIds: ['history', 'report', 'diagnostics'] },
@@ -223,6 +233,8 @@ export default function App() {
     action('a-clean-ram', 'Clean RAM (drop caches)', 'memory ram clean drop caches free', () => api.post('/processes/clean', {}), 'RAM caches dropped')
     items.push({ id: 'docker-page', title: 'Docker containers', hint: 'Docker', keywords: 'container docker compose start stop restart logs resources cpu memory', run: () => go('docker') })
     items.push({ id: 'docker-stats', title: 'Docker resource usage', hint: 'Docker', keywords: 'docker stats cpu memory network disk', run: () => go('docker') })
+    items.push({ id: 'colibri-setup', title: 'Set up colibri (local AI)', hint: 'Colibri', keywords: 'colibri llm ai model qwen cuda install setup repair reinstall distro', run: () => go('colibri') })
+    items.push({ id: 'colibri-open', title: 'Open Colibri', hint: 'Colibri', keywords: 'colibri llm ai chat qwen', run: () => go('colibri') })
     return items
   }, [settings, go, toast, refresh])
 
@@ -268,6 +280,7 @@ export default function App() {
             {page === 'nightlight' && <NightLight />}
             {page === 'processes' && <Processes />}
             {page === 'docker' && <Docker />}
+            {page === 'colibri' && <Colibri />}
             {page === 'profiles' && <Profiles />}
             {page === 'alerts' && <Alerts />}
             {page === 'history' && <History />}

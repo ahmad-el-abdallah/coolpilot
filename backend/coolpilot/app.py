@@ -11,7 +11,7 @@ import time
 
 from flask import Flask, jsonify, request, send_from_directory
 
-from . import alerts, backup, battery, blackbox, diag, fanmode, profiles, report, security, stability
+from . import alerts, backup, battery, blackbox, colibri, diag, fanmode, profiles, report, security, stability
 from .hw import docker, fans, gpu, keyboard_rgb, monitors, nightlight, pointer, processes, sensors, sysfs, workspaces
 from .hw.device import device_name
 
@@ -828,6 +828,29 @@ def create_app(token: str | None = None) -> Flask:
     @app.get("/api/diag/crashes")
     def api_diag_crashes():
         return jsonify({"boots": diag.crash_history(), "now": time.time()})
+
+    # ------------------------------------------------------------------ colibri (local LLM) setup
+    @app.get("/api/colibri")
+    def api_colibri():
+        return jsonify(colibri.status())
+
+    @app.post("/api/colibri/setup")
+    def api_colibri_setup():
+        body = request.get_json(silent=True) or {}
+        # booleans only: nothing from the request reaches the command line except these two flags
+        if not all(isinstance(body.get(k, False), bool) for k in ("model", "cpu")):
+            return _err("model and cpu must be true or false")
+        try:
+            return jsonify(colibri.start_setup(body.get("model", True), body.get("cpu", False)))
+        except colibri.ColibriError as e:
+            return _err(str(e))
+
+    @app.post("/api/colibri/open")
+    def api_colibri_open():
+        try:
+            return jsonify(colibri.open_colibri())
+        except colibri.ColibriError as e:
+            return _err(str(e))
 
     # ------------------------------------------------------------------ charge to 100% once
     @app.get("/api/battery/full-once")
