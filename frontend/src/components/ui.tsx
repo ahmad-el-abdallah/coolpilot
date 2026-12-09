@@ -119,13 +119,64 @@ export function Badge({ children, tone }: { children: ReactNode; tone?: 'good' |
   return <span className={`badge ${tone ?? ''}`}>{children}</span>
 }
 
-export function Button({ children, onClick, kind = 'default', disabled, type = 'button', title, size }: {
-  children: ReactNode; onClick?: () => void; kind?: 'default' | 'primary' | 'danger' | 'ghost'
-  disabled?: boolean; type?: 'button' | 'submit'; title?: string; size?: 'sm' | 'md'
+export function Button({ children, onClick, kind = 'default', disabled, type = 'button', title, size, icon, className = '' }: {
+  children?: ReactNode; onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void; kind?: 'default' | 'primary' | 'danger' | 'ghost'
+  disabled?: boolean; type?: 'button' | 'submit'; title?: string; size?: 'sm' | 'md'; icon?: ReactNode; className?: string
 }) {
   return (
-    <button type={type} className={`btn ${kind} ${size ? `btn-${size}` : ''}`} onClick={onClick} disabled={disabled} title={title}>
+    <button type={type} className={`btn ${kind} ${size ? `btn-${size}` : ''} ${icon ? 'has-icon' : ''} ${className}`} onClick={onClick} disabled={disabled} title={title}>
+      {icon && <span className="btn-icon">{icon}</span>}
       {children}
     </button>
+  )
+}
+
+/** Square icon-only button; `label` is the tooltip and the accessible name. */
+export function IconButton({ icon, label, onClick, kind = 'ghost', disabled, className = '' }: {
+  icon: ReactNode; label: string; onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void
+  kind?: 'default' | 'primary' | 'danger' | 'ghost'; disabled?: boolean; className?: string
+}) {
+  return (
+    <button type="button" className={`btn btn-sm icon-btn ${kind} ${className}`} onClick={onClick} disabled={disabled} title={label} aria-label={label}>
+      {icon}
+    </button>
+  )
+}
+
+export function Input({ value, onChange, placeholder, type = 'text', disabled, label, style }: {
+  value: string; onChange: (e: React.ChangeEvent<HTMLInputElement>) => void; placeholder?: string; type?: 'text' | 'number'; disabled?: boolean; label?: string; style?: React.CSSProperties
+}) {
+  if (label) {
+    return (
+      <div className="input-with-label" style={style}>
+        <label>{label}</label>
+        <input type={type} value={value} onChange={onChange} placeholder={placeholder} disabled={disabled} />
+      </div>
+    )
+  }
+  return <input type={type} value={value} onChange={onChange} placeholder={placeholder} disabled={disabled} style={style} />
+}
+
+export function Select({ value, onChange, children, disabled, style }: {
+  value: string; onChange: (e: React.ChangeEvent<HTMLSelectElement>) => void; children: ReactNode; disabled?: boolean; style?: React.CSSProperties
+}) {
+  return (
+    <select value={value} onChange={onChange} disabled={disabled} style={style} className="select">
+      {children}
+    </select>
+  )
+}
+
+export function Modal({ title, children, onClose, actions }: {
+  title: string; children: ReactNode; onClose: () => void; actions: ReactNode
+}) {
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal" onClick={e => e.stopPropagation()}>
+        <h2>{title}</h2>
+        <div className="modal-body">{children}</div>
+        <div className="modal-actions">{actions}</div>
+      </div>
+    </div>
   )
 }

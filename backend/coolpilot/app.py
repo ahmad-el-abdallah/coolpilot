@@ -321,6 +321,337 @@ def create_app(token: str | None = None) -> Flask:
     def api_docker_available():
         return jsonify({"available": docker.available()})
 
+    def _sh(cmd, timeout=30):
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
+    def _docker_init():
+        if shutil.which("systemctl"):
+            return "systemd"
+        if shutil.which("rc-service"):
+            return "openrc"
+        return None
+
+    def _docker_daemon_state():
+        init = _docker_init()
+        if init == "systemd":
+            def q(verb, unit):
+                return _sh(["systemctl", verb, unit], 5).stdout.strip()
+            running = q("is-active", "docker") == "active"
+            socket_active = q("is-active", "docker.socket") == "active"
+            # "enabled" = comes up at boot (service itself, or via socket activation)
+            enabled = any(q("is-enabled", u) == "enabled" for u in ("docker", "docker.socket"))
+        elif init == "openrc":
+            running = "started" in _sh(["rc-service", "docker", "status"], 5).stdout
+            socket_active = False
+            enabled = "docker" in _sh(["rc-update", "show", "default"], 5).stdout
+        else:
+            running = socket_active = enabled = False
+        return {"running": running, "socket_active": socket_active,
+                "enabled": enabled, "init": init}
+
+    def _docker_service(action: str):
+        """start/stop act now; enable/disable control start-at-boot.
+
+        docker.socket is handled alongside docker.service: left enabled, any
+        `docker` call after boot would socket-activate the daemon again; left
+        running, stopping the service would be undone immediately.
+        """
+        init = _docker_init()
+        if init is None:
+            return _err("No supported init system found")
+        if init == "systemd":
+            cmds = {
+                "start": [["systemctl", "start", "docker.socket"], ["systemctl", "start", "docker"]],
+                "stop": [["systemctl", "stop", "docker"], ["systemctl", "stop", "docker.socket"]],
+                "enable": [["systemctl", "enable", "docker"], ["systemctl", "enable", "docker.socket"]],
+                "disable": [["systemctl", "disable", "docker"], ["systemctl", "disable", "docker.socket"]],
+            }[action]
+        else:
+            cmds = {
+                "start": [["rc-service", "docker", "start"]],
+                "stop": [["rc-service", "docker", "stop"]],
+                "enable": [["rc-update", "add", "docker", "default"]],
+                "disable": [["rc-update", "del", "docker", "default"]],
+            }[action]
+        # docker.socket is best-effort (some distros have no such unit); the
+        # docker service itself must succeed.
+        for cmd in cmds:
+            optional = cmd[-1] == "docker.socket"
+            try:
+                r = _sh(cmd)
+            except Exception as e:
+                if optional:
+                    continue
+                return _err(f"Docker {action} failed: {e}")
+            if r.returncode != 0 and not optional:
+                return _err(f"Docker {action} failed: {(r.stderr or r.stdout).strip()}")
+        return jsonify({"ok": True, **_docker_daemon_state()})
+
+    @app.get("/api/docker/daemon/status")
+    def api_docker_daemon_status():
+        try:
+            return jsonify(_docker_daemon_state())
+        except Exception as e:
+            return _err(f"Failed to get Docker daemon status: {e}")
+
+    @app.post("/api/docker/daemon/<action>")
+    def api_docker_daemon_action(action):
+        if action not in ("start", "stop", "enable", "disable"):
+            return _err("not found", 404)
+        return _docker_service(action)
+
+    # ------------------------------------------------------------------ docker advanced
+    @app.post("/api/docker/containers/<container_id>/pause")
+    def api_docker_pause(container_id):
+        try:
+            result = docker.pause_container(container_id)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/containers/<container_id>/unpause")
+    def api_docker_unpause(container_id):
+        try:
+            result = docker.unpause_container(container_id)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/containers/<container_id>/kill")
+    def api_docker_kill(container_id):
+        body = request.get_json(silent=True) or {}
+        signal = str(body.get("signal", "SIGKILL"))
+        try:
+            result = docker.kill_container(container_id, signal)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/containers/<container_id>/remove")
+    def api_docker_remove(container_id):
+        body = request.get_json(silent=True) or {}
+        force = bool(body.get("force", False))
+        volumes = bool(body.get("volumes", False))
+        try:
+            result = docker.remove_container(container_id, force, volumes)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/containers/<container_id>/update")
+    def api_docker_update(container_id):
+        body = request.get_json(silent=True) or {}
+        try:
+            result = docker.update_container(container_id, **body)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.get("/api/docker/containers/<container_id>/logs")
+    def api_docker_logs(container_id):
+        tail = int(request.args.get("tail", "100"))
+        follow = request.args.get("follow", "false").lower() == "true"
+        since = request.args.get("since", "")
+        until = request.args.get("until", "")
+        try:
+            result = docker.get_container_logs(container_id, tail, follow, since, until)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/containers/<container_id>/exec")
+    def api_docker_exec(container_id):
+        body = request.get_json(silent=True) or {}
+        cmd = body.get("cmd", [])
+        detach = bool(body.get("detach", False))
+        tty = bool(body.get("tty", False))
+        user = str(body.get("user", ""))
+        if not cmd:
+            return _err("cmd is required")
+        try:
+            result = docker.exec_in_container(container_id, cmd, detach, tty, user)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.get("/api/docker/containers/<container_id>/details")
+    def api_docker_details(container_id):
+        try:
+            result = docker.get_container_details(container_id)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/containers/<container_id>/enable")
+    def api_docker_enable(container_id):
+        try:
+            result = docker.set_restart_policy(container_id, "always")
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/containers/<container_id>/disable")
+    def api_docker_disable(container_id):
+        try:
+            result = docker.set_restart_policy(container_id, "no")
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    # --- Images ---
+    @app.get("/api/docker/images")
+    def api_docker_images():
+        try:
+            images = docker.list_images()
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify([img.to_dict() for img in images])
+
+    @app.post("/api/docker/images/pull")
+    def api_docker_pull():
+        body = request.get_json(silent=True) or {}
+        image = str(body.get("image", ""))
+        if not image:
+            return _err("image is required")
+        try:
+            result = docker.pull_image(image)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/images/<image_id>/remove")
+    def api_docker_remove_image(image_id):
+        body = request.get_json(silent=True) or {}
+        force = bool(body.get("force", False))
+        try:
+            result = docker.remove_image(image_id, force)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/images/prune")
+    def api_docker_prune_images():
+        body = request.get_json(silent=True) or {}
+        filters = body.get("filters", {})
+        try:
+            result = docker.prune_images(filters)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    # --- Networks ---
+    @app.get("/api/docker/networks")
+    def api_docker_networks():
+        try:
+            networks = docker.list_networks()
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify([n.to_dict() for n in networks])
+
+    @app.post("/api/docker/networks")
+    def api_docker_create_network():
+        body = request.get_json(silent=True) or {}
+        name = str(body.get("name", ""))
+        driver = str(body.get("driver", "bridge"))
+        options = body.get("options", {})
+        if not name:
+            return _err("name is required")
+        try:
+            result = docker.create_network(name, driver, options)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/networks/<network_id>/remove")
+    def api_docker_remove_network(network_id):
+        try:
+            result = docker.remove_network(network_id)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/networks/<network_id>/connect")
+    def api_docker_connect_network(network_id):
+        body = request.get_json(silent=True) or {}
+        container_id = str(body.get("container_id", ""))
+        ip = str(body.get("ip", ""))
+        if not container_id:
+            return _err("container_id is required")
+        try:
+            result = docker.connect_network(network_id, container_id, ip)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/networks/<network_id>/disconnect")
+    def api_docker_disconnect_network(network_id):
+        body = request.get_json(silent=True) or {}
+        container_id = str(body.get("container_id", ""))
+        force = bool(body.get("force", False))
+        if not container_id:
+            return _err("container_id is required")
+        try:
+            result = docker.disconnect_network(network_id, container_id, force)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    # --- Volumes ---
+    @app.get("/api/docker/volumes")
+    def api_docker_volumes():
+        try:
+            volumes = docker.list_volumes()
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify([v.to_dict() for v in volumes])
+
+    @app.post("/api/docker/volumes")
+    def api_docker_create_volume():
+        body = request.get_json(silent=True) or {}
+        name = str(body.get("name", ""))
+        driver = str(body.get("driver", "local"))
+        options = body.get("options", {})
+        if not name:
+            return _err("name is required")
+        try:
+            result = docker.create_volume(name, driver, options)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/volumes/<volume_name>/remove")
+    def api_docker_remove_volume(volume_name):
+        body = request.get_json(silent=True) or {}
+        force = bool(body.get("force", False))
+        try:
+            result = docker.remove_volume(volume_name, force)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    # --- System ---
+    @app.get("/api/docker/system/df")
+    def api_docker_system_df():
+        try:
+            result = docker.system_df()
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
+    @app.post("/api/docker/system/prune")
+    def api_docker_system_prune():
+        body = request.get_json(silent=True) or {}
+        containers = bool(body.get("containers", True))
+        images = bool(body.get("images", True))
+        volumes = bool(body.get("volumes", False))
+        networks = bool(body.get("networks", True))
+        builder = bool(body.get("builder", True))
+        try:
+            result = docker.system_prune(containers, images, volumes, networks, builder)
+        except docker.DockerError as e:
+            return _err(str(e))
+        return jsonify(result)
+
     @app.get("/api/keyboard")
     def api_keyboard():
         return jsonify(keyboard_rgb.state())
@@ -646,5 +977,12 @@ def create_app(token: str | None = None) -> Flask:
     @app.errorhandler(413)
     def _too_big(e):
         return _err("that file is too big (2 MB at most)", 413)
+
+    @app.errorhandler(500)
+    def _internal_error(e):
+        # Log the error for debugging
+        import traceback
+        traceback.print_exc()
+        return _err("internal server error", 500)
 
     return app

@@ -1,19 +1,31 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { api, type Sensors, type Setting } from './api'
+import { api, ApiError, type Sensors, type Setting } from './api'
 
 /** Poll an endpoint every `ms` while the tab is visible. */
-export function usePoll<T>(path: string, ms: number) {
+export function usePoll<T>(path: string, ms: number, enabled = true) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const inflight = useRef<string | null>(null)
+  const fails = useRef(0)
   const refresh = useCallback(async () => {
+    if (inflight.current === path) return // never stack requests behind a slow one
+    inflight.current = path
     try {
-      setData(await api.get<T>(path))
+      const d = await api.get<T>(path)
+      if (inflight.current !== path) return // path changed while waiting: drop the stale reply
+      setData(d)
+      fails.current = 0
       setError(null)
     } catch (e) {
-      setError((e as Error).message)
+      if (inflight.current !== path) return
+      // server answers (ApiError) surface at once; only network blips are debounced
+      if (e instanceof ApiError || ++fails.current >= 3) setError((e as Error).message)
+    } finally {
+      if (inflight.current === path) inflight.current = null
     }
   }, [path])
   useEffect(() => {
+    if (!enabled) return
     refresh()
     const id = setInterval(() => {
       if (document.visibilityState === 'visible') refresh()
@@ -21,7 +33,7 @@ export function usePoll<T>(path: string, ms: number) {
     const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
     document.addEventListener('visibilitychange', onVisible)
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', onVisible) }
-  }, [refresh, ms])
+  }, [refresh, ms, enabled])
   return { data, error, refresh, setData }
 }
 

@@ -92,10 +92,13 @@ const PAGES = [
 type PageId = (typeof PAGES)[number]['id']
 
 const NAV_SECTIONS: { label: string; pageIds: PageId[] }[] = [
-  { label: 'Performance', pageIds: ['dashboard', 'stability', 'power'] },
-  { label: 'Hardware', pageIds: ['fans', 'gpu', 'battery', 'input', 'displays', 'workspaces', 'nightlight', 'processes', 'docker'] },
-  { label: 'Automation', pageIds: ['profiles', 'alerts'] },
-  { label: 'Diagnostics & history', pageIds: ['history', 'report', 'diagnostics'] },
+  { label: 'Overview', pageIds: ['dashboard'] },
+  { label: 'Power & Performance', pageIds: ['stability', 'power', 'fans', 'gpu'] },
+  { label: 'Devices & Display', pageIds: ['battery', 'displays', 'input', 'workspaces', 'nightlight'] },
+  { label: 'Containers', pageIds: ['docker'] },
+  { label: 'System Resources', pageIds: ['processes'] },
+  { label: 'Profiles & Automation', pageIds: ['profiles', 'alerts'] },
+  { label: 'Diagnostics', pageIds: ['history', 'report', 'diagnostics'] },
   { label: 'System', pageIds: ['system'] },
 ]
 

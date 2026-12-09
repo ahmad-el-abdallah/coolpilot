@@ -1,4 +1,4 @@
-# Pages Reference (17)
+# Pages Reference (18)
 
 All pages accessible via sidebar navigation or `Ctrl+K` search.
 
@@ -176,6 +176,15 @@ All pages accessible via sidebar navigation or `Ctrl+K` search.
 - **Conflicting tools** warning (asusd, TLP, etc.)
 - **Warranty tracker**: start/end date, territory, notes
 - **Feature availability** badges (fan curves, diagnostics, GPU mode switch)
+
+---
+
+## 18. Docker
+- **Daemon**: *Now* — Start / Stop; *On boot* — "Start at boot" switch (`systemctl enable/disable docker docker.socket`, OpenRC `rc-update`)
+- **Containers**: grouped by app (Docker Compose project) in collapsible sections with Start/Restart/Stop-all per app, plus a flat "All" view; start/stop/restart/pause/remove, per-container **Auto-start** switch (restart policy `unless-stopped`/`no`), detail drawer (config, network, storage, limits, logs, exec)
+- **Resources**: live CPU/memory/net/disk (polled only while this tab is open)
+- **Images / Networks / Volumes**: list, pull/create, remove
+- **System**: disk usage and prune
 
 ---
 

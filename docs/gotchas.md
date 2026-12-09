@@ -129,3 +129,11 @@ These silently undo CoolPilot's changes:
 # Check
 systemctl is-active asusd tlp auto-cpufreq tuned laptop-mode
 ```
+
+
+## 10. Docker daemon: start/stop vs enable/disable
+
+*Start/Stop* act now; *Enable/Disable* only control start-at-boot. CoolPilot always handles
+`docker.socket` together with `docker.service`: left enabled, any `docker` call after boot
+re-activates the daemon; left running, stopping the service is undone immediately.
+Per-container "Auto-start" is a Docker restart policy and only takes effect when the daemon starts.
