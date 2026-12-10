@@ -189,14 +189,24 @@ All pages accessible via sidebar navigation or `Ctrl+K` search.
 ## 19. Colibri
 Sets up [colibri](https://github.com/JustVugg/colibri) (a local LLM engine) with the public installer
 [ahmad-el-abdallah/colibri](https://github.com/ahmad-el-abdallah/colibri).
-- **Status badges**: NVIDIA driver, CUDA toolkit (`/opt/cuda/bin/nvcc`), engine built, model, Colibri app, running now
+- **Status badges**: NVIDIA driver, CUDA toolkit (`/opt/cuda/bin/nvcc`), engine built, default model, Colibri app, running now
+- **Models**: every model in `~/colibri-models` (the folder the installer imports into and the Colibri window's picker lists), with
+  the picker's name (`colibri_gguf.name` in its `config.json`), its size, a **default** badge (the window's `model` in
+  `~/.config/colibri-app/config.json`) and a **running now** badge (from `/tmp/coli-serve-<port>.pid`, `<pid> <model>`, checked
+  against `/proc/<pid>/cmdline` holding `serve` or `web`; it follows a switch in the window's picker). **Make default** rewrites
+  only that config's `model` (atomically, other keys kept, owned by your user) and only to one of the listed folders; it applies
+  the next time the window starts.
 - **Set up / repair**: opens the installer **in a terminal in your desktop session** (`xdg-terminal-exec`, as your user, not root), so
-  the sudo password prompt works. Options: download the Qwen4-35B-A3B Uncensored model (31 GB, on by default) and CPU only.
+  the sudo password prompt works. Options: which model to download (`install.sh --model`: **Fast** IQ2_XS 24 GB, about 31 tok/s on
+  this laptop, default; **Quality** IQ3_S 31 GB, about 11 tok/s; **Both** 44 GB, one 11.5 GB file shared; **No model**), shown with
+  a table of the differences, and CPU only.
   Progress comes from `~/.local/share/colibri-app/setup.status` (`running|ok|failed`) and `install.log`, polled every 2 s.
   A `running` status older than 6 h counts as a leftover. Uses the local `~/colibri` (or `~/Documents/colibri`),
   else downloads the installer from GitHub.
 - **Open Colibri**: starts `~/.local/bin/colibri-app` in your session
-- API: `GET /api/colibri`, `POST /api/colibri/setup` (`{model, cpu}` booleans only), `POST /api/colibri/open`
+- API: `GET /api/colibri`, `POST /api/colibri/setup` (`{variant, cpu}`: `variant` one of `none|fast|quality|both`, `cpu` a boolean;
+  the older `{model: bool}` still means fast/none), `POST /api/colibri/default` (`{path}` of a listed model), `POST /api/colibri/open`.
+  Set up needs an installer that knows `--model` (colibri after Dec 2026): the local checkout, else the one on GitHub.
 
 ---
 

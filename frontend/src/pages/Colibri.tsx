@@ -1,14 +1,28 @@
 import { useState } from 'react'
-import { api, type ColibriStatus } from '../api'
-import { Badge, Button, Card, Modal, Toggle } from '../components/ui'
+import { api, type ColibriStatus, type ColibriVariant } from '../api'
+import { Badge, Button, Card, Modal, Segmented, Toggle } from '../components/ui'
 import { usePoll, useToast } from '../hooks'
 
 type Tone = 'good' | 'warn' | 'bad' | 'info'
 
+// The installer's model choices (install.sh --model). Speeds were measured on this laptop (RTX 4060 8 GB, 16 GB RAM).
+const VARIANTS: ColibriVariant[] = ['fast', 'quality', 'both', 'none']
+const VARIANT_LABELS: Record<ColibriVariant, string> = { fast: 'Fast', quality: 'Quality', both: 'Both', none: 'No model' }
+const VARIANT_GB: Record<ColibriVariant, number> = { fast: 24, quality: 31, both: 44, none: 0 }
+const DIFFERENCES: { v: ColibriVariant; quant: string; download: string; speed: string; quality: string }[] = [
+  { v: 'fast', quant: 'IQ2_XS', download: '24 GB', speed: 'about 31 tok/s', quality: 'slightly lower' },
+  { v: 'quality', quant: 'IQ3_S', download: '31 GB', speed: 'about 11 tok/s', quality: 'best' },
+  { v: 'both', quant: 'both', download: '44 GB (one 11.5 GB file is shared)', speed: 'switch in the app', quality: 'your pick' },
+]
+
+function gb(n: number | null) {
+  return n == null ? '' : `${(n / 1e9).toFixed(1)} GB`
+}
+
 export function Colibri() {
   const { data: st, refresh } = usePoll<ColibriStatus>('/colibri', 2000)
   const toast = useToast()
-  const [model, setModel] = useState(true)
+  const [variant, setVariant] = useState<ColibriVariant>('fast')
   const [cpu, setCpu] = useState(false)
   const [confirm, setConfirm] = useState(false)
 
@@ -21,8 +35,11 @@ export function Colibri() {
   }
   const start = () => {
     setConfirm(false)
-    void act(() => api.post('/colibri/setup', { model, cpu }), 'Setup opened in a terminal')
+    void act(() => api.post('/colibri/setup', { variant, cpu }), 'Setup opened in a terminal')
   }
+  const makeDefault = (path: string, name: string) =>
+    act(() => api.post('/colibri/default', { path }),
+      st.service ? `${name} is the default: it loads the next time Colibri starts` : `${name} is the default`)
 
   const badge = (label: string, on: boolean, off: Tone = 'warn') => (
     <Badge tone={on ? 'good' : off}>{label}: {on ? 'yes' : 'no'}</Badge>
@@ -34,13 +51,13 @@ export function Colibri() {
         title={<>Colibri {running && <Badge tone="warn">setting up…</Badge>}
           {!running && st.setup === 'ok' && <Badge tone="good">last setup finished</Badge>}
           {!running && st.setup === 'failed' && <Badge tone="bad">last setup failed</Badge>}</>}
-        subtitle="Local LLM engine. Sets up CUDA, builds colibri, optionally downloads the Qwen model, and installs the Colibri window and menu entry."
+        subtitle="Local LLM engine. Sets up CUDA, builds colibri, optionally downloads a Qwen model, and installs the Colibri window and menu entry."
       >
         <div className="row wrap">
           {badge('NVIDIA driver', st.nvidia, 'info')}
           {badge('CUDA toolkit', st.cuda, st.nvidia ? 'warn' : 'info')}
           {badge('Engine built', st.engine)}
-          {badge('Model', st.model)}
+          {badge('Default model', st.model)}
           {badge('Colibri app', st.app)}
           <Badge tone={st.service ? 'good' : 'info'}>{st.service ? 'running now' : 'not running'}</Badge>
         </div>
@@ -51,14 +68,53 @@ export function Colibri() {
         )}
       </Card>
 
+      <Card title="Models" subtitle="Installed in ~/colibri-models. The default is the one the Colibri window opens with; switch any time in the window's model picker.">
+        {st.models.length === 0 ? (
+          <p className="muted">No model installed yet: pick one under Set up below.</p>
+        ) : (
+          <table className="table">
+            <thead><tr><th>Model</th><th>Size</th><th></th><th></th></tr></thead>
+            <tbody>
+              {st.models.map((m) => (
+                <tr key={m.path}>
+                  <td title={m.path}>{m.name}</td>
+                  <td className="muted">{gb(m.bytes)}</td>
+                  <td>
+                    <div className="row wrap">
+                      {m.default && <Badge tone="good">default</Badge>}
+                      {m.running && <Badge tone="info">running now</Badge>}
+                    </div>
+                  </td>
+                  <td style={{ textAlign: 'right' }}>
+                    {!m.default && <Button size="sm" onClick={() => makeDefault(m.path, m.name)}>Make default</Button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+
       <Card title="Set up or repair" subtitle="Opens a terminal so it can ask for your password. Safe to run again: it only does what is missing.">
         <div className="setting-row">
           <div className="setting-text">
-            <label>Download the Qwen4-35B-A3B Uncensored model</label>
-            <p className="muted">31 GB from Hugging Face, resumable and checksum-verified. Skipped when it is already there.</p>
+            <label>Qwen4-35B-A3B Uncensored model to download</label>
+            <p className="muted">From Hugging Face, resumable and checksum-verified. A model already on disk is left untouched.</p>
           </div>
-          <div><Toggle checked={model} onChange={setModel} disabled={running} label="Download the model" /></div>
+          <div>
+            <Segmented value={variant} options={VARIANTS} labels={VARIANT_LABELS} onChange={setVariant} disabled={running} />
+          </div>
         </div>
+        <table className="table" style={{ marginBottom: 12 }}>
+          <thead><tr><th></th><th>Quant</th><th>Download</th><th>Speed on this laptop</th><th>Quality</th></tr></thead>
+          <tbody>
+            {DIFFERENCES.map((d) => (
+              <tr key={d.v} style={variant === d.v ? { fontWeight: 600 } : undefined}>
+                <td>{VARIANT_LABELS[d.v]}</td><td>{d.quant}</td><td>{d.download}</td><td>{d.speed}</td><td>{d.quality}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
         <div className="setting-row">
           <div className="setting-text">
             <label>CPU only</label>
@@ -91,7 +147,10 @@ export function Colibri() {
         >
           <p>A terminal window opens on your desktop and runs the installer. It may ask for your password
             (to install packages and CUDA), and the build takes about 10 to 20 minutes.</p>
-          {model && <p>It will also download the model (31 GB) if it is not already on this machine.</p>}
+          {variant === 'none'
+            ? <p>No model will be downloaded.</p>
+            : <p>It will also download the <b>{VARIANT_LABELS[variant]}</b> model{variant === 'both' ? 's' : ''} (up
+              to {VARIANT_GB[variant]} GB) unless {variant === 'both' ? 'they are' : 'it is'} already on this machine.</p>}
         </Modal>
       )}
     </div>

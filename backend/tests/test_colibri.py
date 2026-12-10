@@ -21,7 +21,9 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(colibri, "APP_BIN", os.path.join(h, ".local/bin/colibri-app"))
     monkeypatch.setattr(colibri, "INSTALLERS", [os.path.join(h, "colibri/install.sh")])
     monkeypatch.setattr(colibri, "NVCC", os.path.join(h, "nvcc"))
-    monkeypatch.setattr(colibri, "DEFAULT_MODEL", os.path.join(h, "colibri-models/qwen4-uncensored.colibri"))
+    monkeypatch.setattr(colibri, "MODELS_ROOT", os.path.join(h, "colibri-models"))
+    monkeypatch.setattr(colibri, "DEFAULT_MODEL", os.path.join(h, "colibri-models/qwen4-uncensored-iq2xs.colibri"))
+    monkeypatch.setattr(colibri, "PIDFILE_DIR", os.path.join(h, "tmp"))
     launched = []
     monkeypatch.setattr(colibri, "_launch", lambda cmd: launched.append(cmd))
     monkeypatch.setattr(colibri, "_has_session", lambda: True)
@@ -50,7 +52,7 @@ def test_status_reads_installer_files(home):
     put(str(tmp / "colibri/install.sh"))
     put(str(tmp / "colibri/c/qwen38"))
     put(colibri.APP_BIN)
-    os.makedirs(tmp / "colibri-models/qwen4-uncensored.colibri")
+    os.makedirs(tmp / "colibri-models/qwen4-uncensored-iq2xs.colibri")
     st = colibri.status()
     assert st["setup"] == "ok" and st["cuda"] and st["engine"] and st["app"] and st["model"]
     assert st["installer"].endswith("colibri/install.sh")
@@ -78,32 +80,32 @@ def test_unknown_or_stale_state_is_idle(home):
 
 def test_setup_launches_a_terminal_with_fixed_flags(home):
     _, launched = home
-    colibri.start_setup(True, False)
+    colibri.start_setup("fast", False)
     cmd = launched[0]
     assert cmd[:3] == ["xdg-terminal-exec", "bash", "-lc"]
     wrapper = cmd[3]
-    assert "--yes" in wrapper and "--no-model" not in wrapper and "--cpu" not in wrapper
+    assert "--yes --model fast" in wrapper and "--no-model" not in wrapper and "--cpu" not in wrapper
     assert "set -o pipefail" in wrapper and "trap" in wrapper and colibri.SETUP_URL in wrapper
     assert open(colibri.STATUS_FILE).read().strip() == "running"
 
 
 def test_setup_flags_without_the_model_and_cpu_only(home):
     _, launched = home
-    colibri.start_setup(False, True)
+    colibri.start_setup("none", True)
     wrapper = launched[0][3]
-    assert "--no-model" in wrapper and "--cpu" in wrapper and "--yes" not in wrapper
+    assert "--no-model" in wrapper and "--cpu" in wrapper and "--yes" not in wrapper and "--model " not in wrapper
 
 
 def test_setup_refuses_while_running_and_without_a_session(home, monkeypatch):
     _, launched = home
-    colibri.start_setup(True, False)
+    colibri.start_setup("fast", False)
     with pytest.raises(colibri.ColibriError, match="already running"):
-        colibri.start_setup(True, False)
+        colibri.start_setup("fast", False)
     assert len(launched) == 1
     os.remove(colibri.STATUS_FILE)
     monkeypatch.setattr(colibri, "_has_session", lambda: False)
     with pytest.raises(colibri.ColibriError, match="desktop session"):
-        colibri.start_setup(True, False)
+        colibri.start_setup("fast", False)
     assert len(launched) == 1
 
 
@@ -112,7 +114,7 @@ def test_failed_launch_marks_the_setup_failed(home, monkeypatch):
         raise OSError("no terminal")
     monkeypatch.setattr(colibri, "_launch", boom)
     with pytest.raises(colibri.ColibriError, match="could not open a terminal"):
-        colibri.start_setup(True, False)
+        colibri.start_setup("fast", False)
     assert open(colibri.STATUS_FILE).read().strip() == "failed"
 
 
@@ -138,6 +140,118 @@ def test_routes(client, home):
     assert client.post("/api/colibri/open").status_code == 400             # app not installed
 
 
+def test_setup_route_takes_a_whitelisted_variant(client, home):
+    _, launched = home
+    for bad in ("fastest", "fast; rm -rf ~", 1, ["fast"], {"x": 1}):
+        assert client.post("/api/colibri/setup", json={"variant": bad}).status_code == 400
+    assert launched == []
+    assert client.post("/api/colibri/setup", json={"variant": "both", "cpu": True}).status_code == 200
+    assert "--yes --model both --cpu" in launched[0][3]
+
+
+def test_setup_refuses_an_unknown_variant_directly(home):
+    _, launched = home
+    with pytest.raises(colibri.ColibriError, match="unknown model choice"):
+        colibri.start_setup("--cpu; reboot", False)
+    assert launched == [] and not os.path.exists(colibri.STATUS_FILE)
+
+
+def _model(tmp, folder, name=None, size=None):
+    d = tmp / "colibri-models" / folder
+    d.mkdir(parents=True)
+    cfg = {"architectures": ["X"]}
+    if name:
+        cfg["colibri_gguf"] = {"name": name}
+    (d / "config.json").write_text(json.dumps(cfg))
+    if size is not None:
+        (d / "gguf.json").write_text(json.dumps({"size": size}))
+    return str(d)
+
+
+def test_installed_models_with_names_sizes_and_the_default(home):
+    tmp, _ = home
+    fast = _model(tmp, "qwen4-uncensored-iq2xs.colibri", "Fast IQ2_XS", 24_229_947_872)
+    quality = _model(tmp, "qwen4-uncensored.colibri", "Quality IQ3_S", 31_088_349_664)
+    coder = _model(tmp, "qwen3-coder-30b")
+    put(os.path.join(coder, "model-00000.safetensors"), "x" * 1000)
+    (tmp / "colibri-models/not-a-model").mkdir()
+    (tmp / "colibri-models/.hidden").mkdir()
+    put(colibri.APP_CONFIG, json.dumps({"model": quality}))
+    st = colibri.status()
+    rows = {os.path.basename(m["path"]): m for m in st["models"]}
+    assert set(rows) == {"qwen4-uncensored-iq2xs.colibri", "qwen4-uncensored.colibri", "qwen3-coder-30b"}
+    assert rows["qwen4-uncensored-iq2xs.colibri"]["name"] == "Fast IQ2_XS"
+    assert rows["qwen4-uncensored-iq2xs.colibri"]["bytes"] == 24_229_947_872
+    assert rows["qwen3-coder-30b"]["name"] == "qwen3-coder-30b"           # no picker name: the folder's
+    assert rows["qwen3-coder-30b"]["bytes"] >= 1000                       # no gguf.json: its files
+    assert [m["default"] for m in st["models"]].count(True) == 1 and rows["qwen4-uncensored.colibri"]["default"]
+    assert st["default_model"] == os.path.realpath(quality) and st["model"]
+    assert st["running_model"] is None and not any(m["running"] for m in st["models"])
+    assert os.path.realpath(fast) == rows["qwen4-uncensored-iq2xs.colibri"]["path"]
+
+
+def test_the_running_model_comes_from_the_serve_pidfile(home, monkeypatch):
+    tmp, _ = home
+    fast = _model(tmp, "qwen4-uncensored-iq2xs.colibri", "Fast", 1)
+    monkeypatch.setattr(colibri, "_service_up", lambda port: True)
+    # this test process plays the serve: its cmdline must hold "serve", so check that reading works and a non-serve is refused
+    put(os.path.join(colibri.PIDFILE_DIR, "coli-serve-8100.pid"), f"{os.getpid()} {fast}\n")
+    assert colibri.status()["running_model"] is None                     # pytest's cmdline has no "serve"
+    monkeypatch.setattr(colibri, "_running_model", lambda port: os.path.realpath(fast))
+    st = colibri.status()
+    assert st["running_model"] == os.path.realpath(fast)
+    assert [m["running"] for m in st["models"]] == [True]
+
+
+@pytest.mark.parametrize("verb", ["serve", "web"])   # `coli web` (the window) runs the server in its own process
+def test_running_model_reads_a_real_serve_process(home, verb):
+    import subprocess
+    tmp, _ = home
+    fast = _model(tmp, "m.colibri", "M", 1)
+    # a process whose argv holds "serve" (like `coli serve`), started in the models folder with a relative model path
+    # (a builtin that waits on stdin: conftest sets PATH to nothing, so no `sleep`)
+    p = subprocess.Popen(["/usr/bin/bash", "-c", "read -r -t 30 x", verb], cwd=str(tmp / "colibri-models"),
+                         stdin=subprocess.PIPE)
+    deadline = time.time() + 5
+    while verb.encode() not in open(f"/proc/{p.pid}/cmdline", "rb").read() and time.time() < deadline:
+        time.sleep(0.01)   # right after the fork the child's cmdline can still read empty
+    try:
+        put(os.path.join(colibri.PIDFILE_DIR, "coli-serve-8100.pid"), f"{p.pid} m.colibri\n")
+        assert colibri._running_model(8100) == os.path.realpath(fast)
+        assert colibri._running_model(8101) is None                       # no pidfile for that port
+    finally:
+        p.kill(); p.wait(); p.stdin.close()
+    assert colibri._running_model(8100) is None                           # the process is gone
+
+
+def test_set_default_model(home):
+    tmp, _ = home
+    fast = _model(tmp, "qwen4-uncensored-iq2xs.colibri", "Fast", 1)
+    quality = _model(tmp, "qwen4-uncensored.colibri", "Quality", 2)
+    with pytest.raises(colibri.ColibriError, match="no config"):
+        colibri.set_default_model(fast)
+    put(colibri.APP_CONFIG, json.dumps({"model": quality, "vram": 8, "models": {"x": {"ctx": 8192}}}))
+    st = colibri.set_default_model(fast)
+    cfg = json.load(open(colibri.APP_CONFIG))
+    assert cfg == {"model": os.path.realpath(fast), "vram": 8, "models": {"x": {"ctx": 8192}}}   # other keys kept
+    assert st["default_model"] == os.path.realpath(fast)
+    for bad in (None, "", 5, str(tmp), "/etc", str(tmp / "colibri-models/missing"), str(tmp / "colibri-models")):
+        with pytest.raises(colibri.ColibriError):
+            colibri.set_default_model(bad)
+    assert json.load(open(colibri.APP_CONFIG))["model"] == os.path.realpath(fast)       # unchanged by the refusals
+    assert not os.path.exists(colibri.APP_CONFIG + ".tmp")
+
+
+def test_default_route(client, home):
+    tmp, _ = home
+    fast = _model(tmp, "qwen4-uncensored-iq2xs.colibri", "Fast", 1)
+    put(colibri.APP_CONFIG, json.dumps({"model": "/nowhere"}))
+    assert client.post("/api/colibri/default", json={"path": "/etc"}).status_code == 400
+    assert client.post("/api/colibri/default", json={}).status_code == 400
+    r = client.post("/api/colibri/default", json={"path": fast})
+    assert r.status_code == 200 and r.get_json()["default_model"] == os.path.realpath(fast)
+
+
 class _Dead:
     """A terminal launcher that exited with an error (no terminal found, wrong display...)."""
     returncode = 1
@@ -147,16 +261,16 @@ class _Dead:
 
 
 def test_a_launcher_that_died_does_not_lock_the_page(home, monkeypatch):
-    colibri.start_setup(True, False)
+    colibri.start_setup("fast", False)
     assert colibri.status()["setup"] == "running"
     monkeypatch.setattr(colibri, "_setup_proc", _Dead())
     assert colibri.status()["setup"] == "failed"
     assert open(colibri.STATUS_FILE).read().strip() == "failed"
-    colibri.start_setup(True, False)   # and the next attempt is allowed
+    colibri.start_setup("fast", False)   # and the next attempt is allowed
     assert colibri.status()["setup"] == "running"
 
 
-def _run_wrapper(tmp, exit_code, model=False, cpu=False):
+def _run_wrapper(tmp, exit_code, variant="none", cpu=False):
     """Execute the real wrapper with a stub installer; PATH is cleared by conftest, so be explicit."""
     import subprocess
     stub = tmp / "colibri/install.sh"
@@ -164,7 +278,7 @@ def _run_wrapper(tmp, exit_code, model=False, cpu=False):
     stub.write_text(f'#!/bin/sh\necho "$@" > "{tmp}/args"\nexit {exit_code}\n')
     stub.chmod(0o755)
     put(colibri.STATUS_FILE, "running\n")
-    wrapper = colibri._wrapper(model, cpu)
+    wrapper = colibri._wrapper(variant, cpu)
     subprocess.run(["/usr/bin/bash", "-n", "-c", wrapper], check=True)   # parses
     subprocess.run(["/usr/bin/bash", "-c", wrapper], env={"HOME": str(tmp), "PATH": "/usr/bin:/bin"},
                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
@@ -174,4 +288,6 @@ def _run_wrapper(tmp, exit_code, model=False, cpu=False):
 def test_the_wrapper_reports_ok_and_failed_and_passes_the_flags(home):
     tmp, _ = home
     assert _run_wrapper(tmp, 0) == ("ok", "--no-model")
-    assert _run_wrapper(tmp, 1, model=True, cpu=True) == ("failed", "--yes --cpu")
+    assert _run_wrapper(tmp, 1, variant="fast", cpu=True) == ("failed", "--yes --model fast --cpu")
+    assert _run_wrapper(tmp, 0, variant="both") == ("ok", "--yes --model both")
+    assert _run_wrapper(tmp, 0, variant="quality") == ("ok", "--yes --model quality")

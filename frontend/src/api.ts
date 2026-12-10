@@ -237,7 +237,10 @@ export type DockerSystemDf = {
 }
 export type DockerPruneResult = { ok: boolean; containers_deleted?: string[]; images_deleted?: string[]; space_reclaimed?: number; output?: string }
 
+export type ColibriModel = { path: string; name: string; bytes: number | null; default: boolean; running: boolean }
+export type ColibriVariant = 'none' | 'fast' | 'quality' | 'both'
 export type ColibriStatus = {
   nvidia: boolean; cuda: boolean; installer: string | null; engine: boolean; app: boolean; model: boolean
+  models: ColibriModel[]; default_model: string | null; running_model: string | null
   service: boolean; setup: 'idle' | 'running' | 'ok' | 'failed'; log_tail: string[]
 }

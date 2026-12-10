@@ -837,11 +837,25 @@ def create_app(token: str | None = None) -> Flask:
     @app.post("/api/colibri/setup")
     def api_colibri_setup():
         body = request.get_json(silent=True) or {}
-        # booleans only: nothing from the request reaches the command line except these two flags
+        # a whitelisted word and booleans only: nothing else from the request reaches the command line.
+        # `variant` is the model choice (none/fast/quality/both); the older boolean `model` still works.
         if not all(isinstance(body.get(k, False), bool) for k in ("model", "cpu")):
             return _err("model and cpu must be true or false")
+        variant = body.get("variant")
+        if variant is None:
+            variant = "fast" if body.get("model", True) else "none"
+        if variant not in colibri.VARIANTS:
+            return _err("variant must be one of: " + ", ".join(colibri.VARIANTS))
         try:
-            return jsonify(colibri.start_setup(body.get("model", True), body.get("cpu", False)))
+            return jsonify(colibri.start_setup(variant, body.get("cpu", False)))
+        except colibri.ColibriError as e:
+            return _err(str(e))
+
+    @app.post("/api/colibri/default")
+    def api_colibri_default():
+        body = request.get_json(silent=True) or {}
+        try:
+            return jsonify(colibri.set_default_model(body.get("path")))
         except colibri.ColibriError as e:
             return _err(str(e))
 
