@@ -26,7 +26,7 @@ APP_CONFIG = os.path.join(HOME, ".config/colibri-app/config.json")
 APP_BIN = os.path.join(HOME, ".local/bin/colibri-app")
 INSTALLERS = [os.path.join(HOME, "colibri/install.sh"),
               os.path.join(HOME, "Documents/colibri/install.sh")]
-DEFAULT_MODEL = os.path.join(HOME, "models/qwen4-uncensored.colibri")
+DEFAULT_MODEL = os.path.join(HOME, "colibri-models/qwen4-uncensored.colibri")
 NVCC = os.environ.get("COOLPILOT_NVCC", "/opt/cuda/bin/nvcc")
 SETUP_URL = "https://raw.githubusercontent.com/ahmad-el-abdallah/colibri/main/install.sh"
 STALE_AFTER = 6 * 3600   # a "running" status this old is a leftover, not a live install

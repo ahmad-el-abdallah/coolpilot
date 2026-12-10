@@ -21,7 +21,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setattr(colibri, "APP_BIN", os.path.join(h, ".local/bin/colibri-app"))
     monkeypatch.setattr(colibri, "INSTALLERS", [os.path.join(h, "colibri/install.sh")])
     monkeypatch.setattr(colibri, "NVCC", os.path.join(h, "nvcc"))
-    monkeypatch.setattr(colibri, "DEFAULT_MODEL", os.path.join(h, "models/qwen4-uncensored.colibri"))
+    monkeypatch.setattr(colibri, "DEFAULT_MODEL", os.path.join(h, "colibri-models/qwen4-uncensored.colibri"))
     launched = []
     monkeypatch.setattr(colibri, "_launch", lambda cmd: launched.append(cmd))
     monkeypatch.setattr(colibri, "_has_session", lambda: True)
@@ -50,7 +50,7 @@ def test_status_reads_installer_files(home):
     put(str(tmp / "colibri/install.sh"))
     put(str(tmp / "colibri/c/qwen38"))
     put(colibri.APP_BIN)
-    os.makedirs(tmp / "models/qwen4-uncensored.colibri")
+    os.makedirs(tmp / "colibri-models/qwen4-uncensored.colibri")
     st = colibri.status()
     assert st["setup"] == "ok" and st["cuda"] and st["engine"] and st["app"] and st["model"]
     assert st["installer"].endswith("colibri/install.sh")
