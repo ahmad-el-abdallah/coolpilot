@@ -222,11 +222,18 @@ def set_default_model(path) -> dict:
         raise ColibriError("the colibri app has no config yet: run Set up first")
     cfg["model"] = real
     tmp = APP_CONFIG + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(cfg, f, indent=2)
-    if os.getuid() == 0:   # the app runs as the user and rewrites its own config
-        os.chown(tmp, diag._pw.pw_uid, diag._pw.pw_gid)
-    os.replace(tmp, APP_CONFIG)
+    try:
+        with open(tmp, "w") as f:
+            json.dump(cfg, f, indent=2)
+        if os.getuid() == 0:   # the app runs as the user and rewrites its own config
+            os.chown(tmp, diag._pw.pw_uid, diag._pw.pw_gid)
+        os.replace(tmp, APP_CONFIG)
+    except OSError as e:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise ColibriError(f"could not write the colibri app's config: {e.strerror or e}") from e
     return status()
 
 

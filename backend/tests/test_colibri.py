@@ -291,3 +291,19 @@ def test_the_wrapper_reports_ok_and_failed_and_passes_the_flags(home):
     assert _run_wrapper(tmp, 1, variant="fast", cpu=True) == ("failed", "--yes --model fast --cpu")
     assert _run_wrapper(tmp, 0, variant="both") == ("ok", "--yes --model both")
     assert _run_wrapper(tmp, 0, variant="quality") == ("ok", "--yes --model quality")
+
+
+def test_set_default_model_reports_a_failed_write(home, monkeypatch):
+    tmp, _ = home
+    fast = _model(tmp, "qwen4-uncensored-iq2xs.colibri", "Fast", 1)
+    put(colibri.APP_CONFIG, json.dumps({"model": "/nowhere"}))
+    real_replace = os.replace
+
+    def boom(src, dst):
+        raise PermissionError(13, "Permission denied")
+    monkeypatch.setattr(colibri.os, "replace", boom)
+    with pytest.raises(colibri.ColibriError, match="could not write"):
+        colibri.set_default_model(fast)
+    monkeypatch.setattr(colibri.os, "replace", real_replace)
+    assert json.load(open(colibri.APP_CONFIG))["model"] == "/nowhere"
+    assert not os.path.exists(colibri.APP_CONFIG + ".tmp")
