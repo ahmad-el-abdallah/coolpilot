@@ -1,5 +1,6 @@
 import { Card, Stat } from '../components/ui'
 import { FullOnce } from '../components/FullOnce'
+import { LowBatteryAlert } from '../components/LowBatteryAlert'
 import { SettingControl } from '../components/SettingControl'
 import { fmt, useSensorHistory } from '../hooks'
 
@@ -17,6 +18,7 @@ export function Battery() {
         </div>
         <SettingControl k="charge_limit" />
         <FullOnce />
+        <LowBatteryAlert />
       </Card>
       <Card title="Display & keyboard">
         <SettingControl k="screen_brightness" />

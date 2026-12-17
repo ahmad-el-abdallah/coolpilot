@@ -1763,8 +1763,19 @@ def test_cpu_hot_alert_needs_a_few_hot_readings_and_rearms(client, shown):
     assert len(shown) == 2
 
 
-def _bat(pct, status="Discharging", ac=False):
-    return {"battery": {"percent": pct, "status": status, "ac": ac}, "stability": 1}
+def _bat(pct, ac=False):
+    """A reading in the shape the black box Sampler really produces (flat bat_pct + ac)."""
+    return {"bat_pct": pct, "ac": 1 if ac else 0, "stability": 1}
+
+
+def test_battery_alert_reads_what_the_black_box_sampler_produces(client, shown, monkeypatch):
+    """The watcher is fed Sampler.sample(), not sensors.snapshot(): guard the key names."""
+    from coolpilot import alerts, blackbox
+    sample = blackbox.Sampler().sample()
+    assert "bat_pct" in sample and "ac" in sample
+    sample.update(bat_pct=12, ac=0)
+    alerts.Watcher().check(sample, now=1000)
+    assert [a["kind"] for a in shown] == ["battery_low"]
 
 
 def test_battery_low_alert_once_per_discharge_and_rearms(client, shown):
@@ -1779,7 +1790,7 @@ def test_battery_low_alert_once_per_discharge_and_rearms(client, shown):
     for i, p in enumerate((24, 20, 18)):                       # keeps draining: no repeats
         wt.check(_bat(p), now=1006 + i * 2)
     assert len(shown) == 1
-    wt.check(_bat(18, "Charging", ac=True), now=2000)          # plugged in -> re-armed
+    wt.check(_bat(18, ac=True), now=2000)          # plugged in -> re-armed
     wt.check(_bat(23), now=2002)                               # unplugged and low again
     assert len(shown) == 2
 
@@ -1787,10 +1798,10 @@ def test_battery_low_alert_once_per_discharge_and_rearms(client, shown):
 def test_battery_low_alert_is_critical_at_10_and_ignores_charger_and_no_battery(client, shown):
     from coolpilot import alerts
     wt = alerts.Watcher()
-    wt.check(_bat(12, "Charging", ac=True), now=1000)          # on the charger: quiet
-    wt.check(_bat(12, "Not charging", ac=True), now=1002)
+    wt.check(_bat(12, ac=True), now=1000)                      # on the charger: quiet
+    wt.check(_bat(9, ac=True), now=1002)
     wt.check({"stability": 1}, now=1004)                       # no battery at all: quiet
-    wt.check({"battery": {"percent": None}, "stability": 1}, now=1006)
+    wt.check({"bat_pct": None, "ac": 0, "stability": 1}, now=1006)
     assert shown == []
     wt.check(_bat(9), now=1008)
     assert shown[0]["critical"] and "9%" in shown[0]["title"]

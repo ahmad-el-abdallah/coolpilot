@@ -256,14 +256,13 @@ class Watcher:
 
         # Battery low: once per discharge. Re-arms when the charger is plugged in, or the level
         # climbs 3 % above the limit (e.g. the user raised it or the reading bounced).
-        bat = s.get("battery") or {}
-        pct = bat.get("percent")
+        # `s` is a black-box Sampler reading: flat `bat_pct` + `ac` (1 = charger connected).
+        pct = s.get("bat_pct")
         if pct is not None:
             blimit = cfg["items"]["battery_low"]["threshold"]
-            if bat.get("ac") or pct > blimit + 3:
+            if s.get("ac") or pct > blimit + 3:
                 self.bat_armed = True
-            elif (pct <= blimit and self.bat_armed and on("battery_low")
-                  and str(bat.get("status") or "").lower() == "discharging"):
+            elif pct <= blimit and self.bat_armed and on("battery_low"):
                 self.bat_armed = False
                 fired.append(fire("battery_low", f"Battery low: {pct}%",
                                   "Plug in the charger soon. Silent mode saves power until then.",
