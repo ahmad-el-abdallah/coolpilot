@@ -1,15 +1,15 @@
 import { useState } from 'react'
-import { api, type ColibriStatus, type ColibriVariant } from '../api'
+import { api, type OmegaAgentStatus, type OmegaAgentVariant } from '../api'
 import { Badge, Button, Card, Modal, Segmented, Toggle } from '../components/ui'
 import { usePoll, useToast } from '../hooks'
 
 type Tone = 'good' | 'warn' | 'bad' | 'info'
 
 // The installer's model choices (install.sh --model). Speeds were measured on this laptop (RTX 4060 8 GB, 16 GB RAM).
-const VARIANTS: ColibriVariant[] = ['fast', 'quality', 'both', 'none']
-const VARIANT_LABELS: Record<ColibriVariant, string> = { fast: 'Fast', quality: 'Quality', both: 'Both', none: 'No model' }
-const VARIANT_GB: Record<ColibriVariant, number> = { fast: 24, quality: 31, both: 44, none: 0 }
-const DIFFERENCES: { v: ColibriVariant; quant: string; download: string; speed: string; quality: string }[] = [
+const VARIANTS: OmegaAgentVariant[] = ['fast', 'quality', 'both', 'none']
+const VARIANT_LABELS: Record<OmegaAgentVariant, string> = { fast: 'Fast', quality: 'Quality', both: 'Both', none: 'No model' }
+const VARIANT_GB: Record<OmegaAgentVariant, number> = { fast: 24, quality: 31, both: 44, none: 0 }
+const DIFFERENCES: { v: OmegaAgentVariant; quant: string; download: string; speed: string; quality: string }[] = [
   { v: 'fast', quant: 'IQ2_XS', download: '24 GB', speed: 'about 31 tok/s', quality: 'slightly lower' },
   { v: 'quality', quant: 'IQ3_S', download: '31 GB', speed: 'about 11 tok/s', quality: 'best' },
   { v: 'both', quant: 'both', download: '44 GB (one 11.5 GB file is shared)', speed: 'switch in the app', quality: 'your pick' },
@@ -19,10 +19,10 @@ function gb(n: number | null) {
   return n == null ? '' : `${(n / 1e9).toFixed(1)} GB`
 }
 
-export function Colibri() {
-  const { data: st, refresh } = usePoll<ColibriStatus>('/colibri', 2000)
+export function OmegaAgent() {
+  const { data: st, refresh } = usePoll<OmegaAgentStatus>('/omega-agent', 2000)
   const toast = useToast()
-  const [variant, setVariant] = useState<ColibriVariant>('fast')
+  const [variant, setVariant] = useState<OmegaAgentVariant>('fast')
   const [cpu, setCpu] = useState(false)
   const [confirm, setConfirm] = useState(false)
 
@@ -35,11 +35,11 @@ export function Colibri() {
   }
   const start = () => {
     setConfirm(false)
-    void act(() => api.post('/colibri/setup', { variant, cpu }), 'Setup opened in a terminal')
+    void act(() => api.post('/omega-agent/setup', { variant, cpu }), 'Setup opened in a terminal')
   }
   const makeDefault = (path: string, name: string) =>
-    act(() => api.post('/colibri/default', { path }),
-      st.service ? `${name} is the default: it loads the next time Colibri starts` : `${name} is the default`)
+    act(() => api.post('/omega-agent/default', { path }),
+      st.service ? `${name} is the default: it loads the next time Omega Agent starts` : `${name} is the default`)
 
   const badge = (label: string, on: boolean, off: Tone = 'warn') => (
     <Badge tone={on ? 'good' : off}>{label}: {on ? 'yes' : 'no'}</Badge>
@@ -48,27 +48,27 @@ export function Colibri() {
   return (
     <div className="page">
       <Card
-        title={<>Colibri {running && <Badge tone="warn">setting up…</Badge>}
+        title={<>Omega Agent {running && <Badge tone="warn">setting up…</Badge>}
           {!running && st.setup === 'ok' && <Badge tone="good">last setup finished</Badge>}
           {!running && st.setup === 'failed' && <Badge tone="bad">last setup failed</Badge>}</>}
-        subtitle="Local LLM engine. Sets up CUDA, builds colibri, optionally downloads a Qwen model, and installs the Colibri window and menu entry."
+        subtitle="Local LLM engine. Sets up CUDA, builds Omega Agent, optionally downloads a Qwen model, and installs the Omega Agent window and menu entry."
       >
         <div className="row wrap">
           {badge('NVIDIA driver', st.nvidia, 'info')}
           {badge('CUDA toolkit', st.cuda, st.nvidia ? 'warn' : 'info')}
           {badge('Engine built', st.engine)}
           {badge('Default model', st.model)}
-          {badge('Colibri app', st.app)}
+          {badge('Omega Agent app', st.app)}
           <Badge tone={st.service ? 'good' : 'info'}>{st.service ? 'running now' : 'not running'}</Badge>
         </div>
         {!st.installer && (
           <p className="banner info" style={{ marginTop: 12 }}>
-            No local installer found: Set up will download it from GitHub (ahmad-el-abdallah/colibri).
+            No local installer found: Set up will download it from GitHub (ahmad-el-abdallah/omega-agent).
           </p>
         )}
       </Card>
 
-      <Card title="Models" subtitle="Installed in ~/colibri-models. The default is the one the Colibri window opens with; switch any time in the window's model picker.">
+      <Card title="Models" subtitle="Installed in ~/omega-models. The default is the one the Omega Agent window opens with; switch any time in the window's model picker.">
         {st.models.length === 0 ? (
           <p className="muted">No model installed yet: pick one under Set up below.</p>
         ) : (
@@ -124,10 +124,10 @@ export function Colibri() {
         </div>
         <div className="row">
           <Button kind="primary" disabled={running} onClick={() => setConfirm(true)}>
-            {running ? 'Setup running…' : ready ? 'Repair / update' : 'Set up colibri'}
+            {running ? 'Setup running…' : ready ? 'Repair / update' : 'Set up Omega Agent'}
           </Button>
-          <Button disabled={!st.app} title={st.app ? undefined : 'Run Set up first'} onClick={() => act(() => api.post('/colibri/open', {}), 'Opening Colibri')}>
-            Open Colibri
+          <Button disabled={!st.app} title={st.app ? undefined : 'Run Set up first'} onClick={() => act(() => api.post('/omega-agent/open', {}), 'Opening Omega Agent')}>
+            Open Omega Agent
           </Button>
         </div>
         {st.setup === 'failed' && (
@@ -138,7 +138,7 @@ export function Colibri() {
 
       {confirm && (
         <Modal
-          title="Set up colibri?"
+          title="Set up Omega Agent?"
           onClose={() => setConfirm(false)}
           actions={<>
             <Button onClick={() => setConfirm(false)}>Cancel</Button>

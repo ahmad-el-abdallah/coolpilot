@@ -11,7 +11,7 @@ import time
 
 from flask import Flask, jsonify, request, send_from_directory
 
-from . import alerts, backup, battery, blackbox, colibri, diag, fanmode, profiles, report, security, stability
+from . import alerts, backup, battery, blackbox, omega_agent, diag, fanmode, profiles, report, security, stability
 from .hw import docker, fans, gpu, keyboard_rgb, monitors, nightlight, pointer, processes, sensors, sysfs, workspaces
 from .hw.device import device_name
 
@@ -829,13 +829,13 @@ def create_app(token: str | None = None) -> Flask:
     def api_diag_crashes():
         return jsonify({"boots": diag.crash_history(), "now": time.time()})
 
-    # ------------------------------------------------------------------ colibri (local LLM) setup
-    @app.get("/api/colibri")
-    def api_colibri():
-        return jsonify(colibri.status())
+    # ------------------------------------------------------------------ Omega Agent (local LLM) setup
+    @app.get("/api/omega-agent")
+    def api_omega_agent():
+        return jsonify(omega_agent.status())
 
-    @app.post("/api/colibri/setup")
-    def api_colibri_setup():
+    @app.post("/api/omega-agent/setup")
+    def api_omega_agent_setup():
         body = request.get_json(silent=True) or {}
         # a whitelisted word and booleans only: nothing else from the request reaches the command line.
         # `variant` is the model choice (none/fast/quality/both); the older boolean `model` still works.
@@ -844,26 +844,26 @@ def create_app(token: str | None = None) -> Flask:
         variant = body.get("variant")
         if variant is None:
             variant = "fast" if body.get("model", True) else "none"
-        if variant not in colibri.VARIANTS:
-            return _err("variant must be one of: " + ", ".join(colibri.VARIANTS))
+        if variant not in omega_agent.VARIANTS:
+            return _err("variant must be one of: " + ", ".join(omega_agent.VARIANTS))
         try:
-            return jsonify(colibri.start_setup(variant, body.get("cpu", False)))
-        except colibri.ColibriError as e:
+            return jsonify(omega_agent.start_setup(variant, body.get("cpu", False)))
+        except omega_agent.OmegaAgentError as e:
             return _err(str(e))
 
-    @app.post("/api/colibri/default")
-    def api_colibri_default():
+    @app.post("/api/omega-agent/default")
+    def api_omega_agent_default():
         body = request.get_json(silent=True) or {}
         try:
-            return jsonify(colibri.set_default_model(body.get("path")))
-        except colibri.ColibriError as e:
+            return jsonify(omega_agent.set_default_model(body.get("path")))
+        except omega_agent.OmegaAgentError as e:
             return _err(str(e))
 
-    @app.post("/api/colibri/open")
-    def api_colibri_open():
+    @app.post("/api/omega-agent/open")
+    def api_omega_agent_open():
         try:
-            return jsonify(colibri.open_colibri())
-        except colibri.ColibriError as e:
+            return jsonify(omega_agent.open_omega_agent())
+        except omega_agent.OmegaAgentError as e:
             return _err(str(e))
 
     # ------------------------------------------------------------------ charge to 100% once

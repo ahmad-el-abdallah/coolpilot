@@ -1,9 +1,9 @@
-"""Set up and open colibri (a local LLM engine) from the web UI.
+"""Set up and open Omega Agent (a local LLM engine) from the web UI.
 
-The installer is https://github.com/ahmad-el-abdallah/colibri (install.sh). It needs sudo for
+The installer is https://github.com/ahmad-el-abdallah/omega-agent (install.sh). It needs sudo for
 pacman/CUDA, so it is NOT run by this root backend: it is opened in a terminal in the desktop
 user's own session, where the password prompt works. The installer reports through a status file
-(`running|ok|failed`) and a log in ~/.local/share/colibri-app/, which this module only reads.
+(`running|ok|failed`) and a log in ~/.local/share/omega-agent/, which this module only reads.
 """
 from __future__ import annotations
 
@@ -17,22 +17,22 @@ import urllib.request
 
 from . import diag
 
-# COOLPILOT_COLIBRI_HOME replaces the user's home for every path here (tests).
-HOME = os.environ.get("COOLPILOT_COLIBRI_HOME") or diag.HOME
-DATA = os.path.join(HOME, ".local/share/colibri-app")
+# COOLPILOT_OMEGA_HOME replaces the user's home for every path here (tests).
+HOME = os.environ.get("COOLPILOT_OMEGA_HOME") or diag.HOME
+DATA = os.path.join(HOME, ".local/share/omega-agent")
 STATUS_FILE = os.path.join(DATA, "setup.status")
 LOG_FILE = os.path.join(DATA, "install.log")
-APP_CONFIG = os.path.join(HOME, ".config/colibri-app/config.json")
-APP_BIN = os.path.join(HOME, ".local/bin/colibri-app")
-INSTALLERS = [os.path.join(HOME, "colibri/install.sh"),
-              os.path.join(HOME, "Documents/colibri/install.sh")]
-MODELS_ROOT = os.path.join(HOME, "colibri-models")   # where the installer imports models and the app's picker looks
-DEFAULT_MODEL = os.path.join(MODELS_ROOT, "qwen4-uncensored-iq2xs.colibri")   # what install.sh picks first (fast)
-PIDFILE_DIR = "/tmp"   # `coli serve` writes coli-serve-<port>.pid there: "<pid> <model path>"
+APP_CONFIG = os.path.join(HOME, ".config/omega-agent/config.json")
+APP_BIN = os.path.join(HOME, ".local/bin/omega-agent")
+INSTALLERS = [os.path.join(HOME, "omega-agent/install.sh"),
+              os.path.join(HOME, "Documents/omega-agent/install.sh")]
+MODELS_ROOT = os.path.join(HOME, "omega-models")   # where the installer imports models and the app's picker looks
+DEFAULT_MODEL = os.path.join(MODELS_ROOT, "qwen4-uncensored-iq2xs.omega")   # what install.sh picks first (fast)
+PIDFILE_DIR = "/tmp"   # `omega serve` writes omega-serve-<port>.pid there: "<pid> <model path>"
 # install.sh --model choices; nothing else from a request reaches the installer's command line
 VARIANTS = ("none", "fast", "quality", "both")
 NVCC = os.environ.get("COOLPILOT_NVCC", "/opt/cuda/bin/nvcc")
-SETUP_URL = "https://raw.githubusercontent.com/ahmad-el-abdallah/colibri/main/install.sh"
+SETUP_URL = "https://raw.githubusercontent.com/ahmad-el-abdallah/omega-agent/main/install.sh"
 STALE_AFTER = 6 * 3600   # a "running" status this old is a leftover, not a live install
 LOG_LINES = 40
 
@@ -40,7 +40,7 @@ _lock = threading.Lock()
 _setup_proc: subprocess.Popen | None = None   # the terminal launcher, to notice one that failed to start
 
 
-class ColibriError(RuntimeError):
+class OmegaAgentError(RuntimeError):
     pass
 
 
@@ -88,8 +88,8 @@ def _installer() -> str | None:
 
 def _engine(cfg: dict, installer: str | None) -> bool:
     candidates = []
-    if cfg.get("coli"):
-        candidates.append(os.path.join(os.path.dirname(str(cfg["coli"])), "qwen38"))
+    if cfg.get("omega"):
+        candidates.append(os.path.join(os.path.dirname(str(cfg["omega"])), "qwen38"))
     if installer:
         candidates.append(os.path.join(os.path.dirname(installer), "c/qwen38"))
     return any(os.path.isfile(p) for p in candidates)
@@ -138,10 +138,10 @@ def _folder_bytes(path: str) -> int | None:
 
 
 def _model_name(path: str) -> str:
-    """The name the app's picker shows: the import's colibri_gguf.name, else the folder name."""
+    """The name the app's picker shows: the import's omega_gguf.name, else the folder name."""
     try:
         with open(os.path.join(path, "config.json")) as f:
-            gg = json.load(f).get("colibri_gguf")
+            gg = json.load(f).get("omega_gguf")
         if isinstance(gg, dict) and isinstance(gg.get("name"), str) and gg["name"].strip():
             return gg["name"].strip()
     except (OSError, ValueError, AttributeError):
@@ -150,14 +150,14 @@ def _model_name(path: str) -> str:
 
 
 def _running_model(port: int) -> str | None:
-    """The model folder the `coli serve` on this port was started with (its pidfile, checked against /proc)."""
+    """The model folder the `omega serve` on this port was started with (its pidfile, checked against /proc)."""
     try:
-        with open(os.path.join(PIDFILE_DIR, f"coli-serve-{port}.pid")) as f:
+        with open(os.path.join(PIDFILE_DIR, f"omega-serve-{port}.pid")) as f:
             pid_s, _, model = f.read().strip().partition(" ")
         pid = int(pid_s)
         with open(f"/proc/{pid}/cmdline", "rb") as f:
             argv = f.read().split(b"\0")
-        # `coli serve`, or `coli web` (the Colibri window's way), which runs the same server in its own process
+        # `omega serve`, or `omega web` (the Omega Agent window's way), which runs the same server in its own process
         if not ({b"serve", b"web"} & set(argv)) or not model:
             return None
         if not os.path.isabs(os.path.expanduser(model)):
@@ -168,7 +168,7 @@ def _running_model(port: int) -> str | None:
 
 
 def _models(cfg: dict, running: str | None) -> list[dict]:
-    """The models the installer and the app's picker know: the folders of MODELS_ROOT colibri can load."""
+    """The models the installer and the app's picker know: the folders of MODELS_ROOT Omega Agent can load."""
     default = _real(cfg.get("model") or DEFAULT_MODEL)
     rows = []
     try:
@@ -211,15 +211,15 @@ def status() -> dict:
 
 
 def set_default_model(path) -> dict:
-    """Point the Colibri window at another installed model (its config's `model`); applies on its next start."""
+    """Point the Omega Agent window at another installed model (its config's `model`); applies on its next start."""
     if not isinstance(path, str) or not path:
-        raise ColibriError("no model given")
+        raise OmegaAgentError("no model given")
     cfg = _config()
     real = _real(path)
     if real not in {m["path"] for m in _models(cfg, None)}:
-        raise ColibriError("not one of the installed models")
+        raise OmegaAgentError("not one of the installed models")
     if not os.path.isfile(APP_CONFIG):
-        raise ColibriError("the colibri app has no config yet: run Set up first")
+        raise OmegaAgentError("the Omega Agent app has no config yet: run Set up first")
     cfg["model"] = real
     tmp = APP_CONFIG + ".tmp"
     try:
@@ -233,7 +233,7 @@ def set_default_model(path) -> dict:
             os.remove(tmp)
         except OSError:
             pass
-        raise ColibriError(f"could not write the colibri app's config: {e.strerror or e}") from e
+        raise OmegaAgentError(f"could not write the Omega Agent app's config: {e.strerror or e}") from e
     return status()
 
 
@@ -241,13 +241,13 @@ def _wrapper(variant: str, cpu: bool) -> str:
     """The shell run in the terminal. Always leaves ok/failed in the status file: pipefail makes a
     failed `curl | bash` count, and a trap makes closing the terminal mid-run count too."""
     if variant not in VARIANTS:
-        raise ColibriError(f"unknown model choice: {variant}")
+        raise OmegaAgentError(f"unknown model choice: {variant}")
     model = ["--no-model"] if variant == "none" else ["--yes", "--model", variant]
     flags = " ".join([*model, *(["--cpu"] if cpu else [])])
     st = shlex.quote(STATUS_FILE)
     return (
         f"trap 'echo failed > {st}' HUP TERM; set -o pipefail; "
-        "( for d in \"$HOME/colibri\" \"$HOME/Documents/colibri\"; do "
+        "( for d in \"$HOME/omega-agent\" \"$HOME/Documents/omega-agent\"; do "
         f"if [ -x \"$d/install.sh\" ]; then exec \"$d/install.sh\" {flags}; fi; done; "
         f"curl -fsSL {SETUP_URL} | bash -s -- {flags} ); rc=$?; "
         f"[ \"$(cat {st} 2>/dev/null)\" = running ] && {{ [ $rc -eq 0 ] && echo ok > {st} || echo failed > {st}; }}; "
@@ -278,28 +278,28 @@ def _has_session() -> bool:
 def start_setup(variant: str, cpu: bool) -> dict:
     global _setup_proc
     if variant not in VARIANTS:
-        raise ColibriError(f"unknown model choice: {variant}")
+        raise OmegaAgentError(f"unknown model choice: {variant}")
     with _lock:
         if _setup_state() == "running":
-            raise ColibriError("a setup is already running")
+            raise OmegaAgentError("a setup is already running")
         if not _has_session():
-            raise ColibriError("no logged-in desktop session to open a terminal in")
+            raise OmegaAgentError("no logged-in desktop session to open a terminal in")
         _write_status("running")
         try:
             _setup_proc = _launch(["xdg-terminal-exec", "bash", "-lc", _wrapper(variant, bool(cpu))])
         except OSError as e:
             _write_status("failed")
-            raise ColibriError(f"could not open a terminal: {e}") from e
+            raise OmegaAgentError(f"could not open a terminal: {e}") from e
     return status()
 
 
-def open_colibri() -> dict:
+def open_omega_agent() -> dict:
     if not os.path.isfile(APP_BIN):
-        raise ColibriError("the colibri app is not installed: run Set up first")
+        raise OmegaAgentError("the Omega Agent app is not installed: run Set up first")
     if not _has_session():
-        raise ColibriError("no logged-in desktop session")
+        raise OmegaAgentError("no logged-in desktop session")
     try:
         _launch([APP_BIN])
     except OSError as e:
-        raise ColibriError(f"could not start colibri: {e}") from e
+        raise OmegaAgentError(f"could not start Omega Agent: {e}") from e
     return {"ok": True}
