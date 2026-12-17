@@ -11,7 +11,7 @@ from __future__ import annotations
 from . import profiles
 from .hw import fans
 
-MODES = ("default", "stability", "custom")
+MODES = ("default", "stability", "performance", "custom")
 
 
 def mode() -> str:
@@ -33,6 +33,8 @@ def desired() -> tuple[dict, str]:
     m = mode()
     if m == "stability":
         return _all(True, fans.PRESETS["stability"]), "stability"
+    if m == "performance":
+        return _all(True, fans.PRESETS["performance"]), "performance"
     if m == "custom":
         custom = profiles.config().get("fan_custom") or {}
         if custom:
@@ -48,8 +50,8 @@ def enforce() -> dict:
 
 
 def set_mode(m: str) -> dict:
-    if m not in ("default", "stability"):
-        raise ValueError("mode must be 'default' or 'stability' (edit a curve for custom)")
+    if m not in ("default", "stability", "performance"):
+        raise ValueError("mode must be 'default', 'stability' or 'performance' (edit a curve for custom)")
     profiles.update_config(fan_mode=m)
     return enforce()
 

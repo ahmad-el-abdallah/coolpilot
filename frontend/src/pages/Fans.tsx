@@ -35,7 +35,7 @@ export function Fans() {
       refresh()
     }
   }
-  const setMode = async (mode: 'default' | 'stability') => {
+  const setMode = async (mode: 'default' | 'stability' | 'performance') => {
     setBusy(true)
     try {
       const r = await api.post<FansState & { results: Record<string, string> }>('/fans/mode', { mode })
@@ -71,6 +71,13 @@ export function Fans() {
       plus: 'Cooler and, above all, steadier chips — fewer heat swings stressing weak solder joints.',
       minus: 'A soft fan hum even at idle.',
       curve: data.stability_curve,
+    },
+    {
+      id: 'performance' as const, icon: '🚀', title: 'Performance',
+      text: 'Fans start earlier and run faster than balanced — for sustained loads like local AI / LLMs.',
+      plus: 'Keeps CPU and GPU cooler under long loads.',
+      minus: 'Louder than balanced at idle.',
+      curve: data.presets?.performance,
     },
   ]
 

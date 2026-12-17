@@ -210,7 +210,7 @@ export default function App() {
     for (const p of ['Quiet', 'Balanced', 'Performance', 'Gaming', 'Factory defaults'])
       action(`a-prof-${p}`, `Apply ${p} profile`, `profile preset mode ${p === 'Quiet' ? 'silent' : ''} ${p === 'Performance' ? 'turbo' : ''} ${p === 'Gaming' ? 'game games fps best performance max' : ''} reset`,
         () => api.post(`/profiles/${encodeURIComponent(p)}/apply`), `${p} applied`)
-    items.push({ id: 'fan-mode', title: 'Fan mode: Default / Stability', hint: 'Fans', keywords: 'fan default factory stability curve noise freeze', run: () => go('fans') })
+    items.push({ id: 'fan-mode', title: 'Fan mode: Default / Stability / Performance', hint: 'Fans', keywords: 'fan default factory stability performance curve noise freeze', run: () => go('fans') })
     items.push({ id: 'factory-reset', title: 'Reset everything to default', hint: 'Dashboard', keywords: 'factory reset default first boot undo restore', run: () => go('dashboard', 'factory-reset') })
     items.push({ id: 'fan-1', title: 'CPU fan curve', hint: 'Fans', keywords: 'fan curve noise rpm', run: () => go('fans', 'fan-1') })
     items.push({ id: 'fan-2', title: 'GPU fan curve', hint: 'Fans', keywords: 'fan curve noise rpm', run: () => go('fans', 'fan-2') })

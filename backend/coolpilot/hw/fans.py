@@ -20,6 +20,9 @@ PRESETS: dict[str, list[list[int]]] = {
     "stability": [[30, 60], [40, 75], [50, 95], [58, 120], [66, 150], [74, 190], [82, 230], [88, 255]],
     "silent": [[45, 0], [55, 20], [65, 40], [72, 60], [78, 90], [84, 130], [90, 190], [95, 255]],
     "balanced": [[40, 10], [50, 35], [60, 60], [68, 90], [75, 120], [82, 160], [88, 210], [94, 255]],
+    # "performance": fans start earlier and run faster than balanced, so chips stay
+    # cooler under sustained load like local AI / LLMs. Louder than balanced at idle.
+    "performance": [[35, 20], [45, 45], [55, 80], [62, 120], [70, 170], [77, 210], [84, 240], [90, 255]],
     "cool": [[35, 40], [45, 70], [55, 100], [62, 130], [70, 170], [77, 210], [84, 245], [90, 255]],
     "max": [[30, 255]] + [[40 + i * 8, 255] for i in range(7)],
 }
