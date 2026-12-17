@@ -122,6 +122,7 @@ All pages accessible via sidebar navigation or `Ctrl+K` search.
 ## 12. Alerts
 **Desktop notifications** for:
 - CPU hot (configurable threshold)
+- Battery low (configurable 5–50 %, only while unplugged, once per discharge)
 - Stability mode off
 - Crash detected
 - **Per-user delivery** (finds all logged-in sessions)

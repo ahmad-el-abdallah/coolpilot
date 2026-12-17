@@ -5,6 +5,8 @@ import { usePoll, useToast } from '../hooks'
 
 const when = (ts: number) => new Date(ts * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
+const MARKS: Partial<Record<AlertItem['kind'], number[]>> = { cpu_hot: [85, 90, 95], battery_low: [10, 20, 30] }
+
 export function Alerts() {
   const { data, setData, refresh } = usePoll<AlertsState>('/alerts', 15000)
   const toast = useToast()
@@ -63,10 +65,11 @@ export function Alerts() {
               <p className="muted">{it.help}</p>
             </div>
             <div className="setting-control">
-              {it.kind === 'cpu_hot' && it.threshold !== undefined && (
+              {it.threshold !== undefined && (
                 <div style={{ flex: 1, maxWidth: 320 }}>
-                  <Slider value={it.threshold} min={it.min!} max={it.max!} marks={[85, 90, 95]} disabled={!data.enabled || !it.enabled}
-                    format={(v) => `${v}°C`} onCommit={(v) => setItem(it, { threshold: v }, `Alert when the CPU reaches ${v}°C`)} />
+                  <Slider value={it.threshold} min={it.min!} max={it.max!} marks={MARKS[it.kind]} disabled={!data.enabled || !it.enabled}
+                    format={(v) => `${v}${it.unit ?? ''}`}
+                    onCommit={(v) => setItem(it, { threshold: v }, `Alert when ${it.kind === 'battery_low' ? 'the battery drops to' : 'the CPU reaches'} ${v}${it.unit ?? ''}`)} />
                 </div>
               )}
               <Toggle checked={it.enabled} disabled={!data.enabled} label={it.label}

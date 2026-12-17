@@ -124,7 +124,7 @@ export type FullOnce = {
 }
 
 export type AlertItem = {
-  kind: 'cpu_hot' | 'stability_off' | 'crash'
+  kind: 'cpu_hot' | 'battery_low' | 'stability_off' | 'crash'
   label: string; help: string; enabled: boolean
   threshold?: number; min?: number; max?: number; unit?: string
 }

@@ -1736,7 +1736,7 @@ def shown(monkeypatch):
 
 def test_alert_settings_roundtrip_and_validation(client):
     a = client.get("/api/alerts").get_json()
-    assert a["enabled"] is True and {i["kind"] for i in a["items"]} == {"cpu_hot", "stability_off", "crash"}
+    assert a["enabled"] is True and {i["kind"] for i in a["items"]} == {"cpu_hot", "battery_low", "stability_off", "crash"}
     a = client.post("/api/alerts", json={"items": {"cpu_hot": {"threshold": 85}, "crash": {"enabled": False}}}).get_json()
     items = {i["kind"]: i for i in a["items"]}
     assert items["cpu_hot"]["threshold"] == 85 and items["crash"]["enabled"] is False
@@ -1761,6 +1761,48 @@ def test_cpu_hot_alert_needs_a_few_hot_readings_and_rearms(client, shown):
     for i in range(3):                                        # ...and hot again after the cooldown
         wt.check({"cpu_temp": 95, "stability": 1}, now=2002 + i * 2)
     assert len(shown) == 2
+
+
+def _bat(pct, status="Discharging", ac=False):
+    return {"battery": {"percent": pct, "status": status, "ac": ac}, "stability": 1}
+
+
+def test_battery_low_alert_once_per_discharge_and_rearms(client, shown):
+    from coolpilot import alerts
+    client.post("/api/alerts", json={"items": {"battery_low": {"threshold": 25}}})
+    wt = alerts.Watcher()
+    wt.check(_bat(40), now=1000)
+    wt.check(_bat(26), now=1002)
+    assert shown == []                                         # still above the chosen level
+    wt.check(_bat(25), now=1004)
+    assert [a["kind"] for a in shown] == ["battery_low"] and not shown[0]["critical"]
+    for i, p in enumerate((24, 20, 18)):                       # keeps draining: no repeats
+        wt.check(_bat(p), now=1006 + i * 2)
+    assert len(shown) == 1
+    wt.check(_bat(18, "Charging", ac=True), now=2000)          # plugged in -> re-armed
+    wt.check(_bat(23), now=2002)                               # unplugged and low again
+    assert len(shown) == 2
+
+
+def test_battery_low_alert_is_critical_at_10_and_ignores_charger_and_no_battery(client, shown):
+    from coolpilot import alerts
+    wt = alerts.Watcher()
+    wt.check(_bat(12, "Charging", ac=True), now=1000)          # on the charger: quiet
+    wt.check(_bat(12, "Not charging", ac=True), now=1002)
+    wt.check({"stability": 1}, now=1004)                       # no battery at all: quiet
+    wt.check({"battery": {"percent": None}, "stability": 1}, now=1006)
+    assert shown == []
+    wt.check(_bat(9), now=1008)
+    assert shown[0]["critical"] and "9%" in shown[0]["title"]
+
+
+def test_battery_low_threshold_validation_and_switch(client, shown):
+    from coolpilot import alerts
+    for bad in (4, 51, "20", True):
+        assert client.post("/api/alerts", json={"items": {"battery_low": {"threshold": bad}}}).status_code == 400, bad
+    client.post("/api/alerts", json={"items": {"battery_low": {"enabled": False}}})
+    alerts.Watcher().check(_bat(10), now=1000)
+    assert shown == []
 
 
 def test_stability_off_alert_only_on_a_change(client, shown):

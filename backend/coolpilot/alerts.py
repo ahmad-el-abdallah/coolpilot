@@ -28,6 +28,11 @@ KINDS: dict[str, dict] = {
         "help": "When the CPU stays at or above this temperature for a few seconds.",
         "threshold": 90, "min": 70, "max": 105, "unit": "°C", "cooldown": 600,
     },
+    "battery_low": {
+        "label": "Battery low",
+        "help": "When the battery drops to this level while the charger is unplugged.",
+        "threshold": 20, "min": 5, "max": 50, "unit": "%", "cooldown": 0,
+    },
     "stability_off": {
         "label": "Stability mode switched off",
         "help": "When Stability mode turns off, so the freeze protection isn't active any more.",
@@ -223,6 +228,7 @@ class Watcher:
     def __init__(self):
         self.hot_run = 0
         self.hot_armed = True
+        self.bat_armed = True
         self.last: dict[str, float] = {}
         self.stability: bool | None = None
 
@@ -247,6 +253,21 @@ class Watcher:
                 fired.append(fire("cpu_hot", f"CPU is very hot: {round(temp)}°C",
                                   "Put the laptop on a hard, flat surface and let it cool down. "
                                   "Stability mode or Silent mode lower the heat.", critical=True, now=now))
+
+        # Battery low: once per discharge. Re-arms when the charger is plugged in, or the level
+        # climbs 3 % above the limit (e.g. the user raised it or the reading bounced).
+        bat = s.get("battery") or {}
+        pct = bat.get("percent")
+        if pct is not None:
+            blimit = cfg["items"]["battery_low"]["threshold"]
+            if bat.get("ac") or pct > blimit + 3:
+                self.bat_armed = True
+            elif (pct <= blimit and self.bat_armed and on("battery_low")
+                  and str(bat.get("status") or "").lower() == "discharging"):
+                self.bat_armed = False
+                fired.append(fire("battery_low", f"Battery low: {pct}%",
+                                  "Plug in the charger soon. Silent mode saves power until then.",
+                                  critical=pct <= 10, now=now))
 
         # Stability mode on -> off (not at startup)
         stab = bool(s.get("stability"))

@@ -137,3 +137,17 @@ systemctl is-active asusd tlp auto-cpufreq tuned laptop-mode
 `docker.socket` together with `docker.service`: left enabled, any `docker` call after boot
 re-activates the daemon; left running, stopping the service is undone immediately.
 Per-container "Auto-start" is a Docker restart policy and only takes effect when the daemon starts.
+
+
+## 11. Omarchy has its own fixed 10% battery popup
+
+The "Time to recharge!" popup at 10% comes from the Omarchy shell
+(`/usr/share/omarchy/shell/plugins/services/battery/Service.qml`, `batteryThreshold: 10`), not
+from CoolPilot, and can't be changed from the app. Use CoolPilot's **Battery low** alert
+(Alerts page) to pick your own level. To change or remove Omarchy's one yourself (reverts on the
+next Omarchy update):
+
+```bash
+sudo sed -i 's/batteryThreshold: 10/batteryThreshold: 5/' /usr/share/omarchy/shell/plugins/services/battery/Service.qml
+omarchy restart shell
+```
