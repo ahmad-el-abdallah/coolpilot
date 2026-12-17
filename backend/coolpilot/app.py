@@ -829,7 +829,7 @@ def create_app(token: str | None = None) -> Flask:
     def api_diag_crashes():
         return jsonify({"boots": diag.crash_history(), "now": time.time()})
 
-    # ------------------------------------------------------------------ Omega Agent (local LLM) setup
+    # ------------------------------------------------------------------ Omo Agent (local LLM) setup
     @app.get("/api/omega-agent")
     def api_omega_agent():
         return jsonify(omega_agent.status())

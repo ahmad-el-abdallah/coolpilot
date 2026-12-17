@@ -187,13 +187,13 @@ All pages accessible via sidebar navigation or `Ctrl+K` search.
 - **Images / Networks / Volumes**: list, pull/create, remove
 - **System**: disk usage and prune
 
-## 19. Omega Agent
-Sets up Omega Agent (a local LLM engine) with the public installer
-[ahmad-el-abdallah/omega-agent](https://github.com/ahmad-el-abdallah/omega-agent).
-- **Status badges**: NVIDIA driver, CUDA toolkit (`/opt/cuda/bin/nvcc`), engine built, default model, Omega Agent app, running now
-- **Models**: every model in `~/omega-models` (the folder the installer imports into and the Omega Agent window's picker lists), with
+## 19. Omo Agent
+Sets up Omo Agent (a local LLM engine) with the public installer
+[ahmad-el-abdallah/omo-agent](https://github.com/ahmad-el-abdallah/omo-agent).
+- **Status badges**: NVIDIA driver, CUDA toolkit (`/opt/cuda/bin/nvcc`), engine built, default model, Omo Agent app, running now
+- **Models**: every model in `~/omo-models` (the folder the installer imports into and the Omo Agent window's picker lists), with
   the picker's name (`omega_gguf.name` in its `config.json`), its size, a **default** badge (the window's `model` in
-  `~/.config/omega-agent/config.json`) and a **running now** badge (from `/tmp/omega-serve-<port>.pid`, `<pid> <model>`, checked
+  `~/.config/omo-agent/config.json`) and a **running now** badge (from `/tmp/omega-serve-<port>.pid`, `<pid> <model>`, checked
   against `/proc/<pid>/cmdline` holding `serve` or `web`; it follows a switch in the window's picker). **Make default** rewrites
   only that config's `model` (atomically, other keys kept, owned by your user) and only to one of the listed folders; it applies
   the next time the window starts.
@@ -201,13 +201,13 @@ Sets up Omega Agent (a local LLM engine) with the public installer
   the sudo password prompt works. Options: which model to download (`install.sh --model`: **Fast** IQ2_XS 24 GB, about 31 tok/s on
   this laptop, default; **Quality** IQ3_S 31 GB, about 11 tok/s; **Both** 44 GB, one 11.5 GB file shared; **No model**), shown with
   a table of the differences, and CPU only.
-  Progress comes from `~/.local/share/omega-agent/setup.status` (`running|ok|failed`) and `install.log`, polled every 2 s.
-  A `running` status older than 6 h counts as a leftover. Uses the local `~/omega-agent` (or `~/Documents/omega-agent`),
+  Progress comes from `~/.local/share/omo-agent/setup.status` (`running|ok|failed`) and `install.log`, polled every 2 s.
+  A `running` status older than 6 h counts as a leftover. Uses the local `~/omo-agent` (or `~/Documents/omo-agent`),
   else downloads the installer from GitHub.
-- **Open Omega Agent**: starts `~/.local/bin/omega-agent` in your session
+- **Open Omo Agent**: starts `~/.local/bin/omo-agent` in your session
 - API: `GET /api/omega-agent`, `POST /api/omega-agent/setup` (`{variant, cpu}`: `variant` one of `none|fast|quality|both`, `cpu` a boolean;
   the older `{model: bool}` still means fast/none), `POST /api/omega-agent/default` (`{path}` of a listed model), `POST /api/omega-agent/open`.
-  Set up needs an installer that knows `--model` (Omega Agent): the local checkout, else the one on GitHub.
+  Set up needs an installer that knows `--model` (Omo Agent): the local checkout, else the one on GitHub.
 
 ---
 

@@ -1,4 +1,4 @@
-"""Omega Agent setup page: status from the installer's files, and the terminal launch (never started here)."""
+"""Omo Agent setup page: status from the installer's files, and the terminal launch (never started here)."""
 import json
 import os
 import time
@@ -12,17 +12,17 @@ from coolpilot import omega_agent
 def home(tmp_path, monkeypatch):
     """Point every omega_agent path at a temp home and capture what would be launched."""
     h = str(tmp_path)
-    data = os.path.join(h, ".local/share/omega-agent")
+    data = os.path.join(h, ".local/share/omo-agent")
     monkeypatch.setattr(omega_agent, "HOME", h)
     monkeypatch.setattr(omega_agent, "DATA", data)
     monkeypatch.setattr(omega_agent, "STATUS_FILE", os.path.join(data, "setup.status"))
     monkeypatch.setattr(omega_agent, "LOG_FILE", os.path.join(data, "install.log"))
-    monkeypatch.setattr(omega_agent, "APP_CONFIG", os.path.join(h, ".config/omega-agent/config.json"))
-    monkeypatch.setattr(omega_agent, "APP_BIN", os.path.join(h, ".local/bin/omega-agent"))
-    monkeypatch.setattr(omega_agent, "INSTALLERS", [os.path.join(h, "omega-agent/install.sh")])
+    monkeypatch.setattr(omega_agent, "APP_CONFIG", os.path.join(h, ".config/omo-agent/config.json"))
+    monkeypatch.setattr(omega_agent, "APP_BIN", os.path.join(h, ".local/bin/omo-agent"))
+    monkeypatch.setattr(omega_agent, "INSTALLERS", [os.path.join(h, "omo-agent/install.sh")])
     monkeypatch.setattr(omega_agent, "NVCC", os.path.join(h, "nvcc"))
-    monkeypatch.setattr(omega_agent, "MODELS_ROOT", os.path.join(h, "omega-models"))
-    monkeypatch.setattr(omega_agent, "DEFAULT_MODEL", os.path.join(h, "omega-models/qwen4-uncensored-iq2xs.omega"))
+    monkeypatch.setattr(omega_agent, "MODELS_ROOT", os.path.join(h, "omo-models"))
+    monkeypatch.setattr(omega_agent, "DEFAULT_MODEL", os.path.join(h, "omo-models/qwen4-uncensored-iq2xs.omega"))
     monkeypatch.setattr(omega_agent, "PIDFILE_DIR", os.path.join(h, "tmp"))
     launched = []
     monkeypatch.setattr(omega_agent, "_launch", lambda cmd: launched.append(cmd))
@@ -49,13 +49,13 @@ def test_status_reads_installer_files(home):
     put(omega_agent.STATUS_FILE, "ok\n")
     put(omega_agent.LOG_FILE, "\n".join(f"line {i}" for i in range(100)) + "\n")
     put(str(tmp / "nvcc"))
-    put(str(tmp / "omega-agent/install.sh"))
-    put(str(tmp / "omega-agent/c/qwen38"))
+    put(str(tmp / "omo-agent/install.sh"))
+    put(str(tmp / "omo-agent/c/qwen38"))
     put(omega_agent.APP_BIN)
-    os.makedirs(tmp / "omega-models/qwen4-uncensored-iq2xs.omega")
+    os.makedirs(tmp / "omo-models/qwen4-uncensored-iq2xs.omega")
     st = omega_agent.status()
     assert st["setup"] == "ok" and st["cuda"] and st["engine"] and st["app"] and st["model"]
-    assert st["installer"].endswith("omega-agent/install.sh")
+    assert st["installer"].endswith("omo-agent/install.sh")
     assert len(st["log_tail"]) == omega_agent.LOG_LINES and st["log_tail"][-1] == "line 99"
 
 
@@ -157,7 +157,7 @@ def test_setup_refuses_an_unknown_variant_directly(home):
 
 
 def _model(tmp, folder, name=None, size=None):
-    d = tmp / "omega-models" / folder
+    d = tmp / "omo-models" / folder
     d.mkdir(parents=True)
     cfg = {"architectures": ["X"]}
     if name:
@@ -174,8 +174,8 @@ def test_installed_models_with_names_sizes_and_the_default(home):
     quality = _model(tmp, "qwen4-uncensored.omega", "Quality IQ3_S", 31_088_349_664)
     coder = _model(tmp, "qwen3-coder-30b")
     put(os.path.join(coder, "model-00000.safetensors"), "x" * 1000)
-    (tmp / "omega-models/not-a-model").mkdir()
-    (tmp / "omega-models/.hidden").mkdir()
+    (tmp / "omo-models/not-a-model").mkdir()
+    (tmp / "omo-models/.hidden").mkdir()
     put(omega_agent.APP_CONFIG, json.dumps({"model": quality}))
     st = omega_agent.status()
     rows = {os.path.basename(m["path"]): m for m in st["models"]}
@@ -210,7 +210,7 @@ def test_running_model_reads_a_real_serve_process(home, verb):
     fast = _model(tmp, "m.omega", "M", 1)
     # a process whose argv holds "serve" (like `omega serve`), started in the models folder with a relative model path
     # (a builtin that waits on stdin: conftest sets PATH to nothing, so no `sleep`)
-    p = subprocess.Popen(["/usr/bin/bash", "-c", "read -r -t 30 x", verb], cwd=str(tmp / "omega-models"),
+    p = subprocess.Popen(["/usr/bin/bash", "-c", "read -r -t 30 x", verb], cwd=str(tmp / "omo-models"),
                          stdin=subprocess.PIPE)
     deadline = time.time() + 5
     while verb.encode() not in open(f"/proc/{p.pid}/cmdline", "rb").read() and time.time() < deadline:
@@ -235,7 +235,7 @@ def test_set_default_model(home):
     cfg = json.load(open(omega_agent.APP_CONFIG))
     assert cfg == {"model": os.path.realpath(fast), "vram": 8, "models": {"x": {"ctx": 8192}}}   # other keys kept
     assert st["default_model"] == os.path.realpath(fast)
-    for bad in (None, "", 5, str(tmp), "/etc", str(tmp / "omega-models/missing"), str(tmp / "omega-models")):
+    for bad in (None, "", 5, str(tmp), "/etc", str(tmp / "omo-models/missing"), str(tmp / "omo-models")):
         with pytest.raises(omega_agent.OmegaAgentError):
             omega_agent.set_default_model(bad)
     assert json.load(open(omega_agent.APP_CONFIG))["model"] == os.path.realpath(fast)       # unchanged by the refusals
@@ -273,7 +273,7 @@ def test_a_launcher_that_died_does_not_lock_the_page(home, monkeypatch):
 def _run_wrapper(tmp, exit_code, variant="none", cpu=False):
     """Execute the real wrapper with a stub installer; PATH is cleared by conftest, so be explicit."""
     import subprocess
-    stub = tmp / "omega-agent/install.sh"
+    stub = tmp / "omo-agent/install.sh"
     stub.parent.mkdir(parents=True, exist_ok=True)
     stub.write_text(f'#!/bin/sh\necho "$@" > "{tmp}/args"\nexit {exit_code}\n')
     stub.chmod(0o755)

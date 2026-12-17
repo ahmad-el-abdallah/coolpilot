@@ -39,7 +39,7 @@ export function OmegaAgent() {
   }
   const makeDefault = (path: string, name: string) =>
     act(() => api.post('/omega-agent/default', { path }),
-      st.service ? `${name} is the default: it loads the next time Omega Agent starts` : `${name} is the default`)
+      st.service ? `${name} is the default: it loads the next time Omo Agent starts` : `${name} is the default`)
 
   const badge = (label: string, on: boolean, off: Tone = 'warn') => (
     <Badge tone={on ? 'good' : off}>{label}: {on ? 'yes' : 'no'}</Badge>
@@ -48,27 +48,27 @@ export function OmegaAgent() {
   return (
     <div className="page">
       <Card
-        title={<>Omega Agent {running && <Badge tone="warn">setting up…</Badge>}
+        title={<>Omo Agent {running && <Badge tone="warn">setting up…</Badge>}
           {!running && st.setup === 'ok' && <Badge tone="good">last setup finished</Badge>}
           {!running && st.setup === 'failed' && <Badge tone="bad">last setup failed</Badge>}</>}
-        subtitle="Local LLM engine. Sets up CUDA, builds Omega Agent, optionally downloads a Qwen model, and installs the Omega Agent window and menu entry."
+        subtitle="Local LLM engine. Sets up CUDA, builds Omo Agent, optionally downloads a Qwen model, and installs the Omo Agent window and menu entry."
       >
         <div className="row wrap">
           {badge('NVIDIA driver', st.nvidia, 'info')}
           {badge('CUDA toolkit', st.cuda, st.nvidia ? 'warn' : 'info')}
           {badge('Engine built', st.engine)}
           {badge('Default model', st.model)}
-          {badge('Omega Agent app', st.app)}
+          {badge('Omo Agent app', st.app)}
           <Badge tone={st.service ? 'good' : 'info'}>{st.service ? 'running now' : 'not running'}</Badge>
         </div>
         {!st.installer && (
           <p className="banner info" style={{ marginTop: 12 }}>
-            No local installer found: Set up will download it from GitHub (ahmad-el-abdallah/omega-agent).
+            No local installer found: Set up will download it from GitHub (ahmad-el-abdallah/omo-agent).
           </p>
         )}
       </Card>
 
-      <Card title="Models" subtitle="Installed in ~/omega-models. The default is the one the Omega Agent window opens with; switch any time in the window's model picker.">
+      <Card title="Models" subtitle="Installed in ~/omo-models. The default is the one the Omo Agent window opens with; switch any time in the window's model picker.">
         {st.models.length === 0 ? (
           <p className="muted">No model installed yet: pick one under Set up below.</p>
         ) : (
@@ -124,10 +124,10 @@ export function OmegaAgent() {
         </div>
         <div className="row">
           <Button kind="primary" disabled={running} onClick={() => setConfirm(true)}>
-            {running ? 'Setup running…' : ready ? 'Repair / update' : 'Set up Omega Agent'}
+            {running ? 'Setup running…' : ready ? 'Repair / update' : 'Set up Omo Agent'}
           </Button>
-          <Button disabled={!st.app} title={st.app ? undefined : 'Run Set up first'} onClick={() => act(() => api.post('/omega-agent/open', {}), 'Opening Omega Agent')}>
-            Open Omega Agent
+          <Button disabled={!st.app} title={st.app ? undefined : 'Run Set up first'} onClick={() => act(() => api.post('/omega-agent/open', {}), 'Opening Omo Agent')}>
+            Open Omo Agent
           </Button>
         </div>
         {st.setup === 'failed' && (
@@ -138,7 +138,7 @@ export function OmegaAgent() {
 
       {confirm && (
         <Modal
-          title="Set up Omega Agent?"
+          title="Set up Omo Agent?"
           onClose={() => setConfirm(false)}
           actions={<>
             <Button onClick={() => setConfirm(false)}>Cancel</Button>

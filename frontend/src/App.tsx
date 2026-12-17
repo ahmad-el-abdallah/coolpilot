@@ -90,7 +90,7 @@ const PAGES = [
   { id: 'nightlight', label: 'Night Light', icon: <NightLightIcon />, keywords: 'blue light filter hyprsunset warm screen color temperature schedule night' },
   { id: 'processes', label: 'Processes', icon: <ChipIcon />, keywords: 'memory ram process top htop clean drop caches' },
   { id: 'docker', label: 'Docker', icon: <DockerIcon />, keywords: 'container docker compose start stop restart logs resources cpu memory' },
-  { id: 'omega-agent', label: 'Omega Agent', icon: <OmegaAgentIcon />, keywords: 'omega agent llm ai model qwen cuda setup install local chat gguf' },
+  { id: 'omega-agent', label: 'Omo Agent', icon: <OmegaAgentIcon />, keywords: 'omega agent llm ai model qwen cuda setup install local chat gguf' },
   { id: 'profiles', label: 'Profiles & backup', icon: '☰', keywords: 'save preset boot startup backup restore export import file reinstall' },
   { id: 'alerts', label: 'Alerts', icon: <BellIcon />, keywords: 'alerts notifications notify desktop popup warning hot temperature crash' },
   { id: 'history', label: 'History & black box', icon: '◷', keywords: 'history chart graph black box recorder crash timeline temperature over time' },
@@ -233,8 +233,8 @@ export default function App() {
     action('a-clean-ram', 'Clean RAM (drop caches)', 'memory ram clean drop caches free', () => api.post('/processes/clean', {}), 'RAM caches dropped')
     items.push({ id: 'docker-page', title: 'Docker containers', hint: 'Docker', keywords: 'container docker compose start stop restart logs resources cpu memory', run: () => go('docker') })
     items.push({ id: 'docker-stats', title: 'Docker resource usage', hint: 'Docker', keywords: 'docker stats cpu memory network disk', run: () => go('docker') })
-    items.push({ id: 'omega-agent-setup', title: 'Set up Omega Agent (local AI)', hint: 'Omega Agent', keywords: 'omega agent llm ai model qwen cuda install setup repair reinstall distro', run: () => go('omega-agent') })
-    items.push({ id: 'omega-agent-open', title: 'Open Omega Agent', hint: 'Omega Agent', keywords: 'omega agent llm ai chat qwen', run: () => go('omega-agent') })
+    items.push({ id: 'omega-agent-setup', title: 'Set up Omo Agent (local AI)', hint: 'Omo Agent', keywords: 'omega agent llm ai model qwen cuda install setup repair reinstall distro', run: () => go('omega-agent') })
+    items.push({ id: 'omega-agent-open', title: 'Open Omo Agent', hint: 'Omo Agent', keywords: 'omega agent llm ai chat qwen', run: () => go('omega-agent') })
     return items
   }, [settings, go, toast, refresh])
 

@@ -1,9 +1,9 @@
-"""Set up and open Omega Agent (a local LLM engine) from the web UI.
+"""Set up and open Omo Agent (a local LLM engine) from the web UI.
 
-The installer is https://github.com/ahmad-el-abdallah/omega-agent (install.sh). It needs sudo for
+The installer is https://github.com/ahmad-el-abdallah/omo-agent (install.sh). It needs sudo for
 pacman/CUDA, so it is NOT run by this root backend: it is opened in a terminal in the desktop
 user's own session, where the password prompt works. The installer reports through a status file
-(`running|ok|failed`) and a log in ~/.local/share/omega-agent/, which this module only reads.
+(`running|ok|failed`) and a log in ~/.local/share/omo-agent/, which this module only reads.
 """
 from __future__ import annotations
 
@@ -19,20 +19,20 @@ from . import diag
 
 # COOLPILOT_OMEGA_HOME replaces the user's home for every path here (tests).
 HOME = os.environ.get("COOLPILOT_OMEGA_HOME") or diag.HOME
-DATA = os.path.join(HOME, ".local/share/omega-agent")
+DATA = os.path.join(HOME, ".local/share/omo-agent")
 STATUS_FILE = os.path.join(DATA, "setup.status")
 LOG_FILE = os.path.join(DATA, "install.log")
-APP_CONFIG = os.path.join(HOME, ".config/omega-agent/config.json")
-APP_BIN = os.path.join(HOME, ".local/bin/omega-agent")
-INSTALLERS = [os.path.join(HOME, "omega-agent/install.sh"),
-              os.path.join(HOME, "Documents/omega-agent/install.sh")]
-MODELS_ROOT = os.path.join(HOME, "omega-models")   # where the installer imports models and the app's picker looks
+APP_CONFIG = os.path.join(HOME, ".config/omo-agent/config.json")
+APP_BIN = os.path.join(HOME, ".local/bin/omo-agent")
+INSTALLERS = [os.path.join(HOME, "omo-agent/install.sh"),
+              os.path.join(HOME, "Documents/omo-agent/install.sh")]
+MODELS_ROOT = os.path.join(HOME, "omo-models")   # where the installer imports models and the app's picker looks
 DEFAULT_MODEL = os.path.join(MODELS_ROOT, "qwen4-uncensored-iq2xs.omega")   # what install.sh picks first (fast)
 PIDFILE_DIR = "/tmp"   # `omega serve` writes omega-serve-<port>.pid there: "<pid> <model path>"
 # install.sh --model choices; nothing else from a request reaches the installer's command line
 VARIANTS = ("none", "fast", "quality", "both")
 NVCC = os.environ.get("COOLPILOT_NVCC", "/opt/cuda/bin/nvcc")
-SETUP_URL = "https://raw.githubusercontent.com/ahmad-el-abdallah/omega-agent/main/install.sh"
+SETUP_URL = "https://raw.githubusercontent.com/ahmad-el-abdallah/omo-agent/main/install.sh"
 STALE_AFTER = 6 * 3600   # a "running" status this old is a leftover, not a live install
 LOG_LINES = 40
 
@@ -157,7 +157,7 @@ def _running_model(port: int) -> str | None:
         pid = int(pid_s)
         with open(f"/proc/{pid}/cmdline", "rb") as f:
             argv = f.read().split(b"\0")
-        # `omega serve`, or `omega web` (the Omega Agent window's way), which runs the same server in its own process
+        # `omega serve`, or `omega web` (the Omo Agent window's way), which runs the same server in its own process
         if not ({b"serve", b"web"} & set(argv)) or not model:
             return None
         if not os.path.isabs(os.path.expanduser(model)):
@@ -168,7 +168,7 @@ def _running_model(port: int) -> str | None:
 
 
 def _models(cfg: dict, running: str | None) -> list[dict]:
-    """The models the installer and the app's picker know: the folders of MODELS_ROOT Omega Agent can load."""
+    """The models the installer and the app's picker know: the folders of MODELS_ROOT Omo Agent can load."""
     default = _real(cfg.get("model") or DEFAULT_MODEL)
     rows = []
     try:
@@ -211,7 +211,7 @@ def status() -> dict:
 
 
 def set_default_model(path) -> dict:
-    """Point the Omega Agent window at another installed model (its config's `model`); applies on its next start."""
+    """Point the Omo Agent window at another installed model (its config's `model`); applies on its next start."""
     if not isinstance(path, str) or not path:
         raise OmegaAgentError("no model given")
     cfg = _config()
@@ -219,7 +219,7 @@ def set_default_model(path) -> dict:
     if real not in {m["path"] for m in _models(cfg, None)}:
         raise OmegaAgentError("not one of the installed models")
     if not os.path.isfile(APP_CONFIG):
-        raise OmegaAgentError("the Omega Agent app has no config yet: run Set up first")
+        raise OmegaAgentError("the Omo Agent app has no config yet: run Set up first")
     cfg["model"] = real
     tmp = APP_CONFIG + ".tmp"
     try:
@@ -233,7 +233,7 @@ def set_default_model(path) -> dict:
             os.remove(tmp)
         except OSError:
             pass
-        raise OmegaAgentError(f"could not write the Omega Agent app's config: {e.strerror or e}") from e
+        raise OmegaAgentError(f"could not write the Omo Agent app's config: {e.strerror or e}") from e
     return status()
 
 
@@ -247,7 +247,7 @@ def _wrapper(variant: str, cpu: bool) -> str:
     st = shlex.quote(STATUS_FILE)
     return (
         f"trap 'echo failed > {st}' HUP TERM; set -o pipefail; "
-        "( for d in \"$HOME/omega-agent\" \"$HOME/Documents/omega-agent\"; do "
+        "( for d in \"$HOME/omo-agent\" \"$HOME/Documents/omo-agent\"; do "
         f"if [ -x \"$d/install.sh\" ]; then exec \"$d/install.sh\" {flags}; fi; done; "
         f"curl -fsSL {SETUP_URL} | bash -s -- {flags} ); rc=$?; "
         f"[ \"$(cat {st} 2>/dev/null)\" = running ] && {{ [ $rc -eq 0 ] && echo ok > {st} || echo failed > {st}; }}; "
@@ -295,11 +295,11 @@ def start_setup(variant: str, cpu: bool) -> dict:
 
 def open_omega_agent() -> dict:
     if not os.path.isfile(APP_BIN):
-        raise OmegaAgentError("the Omega Agent app is not installed: run Set up first")
+        raise OmegaAgentError("the Omo Agent app is not installed: run Set up first")
     if not _has_session():
         raise OmegaAgentError("no logged-in desktop session")
     try:
         _launch([APP_BIN])
     except OSError as e:
-        raise OmegaAgentError(f"could not start Omega Agent: {e}") from e
+        raise OmegaAgentError(f"could not start Omo Agent: {e}") from e
     return {"ok": True}
