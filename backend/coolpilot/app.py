@@ -11,7 +11,7 @@ import time
 
 from flask import Flask, jsonify, request, send_from_directory
 
-from . import alerts, backup, battery, blackbox, omega_agent, diag, fanmode, profiles, report, security, stability
+from . import agents_panel, alerts, backup, battery, blackbox, omega_agent, diag, fanmode, profiles, report, security, stability
 from .hw import docker, fans, gpu, keyboard_rgb, monitors, nightlight, pointer, processes, sensors, sysfs, workspaces
 from .hw.device import device_name
 
@@ -127,7 +127,7 @@ def create_app(token: str | None = None) -> Flask:
             "warranty": profiles.config().get("warranty"),
             "conflicts": conflicts(),
             "features": {"fan_curves": fans.available(), "diagnostics": diag.available(),
-                         "gpu_mode_switch": False},
+                         "gpu_mode_switch": gpu.desktop_mode()["available"]},
         })
 
     @app.post("/api/system/warranty")
@@ -196,6 +196,25 @@ def create_app(token: str | None = None) -> Flask:
         try:
             return jsonify(pointer.set(kind, float(body["value"])))
         except (pointer.PointerError, TypeError, ValueError) as e:
+            return _err(str(e))
+
+    @app.get("/api/gpu/desktop-mode")
+    def api_gpu_desktop_mode():
+        return jsonify(gpu.desktop_mode())
+
+    @app.post("/api/gpu/desktop-mode")
+    def api_gpu_desktop_mode_set():
+        body = request.get_json(silent=True) or {}
+        try:
+            return jsonify(gpu.set_desktop_mode(str(body.get("mode", "")).strip()))
+        except gpu.GpuModeError as e:
+            return _err(str(e))
+
+    @app.post("/api/gpu/desktop-mode/restart")
+    def api_gpu_desktop_mode_restart():
+        try:
+            return jsonify(gpu.restart_session())
+        except gpu.GpuModeError as e:
             return _err(str(e))
 
     @app.get("/api/monitors")
@@ -983,6 +1002,20 @@ def create_app(token: str | None = None) -> Flask:
     def api_alerts_clear():
         alerts.clear_recent()
         return jsonify(alerts.state())
+
+    # ------------------------------------------------------------------ agents panel (Omarchy bar)
+    @app.get("/api/agents-panel")
+    def api_agents_panel():
+        return jsonify(agents_panel.state())
+
+    @app.post("/api/agents-panel")
+    def api_agents_panel_set():
+        try:
+            return jsonify(agents_panel.update(request.get_json(silent=True) or {}))
+        except ValueError as e:
+            return _err(str(e))
+        except agents_panel.AgentsPanelError as e:
+            return _err(str(e), 409)
 
     # ------------------------------------------------------------------ backup / restore
     @app.get("/api/backup")

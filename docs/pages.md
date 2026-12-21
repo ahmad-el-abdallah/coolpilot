@@ -1,4 +1,4 @@
-# Pages Reference (19)
+# Pages Reference (20)
 
 All pages accessible via sidebar navigation or `Ctrl+K` search.
 
@@ -210,6 +210,21 @@ Sets up Omo Agent (a local LLM engine) with the public installer
   Set up needs an installer that knows `--model` (Omo Agent): the local checkout, else the one on GitHub.
 
 ---
+
+## 20. Agents Panel
+Customizes the panel that opens from the **Agents icon in the Omarchy top bar** (usage limits per AI agent).
+Changes apply to the panel right away, with no shell restart.
+- **Size and spacing**: row text size, percentage size and bold, usage-bar thickness, space between lines
+- **What each line shows**: the percentage (always visible, no hovering), the time left, and an optional percentage next to the bar icon
+- **Colors and warning**: warning level (50-100%, default 90%) and colors for the bar, percentage and warning; empty = theme default
+- **Refresh interval** and **which agents are shown**
+- **Preview** of a usage line with the current values; **Reset looks** puts every appearance option back to its default
+
+It controls the user's own copy of the widget (`<user>.agents`, made with `omarchy plugin clone omarchy.agents`);
+Omarchy's built-in widget has no options, so the page says so when that one is on the bar. Options are stored in the
+widget's entry in `~/.config/omarchy/shell.json`. The root backend never writes that file: each change runs
+`omarchy bar set <widget> <key> <json> --json` as the desktop user (`agents_panel.py`, whitelist + ranges).
+A reset writes JSON `null`, which the panel reads as "use the default".
 
 ## Search (Ctrl+K)
 

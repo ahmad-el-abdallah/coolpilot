@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { api, type Setting } from './api'
 import { SearchPalette, type SearchItem } from './components/SearchPalette'
 import { SettingsContext, ToastContext, usePoll, type Toast } from './hooks'
+import { AgentsPanel } from './pages/AgentsPanel'
 import { Alerts } from './pages/Alerts'
 import { Battery } from './pages/Battery'
 import { OmegaAgent } from './pages/OmegaAgent'
@@ -33,6 +34,12 @@ const Bolt = () => (
 const BellIcon = () => (
   <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true">
     <path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6V11a7 7 0 0 0-5.5-6.84V3a1.5 1.5 0 0 0-3 0v1.16A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2z" />
+  </svg>
+)
+
+const AgentsPanelIcon = () => (
+  <svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true">
+    <path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm1 4v2h6V8zm0 4v2h10v-2zm9-4v2h5V8z" />
   </svg>
 )
 
@@ -92,6 +99,7 @@ const PAGES = [
   { id: 'docker', label: 'Docker', icon: <DockerIcon />, keywords: 'container docker compose start stop restart logs resources cpu memory' },
   { id: 'omega-agent', label: 'Omo Agent', icon: <OmegaAgentIcon />, keywords: 'omega agent llm ai model qwen cuda setup install local chat gguf' },
   { id: 'profiles', label: 'Profiles & backup', icon: '☰', keywords: 'save preset boot startup backup restore export import file reinstall' },
+  { id: 'agents-panel', label: 'Agents Panel', icon: <AgentsPanelIcon />, keywords: 'agents panel omarchy bar usage tokens percentage limits claude codex openrouter size font color widget customize' },
   { id: 'alerts', label: 'Alerts', icon: <BellIcon />, keywords: 'alerts notifications notify desktop popup warning hot temperature crash' },
   { id: 'history', label: 'History & black box', icon: '◷', keywords: 'history chart graph black box recorder crash timeline temperature over time' },
   { id: 'report', label: 'Repair report', icon: '▤', keywords: 'repair report warranty service center pdf print export evidence' },
@@ -105,7 +113,7 @@ const NAV_SECTIONS: { label: string; pageIds: PageId[] }[] = [
   { label: 'Power & Performance', pageIds: ['stability', 'power', 'fans', 'gpu'] },
   { label: 'Devices & Display', pageIds: ['battery', 'displays', 'input', 'workspaces', 'nightlight'] },
   { label: 'Containers', pageIds: ['docker'] },
-  { label: 'Local AI', pageIds: ['omega-agent'] },
+  { label: 'Local AI', pageIds: ['omega-agent', 'agents-panel'] },
   { label: 'System Resources', pageIds: ['processes'] },
   { label: 'Profiles & Automation', pageIds: ['profiles', 'alerts'] },
   { label: 'Diagnostics', pageIds: ['history', 'report', 'diagnostics'] },
@@ -282,6 +290,7 @@ export default function App() {
             {page === 'docker' && <Docker />}
             {page === 'omega-agent' && <OmegaAgent />}
             {page === 'profiles' && <Profiles />}
+            {page === 'agents-panel' && <AgentsPanel />}
             {page === 'alerts' && <Alerts />}
             {page === 'history' && <History />}
             {page === 'report' && <Report />}

@@ -12,6 +12,7 @@ GNOME, KDE, mako, dunst, swaync, etc. implement.
 """
 from __future__ import annotations
 
+import os
 import shutil
 import threading
 import time
@@ -45,7 +46,12 @@ KINDS: dict[str, dict] = {
     },
 }
 SUSTAIN = 3  # readings in a row above the CPU threshold (~6 s) before alerting
-SHOW_MS = 15000  # how long a pop-up stays (servers may use their own timing)
+SHOW_MS = 15000  # how long a normal pop-up stays (servers may use their own timing)
+BATTERY_CRITICAL = 10  # second follow-up warning if the battery keeps draining after the main alert
+# Omarchy hides notifications while a window is fullscreen (or on Do Not Disturb), except critical
+# ones whose sender name is exactly "notify-send". A low battery must not be swallowed by that.
+OMARCHY_SHELL = "/usr/share/omarchy/shell"
+QUIET_PROOF = {"battery_low"}
 
 
 # --------------------------------------------------------------------------- #
@@ -105,38 +111,45 @@ def is_on(kind: str) -> bool:
 # delivery
 # --------------------------------------------------------------------------- #
 
-def _commands(title: str, body: str, critical: bool) -> list[list[str]]:
+def _commands(title: str, body: str, critical: bool, bypass_quiet: bool = False) -> list[list[str]]:
+    app = "CoolPilot"
+    if bypass_quiet and critical and os.path.isdir(OMARCHY_SHELL):
+        app = "notify-send"
     urgency = "critical" if critical else "normal"
+    # 0 = stay on screen until dismissed (freedesktop spec) for critical alerts
+    timeout = "0" if critical else str(SHOW_MS)
     cmds = []
     if shutil.which("notify-send"):
-        cmds.append(["notify-send", "-a", "CoolPilot", "-i", "coolpilot", "-u", urgency, title, body])
+        cmds.append(["notify-send", "-a", app, "-i", "coolpilot",
+                     "-u", urgency, "-t", timeout, title, body])
     if shutil.which("gdbus"):
         cmds.append(["gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications",
                      "--object-path", "/org/freedesktop/Notifications",
                      "--method", "org.freedesktop.Notifications.Notify",
-                     "CoolPilot", "0", "coolpilot", title, body, "[]",
-                     f"{{'urgency': <byte {2 if critical else 1}>}}", str(SHOW_MS)])
+                     app, "0", "coolpilot", title, body, "[]",
+                     f"{{'urgency': <byte {2 if critical else 1}>}}", timeout])
     if shutil.which("busctl"):
         cmds.append(["busctl", "--user", "call", "org.freedesktop.Notifications",
                      "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Notify",
-                     "susssasa{sv}i", "CoolPilot", "0", "coolpilot", title, body,
-                     "0", "1", "urgency", "y", "2" if critical else "1", str(SHOW_MS)])
+                     "susssasa{sv}i", app, "0", "coolpilot", title, body,
+                     "0", "1", "urgency", "y", "2" if critical else "1", timeout])
     return cmds
 
 
-def _send_one(uid: int, rundir: str, title: str, body: str, critical: bool) -> str | None:
+def _send_one(uid: int, rundir: str, title: str, body: str, critical: bool,
+              bypass_quiet: bool = False) -> str | None:
     """Show one notification on one user's desktop -> the tool that worked, or None."""
-    for cmd in _commands(title, body, critical):
+    for cmd in _commands(title, body, critical, bypass_quiet):
         r = run_as_user(uid, rundir, cmd)
         if r is not None and r.returncode == 0:
             return cmd[0]
     return None
 
 
-def deliver(title: str, body: str, critical: bool = False) -> dict:
+def deliver(title: str, body: str, critical: bool = False, bypass_quiet: bool = False) -> dict:
     sent, tools = 0, set()
     for uid, rundir in sessions():
-        tool = _send_one(uid, rundir, title, body, critical)
+        tool = _send_one(uid, rundir, title, body, critical, bypass_quiet)
         if tool:
             sent += 1
             tools.add(tool)
@@ -169,7 +182,8 @@ def fire(kind: str, title: str, body: str, critical: bool = False, now: float | 
 
 def _deliver_later(alert: dict) -> None:
     def run():
-        r = deliver(alert["title"], alert["body"], alert["critical"])
+        r = deliver(alert["title"], alert["body"], alert["critical"],
+                    bypass_quiet=alert["kind"] in QUIET_PROOF)
         if r["sent"]:
             alert["sent"] = time.time()
             _remember(alert)
@@ -229,6 +243,7 @@ class Watcher:
         self.hot_run = 0
         self.hot_armed = True
         self.bat_armed = True
+        self.bat_crit_armed = True
         self.last: dict[str, float] = {}
         self.stability: bool | None = None
 
@@ -254,19 +269,31 @@ class Watcher:
                                   "Put the laptop on a hard, flat surface and let it cool down. "
                                   "Stability mode or Silent mode lower the heat.", critical=True, now=now))
 
-        # Battery low: once per discharge. Re-arms when the charger is plugged in, or the level
-        # climbs 3 % above the limit (e.g. the user raised it or the reading bounced).
+        # Battery low: stays on screen until dismissed (critical), once per discharge at the chosen
+        # level, plus one final warning at <= 10 % if the laptop is still unplugged. Re-arms when
+        # the charger is plugged in, or the level climbs 3 % above the limit.
         # `s` is a black-box Sampler reading: flat `bat_pct` + `ac` (1 = charger connected).
         pct = s.get("bat_pct")
         if pct is not None:
             blimit = cfg["items"]["battery_low"]["threshold"]
-            if s.get("ac") or pct > blimit + 3:
+            on_ac = bool(s.get("ac"))
+            if on_ac or pct > blimit + 3:
                 self.bat_armed = True
-            elif pct <= blimit and self.bat_armed and on("battery_low"):
-                self.bat_armed = False
-                fired.append(fire("battery_low", f"Battery low: {pct}%",
-                                  "Plug in the charger soon. Silent mode saves power until then.",
-                                  critical=pct <= 10, now=now))
+            if on_ac or pct > BATTERY_CRITICAL + 3:
+                self.bat_crit_armed = True
+            if not on_ac and on("battery_low"):
+                if pct <= blimit and self.bat_armed:
+                    self.bat_armed = False
+                    if pct <= BATTERY_CRITICAL:
+                        self.bat_crit_armed = False
+                    fired.append(fire("battery_low", f"Battery low: {pct}%",
+                                      "Plug in the charger soon. Silent mode saves power until then.",
+                                      critical=True, now=now))
+                elif pct <= BATTERY_CRITICAL and self.bat_crit_armed:
+                    self.bat_crit_armed = False
+                    fired.append(fire("battery_low", f"Battery critically low: {pct}%",
+                                      "Plug in the charger now before the laptop shuts down.",
+                                      critical=True, now=now))
 
         # Stability mode on -> off (not at startup)
         stab = bool(s.get("stability"))

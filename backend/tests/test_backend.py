@@ -1786,13 +1786,17 @@ def test_battery_low_alert_once_per_discharge_and_rearms(client, shown):
     wt.check(_bat(26), now=1002)
     assert shown == []                                         # still above the chosen level
     wt.check(_bat(25), now=1004)
-    assert [a["kind"] for a in shown] == ["battery_low"] and not shown[0]["critical"]
-    for i, p in enumerate((24, 20, 18)):                       # keeps draining: no repeats
+    assert [a["kind"] for a in shown] == ["battery_low"] and shown[0]["critical"]
+    for i, p in enumerate((24, 20, 18, 12)):                   # keeps draining: no repeats yet
         wt.check(_bat(p), now=1006 + i * 2)
     assert len(shown) == 1
-    wt.check(_bat(18, ac=True), now=2000)          # plugged in -> re-armed
-    wt.check(_bat(23), now=2002)                               # unplugged and low again
+    wt.check(_bat(10), now=1020)                               # still unplugged at 10%: final warning
+    assert len(shown) == 2 and shown[1]["critical"] and "10%" in shown[1]["title"]
+    wt.check(_bat(8), now=1022)                                # no repeats below 10%
     assert len(shown) == 2
+    wt.check(_bat(8, ac=True), now=2000)                       # plugged in -> both re-armed
+    wt.check(_bat(23), now=2002)                               # unplugged and low again
+    assert len(shown) == 3
 
 
 def test_battery_low_alert_is_critical_at_10_and_ignores_charger_and_no_battery(client, shown):
@@ -1804,7 +1808,32 @@ def test_battery_low_alert_is_critical_at_10_and_ignores_charger_and_no_battery(
     wt.check({"bat_pct": None, "ac": 0, "stability": 1}, now=1006)
     assert shown == []
     wt.check(_bat(9), now=1008)
-    assert shown[0]["critical"] and "9%" in shown[0]["title"]
+    assert len(shown) == 1 and shown[0]["critical"] and "9%" in shown[0]["title"]
+    wt.check(_bat(8), now=1010)                                # already <=10% on first alert: no duplicate
+    assert len(shown) == 1
+
+
+def test_battery_alert_gets_through_omarchy_fullscreen(monkeypatch, tmp_path):
+    from coolpilot import alerts
+    monkeypatch.setattr(alerts.shutil, "which", lambda t: f"/usr/bin/{t}")
+    monkeypatch.setattr(alerts, "OMARCHY_SHELL", str(tmp_path))
+    cmds = {c[0]: c for c in alerts._commands("Low", "Plug in", True, bypass_quiet=True)}
+    assert cmds["notify-send"][2] == "notify-send"
+    assert "notify-send" in cmds["gdbus"] and "CoolPilot" not in cmds["busctl"]
+    assert alerts._commands("Hot", "x", True)[0][2] == "CoolPilot"
+    monkeypatch.setattr(alerts, "OMARCHY_SHELL", str(tmp_path / "missing"))
+    assert alerts._commands("Low", "Plug in", True, bypass_quiet=True)[0][2] == "CoolPilot"
+
+
+def test_alert_commands_timeout_and_urgency(monkeypatch):
+    from coolpilot import alerts
+    monkeypatch.setattr(alerts.shutil, "which", lambda t: f"/usr/bin/{t}")
+    crit = {c[0]: c for c in alerts._commands("Low", "Plug in", True)}
+    norm = {c[0]: c for c in alerts._commands("Info", "Hello", False)}
+    assert ["-u", "critical", "-t", "0"] == crit["notify-send"][5:9]
+    assert ["-u", "normal", "-t", str(alerts.SHOW_MS)] == norm["notify-send"][5:9]
+    assert crit["gdbus"][-1] == "0" and norm["gdbus"][-1] == str(alerts.SHOW_MS)
+    assert crit["busctl"][-1] == "0" and norm["busctl"][-1] == str(alerts.SHOW_MS)
 
 
 def test_battery_low_threshold_validation_and_switch(client, shown):
