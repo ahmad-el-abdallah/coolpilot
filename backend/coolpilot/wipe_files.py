@@ -90,16 +90,12 @@ class WipeService:
         self.progress: dict = {}
         self.stopping = False
         self.space: dict | None = None
-        self.space_drive = ""
         self.error: str | None = None
         self._speed = 0.0
         self._speed_t = 0.0
         self._speed_b = 0
         self._started = 0.0
         self._ended = 0.0
-
-    def _item(self, id_: int) -> dict | None:
-        return next((i for i in self.items if i["id"] == id_), None)
 
     def _on_event(self, ev: dict) -> None:
         kind = ev.get("event")

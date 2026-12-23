@@ -6,8 +6,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
  * tooltip on hover, crash markers in the reserved critical color with an icon
  * and label, and a table view for every chart. */
 
-export type Series = { key: string; label: string; color: string; values: (number | null)[] }
-export type Marker = { t: number; label: string }
+type Series = { key: string; label: string; color: string; values: (number | null)[] }
+type Marker = { t: number; label: string }
 export type Band = { from: number; to: number }
 
 const PAD = { l: 44, r: 64, t: 14, b: 26 }
@@ -44,7 +44,7 @@ function timeTicks(from: number, to: number, max: number): number[] {
   return out
 }
 
-export function fmtTime(t: number, span: number): string {
+function fmtTime(t: number, span: number): string {
   const d = new Date(t * 1000)
   if (span <= 600) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
   if (span <= 2 * 86400) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })

@@ -52,7 +52,7 @@ export function useSensorHistory(n = 90) {
 }
 
 // ------------------------------------------------------------------ settings store
-export type SettingsCtx = {
+type SettingsCtx = {
   settings: Setting[]
   byKey: Record<string, Setting>
   refresh: () => Promise<void>

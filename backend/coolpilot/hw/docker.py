@@ -1289,7 +1289,7 @@ def create_volume(name: str, driver: str = "local", options: dict = None) -> dic
 def _create_volume_sdk(name: str, driver: str, options: dict) -> dict:
     try:
         client = _get_client()
-        volume = client.volumes.create(name, driver=driver, driver_opts=options or {})
+        client.volumes.create(name, driver=driver, driver_opts=options or {})
         return {"ok": True, "name": name}
     except Exception as e:
         raise DockerError(f"Docker create volume failed: {e}")

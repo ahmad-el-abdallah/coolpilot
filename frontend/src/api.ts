@@ -184,12 +184,6 @@ export type ProcessesState = {
   swap: SwapInfo
 }
 
-export type CleanResult = {
-  freed_kb: number; freed_gb: number
-  before: Record<string, number>
-  after: Record<string, number>
-}
-
 export type DockerContainer = {
   id: string; name: string; image: string; status: string; state: string
   ports: string[]; created: string; restart_policy: string; labels: Record<string, string>

@@ -295,7 +295,6 @@ SETTINGS: dict[str, Setting] = {s.key: s for s in [
     Setting(
         key="cpu_boost", label="CPU boost", group="cpu", kind="bool",
         # per-CPU files first: they are what actually applies (the global file can
-        # read 1 while every policy is 0)
         # read 1 while every policy is 0). Intel (intel_pstate) only has no_turbo.
         paths=lambda: (cpu_policies("boost") + [x for x in ["sys/devices/system/cpu/cpufreq/boost"] if exists(x)])
         or [x for x in ["sys/devices/system/cpu/intel_pstate/no_turbo"] if exists(x)],

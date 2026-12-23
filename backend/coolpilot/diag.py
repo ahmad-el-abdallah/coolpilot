@@ -97,18 +97,6 @@ def nvidia_present() -> bool:
     return os.path.exists("/proc/driver/nvidia/version") or bool(shutil.which("nvidia-smi"))
 
 
-def gpu_load_cmd(size: str = "800x600") -> list[str] | None:
-    """glmark2 on the discrete GPU: NVIDIA PRIME offload, or DRI_PRIME for AMD/Mesa.
-    Distros ship different builds (glmark2 / -wayland / -es2), use what's there."""
-    exe = next((e for e in ("glmark2", "glmark2-wayland", "glmark2-es2", "glmark2-es2-wayland")
-                if shutil.which(e)), None)
-    if not exe:
-        return None
-    offload = (["__NV_PRIME_RENDER_OFFLOAD=1", "__GLX_VENDOR_LIBRARY_NAME=nvidia"] if nvidia_present()
-               else ["DRI_PRIME=1"])
-    return ["env", *offload, exe, "--off-screen", "--run-forever", "-s", size]
-
-
 def available() -> bool:
     return os.path.isfile(SCRIPT)
 

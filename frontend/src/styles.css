@@ -315,8 +315,6 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 10px; }
 @keyframes slideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
 .drawer-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
 .drawer-header h2 { font-size: 16px; margin: 0; display: flex; align-items: center; gap: 8px; }
-.drawer-close { background: none; border: none; font-size: 24px; color: var(--muted); cursor: pointer; padding: 0 4px; line-height: 1; }
-.drawer-close:hover { color: var(--text); }
 .drawer-tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); flex-shrink: 0; overflow-x: auto; }
 .drawer-tab { padding: 10px 16px; background: none; border: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 12px; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .15s, border-color .15s; white-space: nowrap; }
 .drawer-tab:hover { color: var(--text); }
@@ -329,7 +327,6 @@ details summary { cursor: pointer; color: var(--muted); margin-top: 10px; }
 .detail-section .card > div:first-child { font-weight: 600; margin-bottom: 8px; }
 .detail-section .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; margin-bottom: 8px; }
 .detail-section pre { max-height: 400px; overflow: auto; font-size: 11px; font-family: monospace; background: #0a0a0a; padding: 12px; border-radius: 6px; border: 1px solid var(--line); white-space: pre-wrap; word-break: break-word; }
-.tab-btn.active { background: var(--panel); color: var(--accent) !important; border-radius: 6px; }
 
 /* Input with label */
 .input-with-label { display: flex; flex-direction: column; gap: 4px; min-width: 140px; }
@@ -473,7 +470,6 @@ a { color: var(--accent); }
 .action-group.left { justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
 .filter { min-width: 220px; }
 .small { font-size: 12px; }
-.grid4.spaced { margin-top: 16px; }
 .spark-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 
 .form-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; }

@@ -581,7 +581,6 @@ def test_nightlight_set_off_writes_single_identity_profile(client, monkeypatch, 
 
 
 def test_nightlight_permanent_neutralizes_foreign_profile_and_leaves_rest_alone(client, monkeypatch, tmp_path):
-    from coolpilot.hw import nightlight
     rundir, home = _nightlight_session(monkeypatch, tmp_path)
     _fake_hyprsunset(monkeypatch, running=False)
     conf = home / ".config" / "hypr" / "hyprsunset.conf"
@@ -633,7 +632,6 @@ def test_nightlight_writes_and_removes_autostart(client, monkeypatch, tmp_path):
 
 
 def test_nightlight_set_permanent_starts_daemon_and_retries_until_it_sticks(client, monkeypatch, tmp_path):
-    from coolpilot.hw import nightlight
     _nightlight_session(monkeypatch, tmp_path)
     state = _fake_hyprsunset(monkeypatch, running=False, stuck=3)
 
@@ -646,7 +644,6 @@ def test_nightlight_set_permanent_starts_daemon_and_retries_until_it_sticks(clie
 
 
 def test_nightlight_set_schedule_writes_two_profiles_and_restarts_on_change(client, monkeypatch, tmp_path):
-    from coolpilot.hw import nightlight
     rundir, home = _nightlight_session(monkeypatch, tmp_path)
     state = _fake_hyprsunset(monkeypatch, running=True, temp=6500)
 
@@ -664,7 +661,6 @@ def test_nightlight_set_schedule_writes_two_profiles_and_restarts_on_change(clie
 
 
 def test_nightlight_set_schedule_no_restart_when_unchanged(client, monkeypatch, tmp_path):
-    from coolpilot.hw import nightlight
     _nightlight_session(monkeypatch, tmp_path)
     state = _fake_hyprsunset(monkeypatch, running=True)
     body = {"mode": "schedule", "day_temp": 6000, "day_time": "08:00", "night_temp": 3000, "night_time": "21:00"}
@@ -1352,7 +1348,6 @@ def _row(ts, boot, **kw):
 
 
 def test_blackbox_sample_reads_the_machine(client):
-    from conftest import w
     from coolpilot import blackbox
     sampler = blackbox.Sampler()
     s = sampler.sample()

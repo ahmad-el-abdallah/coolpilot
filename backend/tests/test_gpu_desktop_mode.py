@@ -2,9 +2,6 @@
 from __future__ import annotations
 
 import os
-import types
-
-import pytest
 
 from conftest import ROOT, w
 from coolpilot.hw import gpu

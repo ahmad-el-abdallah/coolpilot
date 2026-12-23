@@ -6,9 +6,7 @@ Drops caches via /proc/sys/vm/drop_caches (requires root - backend runs as root)
 from __future__ import annotations
 
 import os
-import re
 from dataclasses import dataclass
-from typing import Callable
 
 from . import sysfs
 
