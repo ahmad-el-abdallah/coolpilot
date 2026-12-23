@@ -73,7 +73,7 @@ DeletedScanResult scanDeleted(const QByteArray &image, const DeletedScanOptions 
     if (!run(options.fls, {"-r", "-d", "-p", "-m", "/", QString::fromLocal8Bit(image)}, 0, options.timeoutSeconds, cancel, &listing,
              &result.error)) {
         if (result.error.contains("Cannot determine file system type") || result.error.contains("file system"))
-            result.error += QObject::tr(" Scan a filesystem on its own, not a whole disk with partitions.");
+            result.error += QObject::tr(". Scan a filesystem on its own, not a whole disk with partitions.");
         return result;
     }
     static const QRegularExpression inodeForm("^[0-9]+(-[0-9]+)*$");
