@@ -13,7 +13,8 @@ export function usePoll<T>(path: string, ms: number, enabled = true) {
     try {
       const d = await api.get<T>(path)
       if (inflight.current !== path) return // path changed while waiting: drop the stale reply
-      setData(d)
+      // identical reply = keep the old object, so nothing re-renders
+      setData((old) => (old !== null && JSON.stringify(old) === JSON.stringify(d) ? old : d))
       fails.current = 0
       setError(null)
     } catch (e) {

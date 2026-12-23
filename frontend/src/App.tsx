@@ -1,27 +1,27 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
 import { api, type Setting } from './api'
 import { SearchPalette, type SearchItem } from './components/SearchPalette'
 import { SettingsContext, ToastContext, usePoll, type Toast } from './hooks'
-import { Alerts } from './pages/Alerts'
-import { Battery } from './pages/Battery'
-import { OmegaAgent } from './pages/OmegaAgent'
+const Alerts = lazy(() => import('./pages/Alerts').then((m) => ({ default: m.Alerts })))
+const Battery = lazy(() => import('./pages/Battery').then((m) => ({ default: m.Battery })))
+const OmegaAgent = lazy(() => import('./pages/OmegaAgent').then((m) => ({ default: m.OmegaAgent })))
 import { Dashboard } from './pages/Dashboard'
-import { Diagnostics } from './pages/Diagnostics'
-import { Docker } from './pages/Docker'
-import { Fans } from './pages/Fans'
-import { Gpu } from './pages/Gpu'
-import { Displays } from './pages/Displays'
-import { History } from './pages/History'
-import { Input } from './pages/Input'
-import { NightLight } from './pages/NightLight'
-import { Power } from './pages/Power'
-import { Processes } from './pages/Processes'
-import { Profiles } from './pages/Profiles'
-import { Report } from './pages/Report'
-import { Stability } from './pages/Stability'
-import { System } from './pages/System'
-import { WipeFiles } from './pages/WipeFiles'
-import { Workspaces } from './pages/Workspaces'
+const Diagnostics = lazy(() => import('./pages/Diagnostics').then((m) => ({ default: m.Diagnostics })))
+const Docker = lazy(() => import('./pages/Docker').then((m) => ({ default: m.Docker })))
+const Fans = lazy(() => import('./pages/Fans').then((m) => ({ default: m.Fans })))
+const Gpu = lazy(() => import('./pages/Gpu').then((m) => ({ default: m.Gpu })))
+const Displays = lazy(() => import('./pages/Displays').then((m) => ({ default: m.Displays })))
+const History = lazy(() => import('./pages/History').then((m) => ({ default: m.History })))
+const Input = lazy(() => import('./pages/Input').then((m) => ({ default: m.Input })))
+const NightLight = lazy(() => import('./pages/NightLight').then((m) => ({ default: m.NightLight })))
+const Power = lazy(() => import('./pages/Power').then((m) => ({ default: m.Power })))
+const Processes = lazy(() => import('./pages/Processes').then((m) => ({ default: m.Processes })))
+const Profiles = lazy(() => import('./pages/Profiles').then((m) => ({ default: m.Profiles })))
+const Report = lazy(() => import('./pages/Report').then((m) => ({ default: m.Report })))
+const Stability = lazy(() => import('./pages/Stability').then((m) => ({ default: m.Stability })))
+const System = lazy(() => import('./pages/System').then((m) => ({ default: m.System })))
+const WipeFiles = lazy(() => import('./pages/WipeFiles').then((m) => ({ default: m.WipeFiles })))
+const Workspaces = lazy(() => import('./pages/Workspaces').then((m) => ({ default: m.Workspaces })))
 
 // monochrome bolt: the ⚡ character is drawn as a colour emoji by most fonts
 const Bolt = () => (
@@ -280,6 +280,7 @@ export default function App() {
               <h1>{current.label}</h1>
               <button className="search-btn small" onClick={() => setSearch(true)} aria-label="Search">⌕</button>
             </header>
+            <Suspense fallback={null}>
             {page === 'dashboard' && <Dashboard go={go} />}
             {page === 'stability' && <Stability />}
             {page === 'power' && <Power />}
@@ -300,6 +301,7 @@ export default function App() {
             {page === 'report' && <Report />}
             {page === 'diagnostics' && <Diagnostics />}
             {page === 'system' && <System />}
+            </Suspense>
           </main>
         </div>
         <SearchPalette items={searchItems} open={search} onClose={() => setSearch(false)} />
