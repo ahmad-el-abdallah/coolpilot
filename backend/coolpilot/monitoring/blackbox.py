@@ -322,6 +322,11 @@ def stop() -> None:
 # reading (API)
 # --------------------------------------------------------------------------- #
 
+def last_sample() -> dict:
+    """The recorder's newest reading, {} before the first one."""
+    return _last
+
+
 def status() -> dict:
     size = sum(os.path.getsize(p) for p in (db_path(), db_path() + "-wal") if os.path.exists(p))
     out = {"enabled": enabled(), "interval": INTERVAL, "running": bool(_thread and _thread.is_alive()),
