@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "cli.h"
+#include "deletedscan.h"
 #include "freespace.h"
 #include "wiper.h"
 
@@ -33,6 +34,17 @@ int main(int argc, char *argv[]) {
                    static_cast<long long>(result.unwritable),
                    result.cleaned ? "cleaned up" : "NOT CLEANED UP", result.error ? strerror(result.error) : "");
             return result.end == FreeSpaceResult::End::Full && result.cleaned ? 0 : 1;
+        }
+        if (!strcmp(argv[i], "--find") && i + 1 < argc) {
+            // Read-only: fls and icat only read, so any disk image will do. One "state|size|name" per file.
+            const DeletedScanResult result = scanDeleted(argv[i + 1]);
+            if (!result.error.isEmpty()) {
+                fprintf(stderr, "%s\n", qPrintable(result.error));
+                return 1;
+            }
+            for (const DeletedFile &file : result.files)
+                printf("%s|%lld|%s\n", qPrintable(DeletedFile::stateId(file.state)), static_cast<long long>(file.size), qPrintable(file.name));
+            return 0;
         }
         if (!strcmp(argv[i], "--read-only")) {
             options.clearReadOnly = true;

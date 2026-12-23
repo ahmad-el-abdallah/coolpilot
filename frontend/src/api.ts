@@ -287,12 +287,19 @@ export type WipeSpaceResult = {
   written: number; freeAfter: number; keptBySystem: number; unwritable: number; error: string
   cleaned: boolean; leftover: string; awake: boolean; reserve: number
 }
+export type WipeFound = {
+  state: 'running' | 'done'; path: string
+  files?: { name: string; size: number; state: 'recoverable' | 'partly' | 'wiped' | 'unreadable' | 'unknown' }[]
+  total?: number; truncated?: boolean; error?: string
+  recoverable?: number; partly?: number; wiped?: number; unreadable?: number; unknown?: number
+}
 export type WipeStatus = {
   available: boolean; user: string; state: 'review' | 'wiping' | 'done'; job: 'files' | 'space'
   items: WipeItem[]; scanning: number; ready: boolean
   notice: { kind: string; path: string } | null
   progress: { path?: string; bytesDone?: number; bytesTotal?: number; filesDone?: number; filesTotal?: number; speed?: number; elapsed?: number }
   stopping: boolean; results: WipeResult[]; space: WipeSpaceResult | null; error: string | null
+  find: WipeFound | null
 }
 export type WipeDriveEntry = WipeDrive & { folder: string; total: number; free: number; system: boolean; reserve: number }
 export type WipeLeftover = { path: string; bytes: number; files: number }

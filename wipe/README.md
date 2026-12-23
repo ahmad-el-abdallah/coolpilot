@@ -5,6 +5,7 @@ Qt Core and D-Bus only: no window. It started life as the standalone app Omo Wip
 
 - `coolpilot-wipe worker`: JSON lines on stdin and stdout. CoolPilot starts it **as the desktop user**. It refuses to run as root.
 - `coolpilot-wipe check <paths> [--json]`: says what a wipe could promise, changing nothing.
+- `coolpilot-wipe find <disk-image> [--json]`: lists deleted files that may still be there (needs `sleuthkit`), read-only. Everything the wipe writes carries a 16-byte `COOLWIPE` tag every 4 KiB, so a scan can tell a CoolPilot wipe from intact contents.
 
 How a file is wiped: opened without following links, checked against what was reviewed (device and inode), its layout read
 (compressed, shared and inlined extents lower the promise), the full length rounded up to the cluster overwritten with random

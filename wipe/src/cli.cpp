@@ -34,6 +34,8 @@ QString typeId(Node::Type type) {
 const char *usage() {
     return "Usage: coolpilot-wipe check <paths> [--json]\n"
            "                                          say what a wipe could promise, changing nothing\n"
+           "       coolpilot-wipe find <image-or-drive> [--json]\n"
+           "                                          list deleted files that may still be there (needs sleuthkit), read-only\n"
            "       coolpilot-wipe worker              the helper CoolPilot starts: JSON lines on stdin and stdout\n"
            "       coolpilot-wipe --help | --version\n"
            "\n"
@@ -42,7 +44,7 @@ const char *usage() {
 }
 
 bool isCommand(const QByteArray &argument) {
-    return argument == "check" || argument == "worker";
+    return argument == "check" || argument == "worker" || argument == "find";
 }
 
 QJsonObject toJson(const ScanItem &item) {
@@ -75,7 +77,46 @@ QJsonObject toJson(const ScanItem &item) {
     return object;
 }
 
+namespace {
+
+int runFind(const QByteArrayList &arguments) {
+    bool json = false;
+    QByteArray image;
+    for (const QByteArray &argument : arguments.mid(1)) {
+        if (argument == "--json")
+            json = true;
+        else if (argument.startsWith("--") || !image.isEmpty()) {
+            fprintf(stderr, "find takes one disk image or drive.\n%s", usage());
+            return 1;
+        } else
+            image = argument;
+    }
+    if (image.isEmpty()) {
+        fprintf(stderr, "find needs a disk image or drive.\n%s", usage());
+        return 1;
+    }
+    const DeletedScanResult result = scanDeleted(image);
+    if (json) {
+        printf("%s", QJsonDocument(toJson(result)).toJson().constData());
+        return result.error.isEmpty() ? 0 : 1;
+    }
+    if (!result.error.isEmpty()) {
+        fprintf(stderr, "%s\n", qPrintable(result.error));
+        return 1;
+    }
+    for (const DeletedFile &file : result.files)
+        printf("%-12s %12lld  %s\n", qPrintable(DeletedFile::stateId(file.state)), static_cast<long long>(file.size), qPrintable(file.name));
+    printf("%lld deleted files: %lld may still be there, %lld partly overwritten, %lld wiped by CoolPilot, %lld unreadable\n",
+           static_cast<long long>(result.total), static_cast<long long>(result.recoverable), static_cast<long long>(result.partly),
+           static_cast<long long>(result.wiped), static_cast<long long>(result.unreadable));
+    return 0;
+}
+
+} // namespace
+
 int runCommand(const QByteArrayList &arguments) {
+    if (arguments.value(0) == "find")
+        return runFind(arguments);
     bool json = false, onlyPaths = false;
     QByteArrayList paths;
     for (const QByteArray &argument : arguments.mid(1)) {

@@ -44,6 +44,8 @@ def test_routes_refuse_bad_input(client, svc):
     assert client.post("/api/wipe-files/wipe", json={"clear_read_only": "yes"}).status_code == 400
     assert client.post("/api/wipe-files/space", json={"folder": "nope"}).status_code == 400
     assert client.get("/api/wipe-files/browse?path=relative").status_code == 400
+    assert client.post("/api/wipe-files/find", json={"path": "disk.img"}).status_code == 400
+    assert client.post("/api/wipe-files/find", json={}).status_code == 400
     assert client.post("/api/wipe-files/add", json={"paths": ["/x"]},
                        headers={"X-CoolPilot-Token": ""}).status_code in (401, 403)
 
@@ -158,3 +160,19 @@ def test_trash_lists_and_wipes_with_its_record(client, svc, tmp_path, monkeypatc
     assert st["results"][0]["record"] == "removed"
     assert not (trash / "files" / "secret.txt").exists() and not (trash / "info" / "secret.txt.trashinfo").exists()
     assert (trash / "files" / "other.txt").exists() and (trash / "info" / "other.txt.trashinfo").exists()
+
+
+@needs_helper
+def test_find_deleted_reports_in_status(client, svc, tmp_path):
+    # Not a disk image: the scan says so, and that comes back through the page's status
+    note = tmp_path / "note.txt"
+    note.write_text("just text")
+    assert client.post("/api/wipe-files/find", json={"path": str(tmp_path / "missing.img")}).status_code == 200
+    st = until(lambda: (s := client.get("/api/wipe-files").get_json())["find"] and s["find"]["state"] == "done" and s)
+    assert st["find"]["path"] == str(tmp_path / "missing.img")
+    assert st["find"]["error"] and st["find"]["files"] == []
+    # a text file is a "file" to the helper, so fls runs and fails (or isn't installed): an error either way
+    client.post("/api/wipe-files/find", json={"path": str(note)})
+    st = until(lambda: (s := client.get("/api/wipe-files").get_json())["find"]["path"] == str(note) and s["find"]["state"] == "done" and s)
+    assert st["find"]["error"]
+    assert note.read_text() == "just text"

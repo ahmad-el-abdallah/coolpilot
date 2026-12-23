@@ -41,6 +41,10 @@ uid (`.Trash` also needs the sticky bit); other users' trash folders are never l
 `O_NOFOLLOW` and an 8 KiB cap, only local `/dev/` drives are searched, and a trash record is wiped only after its item is
 gone and only if it is still the file that was reviewed. See `docs/pages.md` §20 for the `$RECYCLE.BIN` rule.
 
+**Find deleted files** only reads: the helper starts `fls` and `icat` (The Sleuth Kit) as the desktop user with no shell,
+on a path that must be an absolute regular file or block device, and only inode numbers that `fls` printed are passed on.
+It can't read a raw drive unless the user already could.
+
 ## Sysfs Write Whitelist
 
 Only explicitly defined settings in `hw/sysfs.py::SETTINGS` can be written:

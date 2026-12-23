@@ -928,6 +928,10 @@ def create_app(token: str | None = None) -> Flask:
     def api_wipe_files_space():
         return _wipe(wipe_files.service.start_space, (request.get_json(silent=True) or {}).get("folder"))
 
+    @app.post("/api/wipe-files/find")
+    def api_wipe_files_find():
+        return _wipe(wipe_files.service.find_deleted, (request.get_json(silent=True) or {}).get("path"))
+
     @app.get("/api/wipe-files/trash")
     def api_wipe_files_trash():
         return _wipe(wipe_files.service.trash)

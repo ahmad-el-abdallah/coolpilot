@@ -74,6 +74,7 @@ class WipeService:
         self._lock = threading.RLock()
         self._proc: subprocess.Popen | None = None
         self._user = ""
+        self.find: dict | None = None   # the last "find deleted files" scan; kept across lists
         self._reset()
         self._replies: dict[int, dict] = {}
         self._waiters: dict[int, threading.Event] = {}
@@ -132,6 +133,10 @@ class WipeService:
                 self.space = ev
                 self.state, self.job, self.stopping, self._ended = "done", "space", False, time.time()
                 self.progress["bytesDone"] = ev.get("written", 0)
+            elif kind == "finding":
+                self.find = {"state": "running", "path": ev.get("path")}
+            elif kind == "found":
+                self.find = dict(ev.get("result") or {}, state="done", path=ev.get("path"))
             elif kind == "error" and ev.get("req") is None:
                 self.error = ev.get("message")
             req = ev.get("req")
@@ -163,6 +168,9 @@ class WipeService:
         with self._lock:
             if self._proc is proc:
                 self._proc = None
+                if self.find and self.find.get("state") == "running":
+                    self.find = {"state": "done", "path": self.find.get("path"), "files": [], "total": 0, "truncated": False,
+                                 "error": "The wipe helper stopped before the scan finished."}
                 if self.state == "wiping":
                     # The helper cleans up when asked to stop, but not when it is killed.
                     self.state, self.stopping = "done", False
@@ -261,7 +269,7 @@ class WipeService:
                 "state": self.state, "job": self.job, "items": items,
                 "scanning": sum(1 for i in items if i.get("scanning")), "ready": bool(ready),
                 "notice": self.notice, "progress": progress, "stopping": self.stopping,
-                "results": list(self.results.values()), "space": self.space, "error": self.error,
+                "results": list(self.results.values()), "space": self.space, "error": self.error, "find": self.find,
             }
 
     def add(self, paths) -> dict:
@@ -329,6 +337,18 @@ class WipeService:
 
     def remove_leftovers(self) -> dict:
         return {"items": self._ask({"cmd": "removeLeftovers"})["items"]}
+
+    def find_deleted(self, path) -> dict:
+        """A read-only scan of a disk image (or a drive this user may read) for deleted files that may still be there.
+        The helper runs The Sleuth Kit's fls and icat, which only read. Nothing is wiped, and the page learns the
+        answer from status()["find"]."""
+        if not isinstance(path, str) or not path.startswith("/") or "\0" in path or len(path) > 4096:
+            raise WipeError("path must be the full path of a disk image")
+        with self._lock:
+            if self.find and self.find.get("state") == "running":
+                raise WipeError("A scan is already running")
+        self._send({"cmd": "find", "path": path})
+        return {"ok": True}
 
     def trash(self) -> dict:
         """What is in the user's own trash folders. The helper looks; nothing here touches a file."""

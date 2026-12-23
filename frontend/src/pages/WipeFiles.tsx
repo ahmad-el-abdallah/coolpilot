@@ -19,6 +19,12 @@ const LEGEND: { id: WipeVerdict; text: string }[] = [
   { id: 'blocked', text: 'Refused and left alone, such as system files, your home folder or a mounted drive.' },
 ]
 
+const FOUND_LABEL: Record<string, string> = { recoverable: 'May still be there', partly: 'Partly overwritten', wiped: 'Wiped', unreadable: 'Name only', unknown: 'Too small to tell' }
+const FOUND_TONE: Record<string, 'good' | 'warn' | 'bad' | 'info'> = { recoverable: 'bad', partly: 'warn', wiped: 'good', unreadable: 'info', unknown: 'info' }
+const FOUND_SUMMARY = (f: NonNullable<WipeStatus['find']>) =>
+  [f.recoverable ? `${f.recoverable} may still be there` : '', f.partly ? `${f.partly} partly overwritten` : '', f.wiped ? `${f.wiped} wiped` : '',
+    f.unreadable ? `${f.unreadable} name only` : '', f.unknown ? `${f.unknown} too small to tell` : ''].filter(Boolean).join(', ') + '.'
+
 const NOTICES: Record<string, (p: string) => string> = {
   'already-listed': (p) => `${p} is already in the list.`,
   'not-absolute': (p) => `${p} isn't a full path.`,
@@ -45,6 +51,7 @@ export function WipeFiles() {
   const [leftovers, setLeftovers] = useState<WipeLeftover[]>([])
   const [trash, setTrash] = useState<WipeTrash | null>(null)
   const [trashError, setTrashError] = useState('')
+  const [imagePath, setImagePath] = useState('')
 
   const act = useCallback(async (fn: () => Promise<unknown>, ok?: string) => {
     try { await fn(); if (ok) toast('ok', ok); await refresh() } catch (e) { toast('error', (e as Error).message) }
@@ -289,6 +296,47 @@ export function WipeFiles() {
             ))}
             {trash.items.length > 200 && <p className="muted">and {trash.items.length - 200} more. <b>Add all</b> includes them.</p>}
             {trash.truncated && <p className="muted">There are more than {trash.items.length} items. Wipe these, then refresh to see the rest.</p>}
+          </div>
+        )}
+      </Card>
+
+      <Card
+        title="Find deleted files"
+        subtitle="A read-only look at a disk image for deleted files that may still be there. Nothing is changed, and nothing is wiped by looking."
+      >
+        <div className="wipe-add">
+          <input value={imagePath} onChange={(e) => setImagePath(e.target.value)} placeholder="/path/to/disk.img (one filesystem, not a whole disk)"
+            spellCheck={false} aria-label="Disk image to look in" onKeyDown={(e) => e.key === 'Enter' && imagePath.trim() && void act(() => api.post('/wipe-files/find', { path: imagePath.trim() }))} />
+          <Button disabled={!imagePath.trim() || st.find?.state === 'running'} onClick={() => void act(() => api.post('/wipe-files/find', { path: imagePath.trim() }))}>Look</Button>
+        </div>
+        {st.find?.state === 'running' && <p className="muted" style={{ marginTop: 10 }}>Looking in {st.find.path}…</p>}
+        {st.find?.state === 'done' && st.find.error && <p className="banner bad" style={{ marginTop: 10 }}>{st.find.error}</p>}
+        {st.find?.state === 'done' && !st.find.error && (
+          <div style={{ marginTop: 10 }}>
+            {(st.find.total ?? 0) === 0
+              ? <p className="muted">Nothing found by this scan. That does not mean nothing can be recovered: ext4 clears a deleted file's record, and a scan never sees what a different tool left.</p>
+              : (
+                <>
+                  <p>
+                    {plural(st.find.total ?? 0, 'deleted file')}: {FOUND_SUMMARY(st.find)}
+                  </p>
+                  <div className="wipe-trash">
+                    {(st.find.files ?? []).slice(0, 200).map((f, i) => (
+                      <div key={i} className="wipe-trash-row">
+                        <div className="wipe-name" title={f.name}><b>{nameOf(f.name)}</b><span className="muted">{folderOf(f.name)}</span></div>
+                        <span className="muted">{size(f.size)}</span>
+                        <Badge tone={FOUND_TONE[f.state]}>{FOUND_LABEL[f.state]}</Badge>
+                      </div>
+                    ))}
+                    {(st.find.truncated || (st.find.files?.length ?? 0) > 200) && <p className="muted">There are more than are shown.</p>}
+                  </div>
+                </>
+              )}
+            <p className="muted" style={{ marginTop: 10 }}>
+              <b>May still be there</b> means its contents read back and nothing marks them as wiped. It is not a promise that they can be restored.
+              <b> Wiped</b> is shown only for space that CoolPilot overwrote itself, which it marks; space overwritten by another tool looks like intact contents here.
+              To wipe a deleted file, wipe the drive's free space. A name and size can stay in the filesystem's own records either way.
+            </p>
           </div>
         )}
       </Card>

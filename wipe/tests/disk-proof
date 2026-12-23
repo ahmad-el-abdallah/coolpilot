@@ -173,24 +173,20 @@ prove_space() { # label, type, mount options, mkfs...
   expect "kept file, untouched" "$(count KEPTMARKER-012345)" there
 }
 
-# Finding deleted files: a read-only look at the disk with The Sleuth Kit (fls, icat), which
-# open it for reading only. This is the proof for the scan the Wipe files page does not
-# offer yet (docs/pages.md says why). It shows what a scan can and cannot tell:
-#  - NTFS, exFAT, FAT32: the deleted file is listed and its contents read back whole;
-#  - after the free space is wiped the contents are gone, but the entry can still be
-#    listed, and nothing in a scan tells random overwriting from a file's real contents;
+# Finding deleted files: the helper's read-only scan (fls and icat of The Sleuth Kit, which open the
+# disk for reading only). It shows:
+#  - NTFS, exFAT, FAT32: the deleted file is listed and its contents read back whole ("recoverable");
+#  - after CoolPilot wiped the free space its entry is still listed, but the contents carry the
+#    wipe tag, so the scan says "wiped" ("partly" when the filesystem reused a few of the blocks
+#    for its own records), and the marker is gone from the raw disk;
 #  - ext4: the kernel clears the inode on delete, so there is nothing to list.
 # Run with ONLY=find.
-scan_find() { # prints "inode|size|name" per deleted file TSK lists (a file with contents, not a folder)
-  fls -r -d -p -m / $disk 2>/dev/null >/tmp/fls || true
-  local md5 name inode mode uid gid size rest
-  while IFS='|' read -r md5 name inode mode uid gid size rest; do
-    if [[ $mode == */r* && $size -gt 0 && $name != *realloc* ]]; then echo "$inode|$size|$name"; fi
-  done </tmp/fls
+old_state() { # "state|size|name" of the file that was deleted (600001 bytes), if it is listed
+  /app/build/wipe_for_proof --find $disk 2>/tmp/findlog >/tmp/found || { cat /tmp/findlog; return 0; }
+  local state size name
+  while IFS='|' read -r state size name; do [[ $size == 600001 ]] && echo "$state|$name"; done </tmp/found
+  return 0
 }
-# "inode|name" of the file that was deleted (600001 bytes), if it is listed
-found_old() { local inode size name; scan_find >/tmp/found; while IFS='|' read -r inode size name; do [[ $size == 600001 ]] && echo "$inode|$name"; done </tmp/found; return 0; }
-markers() { icat -r $disk "$1" 2>/dev/null | grep -ac FINDMARKER-0123456 || true; }
 prove_find() { # label, type, mount options, "listed" or "none", mkfs...
   local label=$1 type=$2 options=$3 listed=$4 at=/proof/disk
   shift 4
@@ -208,26 +204,32 @@ prove_find() { # label, type, mount options, "listed" or "none", mkfs...
   umount $at; mount -i -t "$type" -o "$options" $disk $at
   as_user rm $at/docs/old-report.bin
   umount $at
-  local entry inode name n
-  entry=$(found_old); inode=${entry%%|*}; name=${entry#*|}
-  if [[ $listed == listed ]]; then
-    if [[ -z $entry ]]; then echo "  WRONG: the deleted file is not listed"; wrong=1; return; fi
-    n=$(markers "$inode")
-    expect "after delete: $name, read back" "$n" there
-  else
-    printf '  %-46s %6s  %s\n' "after delete: listed with its size" "${entry:+yes}${entry:-no}" "$([[ -z $entry ]] && echo 'as expected' || { wrong=1; echo WRONG; })"
+  local entry state name
+  entry=$(old_state); state=${entry%%|*}; name=${entry#*|}
+  if [[ $listed == none ]]; then
+    printf '  %-46s %6s  %s\n' "after delete: listed" "${entry:+yes}${entry:-no}" "$([[ -z $entry ]] && echo 'as expected' || { wrong=1; echo WRONG; })"
     return
   fi
+  if [[ $state == recoverable ]]; then
+    printf '  %-46s %6s  as expected\n' "after delete: listed, contents read back" "yes"
+  else
+    echo "  WRONG: after delete the scan says '${state:-not listed}', not recoverable"; wrong=1; return
+  fi
+  expect "after delete: marker on the raw disk" "$(count FINDMARKER-0123456)" there
   mount -i -t "$type" -o "$options" $disk $at
   as_user /app/build/wipe_for_proof --free-space $at >/dev/null || wrong=1
   umount $at
-  entry=$(found_old)
-  if [[ -n $entry ]]; then
-    expect "after free space wiped: still listed, read back" "$(markers "${entry%%|*}")" gone
-    echo "    (the name and size stay in the filesystem's records; the contents do not)"
+  entry=$(old_state); state=${entry%%|*}
+  # "partly" is fine: the filesystem may have used a few of the freed blocks for its own records
+  # (exFAT does, for the wipe's temporary folder), and those are no longer the file's contents.
+  if [[ $state == wiped || $state == partly ]]; then
+    printf '  %-46s %6s  as expected\n' "after free space wiped: the scan says" "$state"
   else
-    echo "  after free space wiped: no longer listed, as expected"
+    echo "  WRONG: after the free space was wiped the scan says '${state:-not listed}'"; wrong=1
   fi
+  expect "after free space wiped: marker on the raw disk" "$(count FINDMARKER-0123456)" gone
+  # Nothing of the wipe's own temporary files is offered as a deleted file.
+  if /app/build/wipe_for_proof --find $disk | grep -q 'coolpilot-wipe-free'; then echo "  WRONG: a temporary wipe file is listed"; wrong=1; fi
 }
 if [[ $only == find ]]; then
   prove_find "ext4" ext4 rw none mkfs.ext4 -F $disk

@@ -180,7 +180,7 @@ FreeSpaceResult FreeSpaceWiper::run() {
                 break;
             }
             const qint64 size = qMin(chunkSize, m_options.fileSize - inFile);
-            noise.fill(data.get(), (size + 7) / 8, quint64(place));
+            noise.fill(data.get(), (size + 7) / 8, quint64(place), quint64(inFile));
             for (qint64 sent = 0; sent < size;) {
                 const ssize_t count = m_options.write(fd.get(), reinterpret_cast<const char *>(data.get()) + sent,
                                                       size_t(size - sent), off_t(inFile));

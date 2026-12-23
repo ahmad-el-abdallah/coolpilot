@@ -112,6 +112,7 @@ export function driveWarnings(d: WipeDriveEntry): string[] {
   if (d.system) lines.push(`Keeps ${size(d.reserve)} free so the desktop keeps working.`)
   if (d.media === 'ssd' || d.media === 'flash') lines.push('Fills the whole drive once, which wears flash memory a little. Do it only now and then.')
   if (d.filesystem === 'btrfs') lines.push("Snapshots keep their own copies of old files, and this doesn't remove them.")
+  lines.push('What it writes is random, with a small marker (16 bytes in every 4 KiB), so a later scan can tell the space was wiped by CoolPilot. Anyone who looks can see that the drive was wiped.')
   if (d.encrypted) lines.push(ENCRYPTED_NOTE)
   lines.push("Can't reach small file remnants, old names in the filesystem's own records, or an SSD's hidden spare area.")
   return lines

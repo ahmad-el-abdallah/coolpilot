@@ -3,6 +3,7 @@
 #include <QByteArrayList>
 #include <QJsonObject>
 
+#include "deletedscan.h"
 #include "scanner.h"
 
 // Commands that need no display. Everything here only looks.

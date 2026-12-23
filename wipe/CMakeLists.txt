@@ -42,6 +42,13 @@ if(Qt6Test_FOUND)
   add_dependencies(trash_tests coolpilot-wipe)
   add_test(NAME trash_tests COMMAND trash_tests)
 
+  # Finding deleted files, with stand-ins for The Sleuth Kit's tools, and the wipe tag.
+  add_executable(deleted_tests tests/deleted_tests.cpp)
+  target_link_libraries(deleted_tests PRIVATE wipe_core Qt6::Test)
+  target_compile_definitions(deleted_tests PRIVATE APP_BINARY="$<TARGET_FILE:coolpilot-wipe>")
+  add_dependencies(deleted_tests coolpilot-wipe)
+  add_test(NAME deleted_tests COMMAND deleted_tests)
+
   # The free-space wipe, on a tiny drive inside a private namespace.
   add_executable(space_tests tests/space_tests.cpp)
   target_link_libraries(space_tests PRIVATE wipe_core Qt6::Test)

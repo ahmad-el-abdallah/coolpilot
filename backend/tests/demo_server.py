@@ -314,7 +314,7 @@ class FakeWipe:
                     "record": "removed" if any(i["path"] == t[0] for t in self.TRASH) else "none"} for i in self.items] if self.state == "done" and self.job == "files" else []
         return {"available": True, "user": "demo", "state": self.state, "job": self.job, "items": self.items, "scanning": 0,
                 "ready": self.state == "review" and any(not i["blocked"] for i in self.items), "notice": None, "progress": prog,
-                "stopping": False, "results": results, "space": self.space, "error": None}
+                "stopping": False, "results": results, "space": self.space, "error": None, "find": getattr(self, "find", None)}
 
     def add(self, paths):
         for p in paths:
@@ -368,6 +368,12 @@ class FakeWipe:
         ("/run/media/demo/USB/.Trash-1000/files/photo.jpg", "photo.jpg", "/run/media/demo/USB/DCIM/photo.jpg", "2026-12-02T08:00:00", "/run/media/demo/USB", "freedesktop", "file", 3_100_000),
         ("/run/media/demo/Archive/$RECYCLE.BIN/S-1-5-21-1/$RK3J1.docx", "$RK3J1.docx", "C:/Users/Demo/Documents/cv.docx", "2026-11-11T12:30:00", "/run/media/demo/Archive ($RECYCLE.BIN S-1-5-21-1)", "windows", "file", 44_000),
     ]
+
+    def find_deleted(self, path):
+        self.find = {"state": "done", "path": path, "total": 4, "truncated": False, "error": "", "recoverable": 2, "partly": 0, "wiped": 1, "unreadable": 0, "unknown": 1,
+                     "files": [{"name": "/Documents/tax-2025.pdf", "size": 812_000, "state": "recoverable"}, {"name": "/Photos/IMG_0412.jpg", "size": 3_100_000, "state": "recoverable"},
+                               {"name": "/Documents/passport-scan.pdf", "size": 2_400_000, "state": "wiped"}, {"name": "/notes.txt", "size": 9, "state": "unknown"}]}
+        return {"ok": True}
 
     def trash(self):
         return {"items": [{"path": p, "name": n, "origin": o, "deleted": d, "where": w, "kind": k, "type": t, "bytes": b}

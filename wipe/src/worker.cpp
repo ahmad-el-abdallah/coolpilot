@@ -25,6 +25,7 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
+#include "deletedscan.h"
 #include "driveinfo.h"
 #include "freespace.h"
 #include "inhibitor.h"
@@ -242,6 +243,7 @@ public:
     Worker() {
         m_scans.setMaxThreadCount(1);
         m_jobs.setMaxThreadCount(1);
+        m_finds.setMaxThreadCount(1);
     }
 
     int run() {
@@ -259,6 +261,7 @@ public:
             *m_cancel = true;
             m_scans.waitForDone();
             m_jobs.waitForDone();
+            m_finds.waitForDone();
             _exit(0);
         }).detach();
         std::string line;
@@ -278,6 +281,7 @@ public:
         *m_cancel = true;
         m_scans.waitForDone();
         m_jobs.waitForDone();
+        m_finds.waitForDone();
         return 0;
     }
 
@@ -328,6 +332,8 @@ private:
             removeLeftovers(command);
         } else if (name == "browse") {
             browse(command);
+        } else if (name == "find") {
+            find(command);
         } else if (name == "trash") {
             trash(command);
         } else {
@@ -642,6 +648,21 @@ private:
         sendLeftovers(command);
     }
 
+    // Deleted files that may still be there: a read-only look at a disk image or a drive the user can read
+
+    void find(const QJsonObject &command) {
+        if (m_finding)
+            return fail("busy", command);
+        const QByteArray image = command["path"].toString().toUtf8();
+        m_finding = true;
+        emitEvent({{"event", "finding"}, {"path", text(image)}});
+        m_finds.start([this, image, cancel = m_cancel] {
+            const DeletedScanResult result = scanDeleted(image, {}, cancel.get());
+            m_finding = false;
+            emitEvent({{"event", "found"}, {"path", text(image)}, {"result", toJson(result)}});
+        });
+    }
+
     // The trash folders
 
     const QByteArray &homeTrash() {
@@ -705,7 +726,8 @@ private:
     }
 
     QMutex m_out, m_list;
-    QThreadPool m_scans, m_jobs;
+    QThreadPool m_scans, m_jobs, m_finds;
+    std::atomic_bool m_finding{false};
     std::vector<Entry> m_entries;
     int m_nextId = 0;
     int m_scanning = 0;
