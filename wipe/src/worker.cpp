@@ -210,6 +210,14 @@ QByteArray homeTrashPath() {
 // the local drives only, since a dead network drive would hold every command up.
 QByteArrayList trashTops() {
     QByteArrayList tops;
+    // Tests name the drives to look in (colon-separated, empty for none), so that they never read
+    // the real ones. CoolPilot's service starts the helper with a fixed environment and never sets this.
+    if (qEnvironmentVariableIsSet("COOLPILOT_WIPE_TRASH_TOPS")) {
+        for (const QByteArray &top : qgetenv("COOLPILOT_WIPE_TRASH_TOPS").split(':'))
+            if (top.startsWith('/'))
+                tops << top;
+        return tops;
+    }
     for (const DriveInfo &drive : DriveProbe().all())
         if ((drive.kind == FsKind::InPlace || drive.kind == FsKind::CopyOnWrite) && !drive.readOnly
             && drive.source.startsWith("/dev/") && !tops.contains(drive.mountPoint))
@@ -494,6 +502,8 @@ private:
             for (int i = 0; i < results.size() && i < ids.size(); ++i) {
                 QJsonObject object = resultJson(ids[i], results[i]);
                 const int at = int(which.indexOf(i));
+                if (at >= 0 && at < recordResults.size())
+                    object["recordLevel"] = Texts::levelId(recordResults[at].level);
                 object["record"] = !hasRecord[i] ? "none"
                                    : at >= 0 && at < recordResults.size() && recordResults[at].complete ? "removed"
                                    : results[i].complete ? "failed" : "kept";

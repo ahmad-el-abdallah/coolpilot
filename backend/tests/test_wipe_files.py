@@ -140,6 +140,7 @@ def test_trash_lists_and_wipes_with_its_record(client, svc, tmp_path, monkeypatc
         (trash / "info").mkdir(parents=True, exist_ok=True)
         (trash / "files" / name).write_text("x" * 2000)
         (trash / "info" / f"{name}.trashinfo").write_text(f"[Trash Info]\nPath=/home/x/{name}\nDeletionDate=2026-12-01T10:00:00\n")
+    monkeypatch.setenv("COOLPILOT_WIPE_TRASH_TOPS", "")  # no drives: the real ones are never read
     monkeypatch.setattr(wipe_files, "_desktop_user", lambda: (os.geteuid(), str(tmp_path)))
     monkeypatch.setattr(wipe_files.pwd, "getpwuid", lambda uid: type("P", (), {"pw_dir": str(home), "pw_name": "me", "pw_gid": os.getegid()})())
 

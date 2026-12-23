@@ -187,6 +187,9 @@ class WipeService:
                 raise WipeError("The desktop user can't be looked up") from e
             env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": pw.pw_dir, "LANG": "C.UTF-8",
                    "XDG_RUNTIME_DIR": who[1]}
+            # Only for tests, which name the drives to look in so that they never read the real ones.
+            if "COOLPILOT_WIPE_TRASH_TOPS" in os.environ:
+                env["COOLPILOT_WIPE_TRASH_TOPS"] = os.environ["COOLPILOT_WIPE_TRASH_TOPS"]
             as_user = {"user": uid, "group": pw.pw_gid, "extra_groups": []} if os.geteuid() == 0 else {}
             try:
                 proc = subprocess.Popen([helper, "worker"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,

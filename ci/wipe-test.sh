@@ -12,7 +12,7 @@ pacman -Syu --noconfirm --needed base-devel cmake qt6-base python python-flask p
 id tester >/dev/null 2>&1 || useradd -m tester
 # The source is mounted read-only: work in a copy the user owns.
 work=$(mktemp -d)
-cp -r /src/. "$work/"
+cp -R /src/. "$work/"
 rm -rf "$work/wipe/build"
 chown -R tester "$work"
 

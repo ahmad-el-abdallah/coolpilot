@@ -56,10 +56,12 @@ QByteArray recycleRecord(const QString &path) {
 // The helper, started the way CoolPilot starts it, but with a home of its own.
 class Helper {
 public:
-    Helper(const QString &home, const QString &share) {
+    // `tops` are the only drives it looks in besides the home trash: never the real ones.
+    Helper(const QString &home, const QString &share, const QString &tops = {}) {
         QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
         env.insert("HOME", home);
         env.insert("XDG_DATA_HOME", share);
+        env.insert("COOLPILOT_WIPE_TRASH_TOPS", tops);
         process.setProcessEnvironment(env);
         process.start(APP_BINARY, {"worker"});
         started = process.waitForStarted();
@@ -261,6 +263,27 @@ private slots:
         // The neighbour is untouched, record and all.
         QVERIFY(QFileInfo::exists(trash + "/files/other.txt"));
         QVERIFY(QFileInfo::exists(trash + "/info/other.txt.trashinfo"));
+    }
+
+    void theHelperLooksOnlyOnTheDrivesItIsGiven() {
+        QTemporaryDir dir;
+        const QString home = dir.path() + "/home", share = home + "/.local/share", drive = dir.path() + "/drive";
+        trashed(share + "/Trash", "a.txt", "aaa", "/x/a.txt");
+        trashed(drive + "/.Trash-" + QString::number(me), "b.txt", "bbb", "docs/b.txt");
+        trashed(drive + "/.Trash-" + QString::number(me + 1), "c.txt", "ccc", "docs/c.txt");
+        {
+            Helper helper(home, share);
+            QCOMPARE(helper.ask("trash", "trash")["items"].toArray().size(), 1);
+        }
+        Helper helper(home, share, drive);
+        const QJsonArray items = helper.ask("trash", "trash")["items"].toArray();
+        QCOMPARE(items.size(), 2);
+        // A trashed item on a drive is wiped with its record, like one at home.
+        QVERIFY(helper.add({drive + "/.Trash-" + QString::number(me) + "/files/b.txt"}));
+        const QJsonObject result = helper.wipe()["results"].toArray()[0].toObject();
+        QCOMPARE(result["record"].toString(), QString("removed"));
+        QVERIFY(!QFileInfo::exists(drive + "/.Trash-" + QString::number(me) + "/info/b.txt.trashinfo"));
+        QVERIFY(QFileInfo::exists(drive + "/.Trash-" + QString::number(me + 1) + "/info/c.txt.trashinfo"));
     }
 
     void aChangedRecordIsLeftAlone() {

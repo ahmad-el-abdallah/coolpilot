@@ -170,6 +170,7 @@ export function WipeFiles() {
         )}
       >
         {st.error && <p className="banner bad" style={{ marginBottom: 10 }}>{st.error}</p>}
+        {known.some((i) => i.drive?.encrypted) && <p className="banner info" style={{ marginBottom: 10 }}>{ENCRYPTED_NOTE}</p>}
         {st.notice && <p className="banner info" style={{ marginBottom: 10 }}>{NOTICES[st.notice.kind]?.(st.notice.path) ?? st.notice.path}</p>}
 
         {/* free-space job */}
@@ -383,7 +384,10 @@ function Row({ it, result, done, editable, onRemove }: {
   const label = it.scanning ? 'Checking…' : done ? OUTCOME_LABEL[level] : (it.label ?? '')
   const reason = it.scanning ? '' : done ? resultReason(it, result) : (it.detail ?? '')
   const lines = done ? (result ? problemLines(result) : []) : itemWarnings(it)
-  if (done && result?.record === 'removed') lines.push('Its trash record, which said where it came from, is wiped too.')
+  if (done && result?.record === 'removed') {
+    lines.push(result.recordLevel === 'wiped' ? 'Its trash record, which said where it came from, is wiped too.'
+      : 'Its trash record (where it came from) was removed with it, but as a small file it may be recoverable until the free space is wiped.')
+  }
   if (done && result?.record === 'kept') lines.push('Its trash record is still there, because the item is.')
   if (done && result?.record === 'failed') lines.push("Its trash record (where it came from) could not be wiped and is still in the trash's info folder.")
   const hidden = !done && it.type === 'folder' ? (it.hiddenPaths ?? []) : []
@@ -400,7 +404,6 @@ function Row({ it, result, done, editable, onRemove }: {
         {editable && <IconButton icon="×" label="Take it off the list; the file is left alone" onClick={onRemove} />}
       </div>
       {reason && <p className="wipe-reason muted">{reason}</p>}
-      {!it.scanning && !it.blocked && it.drive?.encrypted && <p className="wipe-reason muted">{ENCRYPTED_NOTE}</p>}
       {lines.map((l, i) => <p key={i} className="wipe-warn">{l}</p>)}
       {hidden.length > 0 && (
         <details className="wipe-hidden-files">

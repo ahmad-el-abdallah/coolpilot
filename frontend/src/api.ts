@@ -275,6 +275,7 @@ export type WipeResult = {
   // What became of a trashed item's record of where it came from: removed with it, kept because the item
   // was, failed (the record changed or couldn't be wiped), or none (it had no record).
   record?: 'removed' | 'kept' | 'failed' | 'none'
+  recordLevel?: WipeVerdict // how sure the record's own wipe was
 }
 export type WipeTrashItem = {
   path: string; name: string; origin: string; deleted: string; where: string
