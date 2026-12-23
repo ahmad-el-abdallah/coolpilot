@@ -24,7 +24,6 @@ monitors.lua in place.
 """
 from __future__ import annotations
 
-import glob
 import json
 import os
 import pwd
@@ -32,7 +31,7 @@ import re
 import shutil
 import time
 
-from ..desktop import run_as_user, sessions
+from . import hyprland
 
 MIN_SCALE, MAX_SCALE = 0.1, 5.0
 MIN_TRANSFORM, MAX_TRANSFORM = 0, 3
@@ -47,31 +46,12 @@ class MonitorError(ValueError):
     pass
 
 
-def _signature(rundir: str) -> str | None:
-    sigs = glob.glob(os.path.join(rundir, "hypr", "*"))
-    return os.path.basename(sigs[0]) if sigs else None
-
-
-def _session() -> tuple[int, str] | None:
-    for uid, rundir in sessions():
-        if _signature(rundir):
-            return uid, rundir
-    return None
-
-
-def _hyprctl(uid: int, rundir: str, args: list[str]):
-    sig = _signature(rundir)
-    if not sig:
-        return None
-    return run_as_user(uid, rundir, ["hyprctl", *args], extra_env={"HYPRLAND_INSTANCE_SIGNATURE": sig})
-
-
 def _path(uid: int) -> str:
     return os.path.join(pwd.getpwuid(uid).pw_dir, ".config", "hypr", "monitors.lua")
 
 
 def _live(uid: int, rundir: str) -> list[dict]:
-    r = _hyprctl(uid, rundir, ["-j", "monitors", "all"])
+    r = hyprland.hyprctl(uid, rundir, ["-j", "monitors", "all"])
     if not r or r.returncode != 0:
         return []
     try:
@@ -82,7 +62,7 @@ def _live(uid: int, rundir: str) -> list[dict]:
 
 
 def describe() -> dict:
-    found = _session()
+    found = hyprland.find_session()
     if not found:
         return {"available": False, "monitors": []}
     uid, rundir = found
@@ -138,7 +118,7 @@ def arrange(layout: list[dict]) -> dict:
     """Apply a whole arrangement atomically - one hyprctl reload for the entire
     drag-and-drop canvas, not one per box, so a multi-monitor rearrange is all-
     or-nothing, same as set_hypr_input_lua()."""
-    found = _session()
+    found = hyprland.find_session()
     if not found:
         raise MonitorError("no Hyprland session found to apply this to")
     uid, rundir = found
@@ -152,7 +132,7 @@ def arrange(layout: list[dict]) -> dict:
     body = "".join(line + "\n" for line in lines)
 
     path = _path(uid)
-    before = _hyprctl(uid, rundir, ["configerrors"])
+    before = hyprland.hyprctl(uid, rundir, ["configerrors"])
     before_errors = before.stdout.strip() if before and before.returncode == 0 else ""
 
     try:
@@ -176,15 +156,15 @@ def arrange(layout: list[dict]) -> dict:
     except OSError as e:
         raise MonitorError(f"couldn't write monitors.lua ({e.strerror or e})")
 
-    r = _hyprctl(uid, rundir, ["reload"])
-    after = _hyprctl(uid, rundir, ["configerrors"]) if r and r.returncode == 0 else None
+    r = hyprland.hyprctl(uid, rundir, ["reload"])
+    after = hyprland.hyprctl(uid, rundir, ["configerrors"]) if r and r.returncode == 0 else None
     after_errors = after.stdout.strip() if after and after.returncode == 0 else ""
     new_errors = after_errors if after_errors and after_errors != before_errors else None
 
     if not r or r.returncode != 0 or new_errors:
         if backup:
             shutil.copy2(backup, path)
-            _hyprctl(uid, rundir, ["reload"])
+            hyprland.hyprctl(uid, rundir, ["reload"])
         detail = new_errors or "Hyprland didn't reload"
         raise MonitorError(f"that arrangement has a problem, so it wasn't applied - "
                            f"your previous monitors.lua was restored ({detail})")

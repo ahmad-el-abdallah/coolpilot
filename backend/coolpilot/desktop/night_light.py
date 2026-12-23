@@ -24,7 +24,7 @@ branch. Two independent surfaces, unlike monitors.py's single Lua config file:
 hyprsunset isn't started by default and isn't aware of CoolPilot's own concept of
 "mode" - CoolPilot's own config (profiles.config()["nightlight"]) is the only
 source of truth for mode/schedule, replayed via enforce() at boot/resume, same
-shape as keyboard_rgb.py (a device CoolPilot can set but not read back). But
+shape as hw/keyboard_rgb.py (a device CoolPilot can set but not read back). But
 enforce() runs as root at boot/resume, before any desktop session necessarily
 exists, so it can't be the only thing making this survive a reboot: whenever
 mode isn't "off", CoolPilot also adds `o.launch_on_start("hyprsunset")` to
@@ -55,7 +55,7 @@ import shutil
 import subprocess
 import time
 
-from ..desktop import run_as_user, sessions
+from . import hyprland, session
 
 MIN_TEMP, MAX_TEMP = 1000, 6500
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -81,30 +81,12 @@ class NightLightError(ValueError):
     pass
 
 
-def _signature(rundir: str) -> str | None:
-    sigs = glob.glob(os.path.join(rundir, "hypr", "*"))
-    return os.path.basename(sigs[0]) if sigs else None
-
-
-def _session() -> tuple[int, str] | None:
-    for uid, rundir in sessions():
-        if _signature(rundir):
-            return uid, rundir
-    return None
-
 
 def _wayland_display(rundir: str) -> str | None:
     for p in sorted(glob.glob(os.path.join(rundir, "wayland-*"))):
         if not p.endswith(".lock"):
             return os.path.basename(p)
     return None
-
-
-def _hyprctl(uid: int, rundir: str, args: list[str]):
-    sig = _signature(rundir)
-    if not sig:
-        return None
-    return run_as_user(uid, rundir, ["hyprctl", *args], extra_env={"HYPRLAND_INSTANCE_SIGNATURE": sig})
 
 
 def _conf_path(uid: int) -> str:
@@ -137,7 +119,7 @@ def _daemon_running(uid: int) -> bool:
 
 
 def _query_temp(uid: int, rundir: str) -> int | None:
-    r = _hyprctl(uid, rundir, ["hyprsunset", "temperature"])
+    r = hyprland.hyprctl(uid, rundir, ["hyprsunset", "temperature"])
     if not r or r.returncode != 0:
         return None
     m = re.search(r"\d+", r.stdout)
@@ -150,11 +132,11 @@ def _push(uid: int, rundir: str, target: int | None) -> bool:
     right after starting it (confirmed in Omarchy's own toggle script)."""
     for _ in range(RETRY_ATTEMPTS):
         if target is None:
-            r = _hyprctl(uid, rundir, ["hyprsunset", "identity"])
+            r = hyprland.hyprctl(uid, rundir, ["hyprsunset", "identity"])
             if r and r.returncode == 0:
                 return True
         else:
-            _hyprctl(uid, rundir, ["hyprsunset", "temperature", str(target)])
+            hyprland.hyprctl(uid, rundir, ["hyprsunset", "temperature", str(target)])
             if _query_temp(uid, rundir) == target:
                 return True
         time.sleep(RETRY_DELAY)
@@ -164,10 +146,10 @@ def _push(uid: int, rundir: str, target: int | None) -> bool:
 def _ensure_daemon(uid: int, rundir: str) -> None:
     if _daemon_running(uid):
         return
-    sig, wl = _signature(rundir), _wayland_display(rundir)
+    sig, wl = hyprland.signature(rundir), _wayland_display(rundir)
     if not sig or not wl:
         return
-    run_as_user(uid, rundir, ["setsid", "uwsm-app", "--", "hyprsunset"], wait=False,
+    session.run_as_user(uid, rundir, ["setsid", "uwsm-app", "--", "hyprsunset"], wait=False,
                 extra_env={"HYPRLAND_INSTANCE_SIGNATURE": sig, "WAYLAND_DISPLAY": wl})
 
 
@@ -294,7 +276,7 @@ def _validate(mode: str, cfg: dict) -> None:
 def describe() -> dict:
     from .. import profiles
     cfg = {**DEFAULTS, **(profiles.config().get("nightlight") or {})}
-    found = _session()
+    found = hyprland.find_session()
     if not found:
         return {"available": False, "daemon_running": False, "live_temp": None, **cfg}
     uid, rundir = found
@@ -317,7 +299,7 @@ def set_mode(mode: str, *, permanent_temp: int | None = None,
     merged["mode"] = mode
     _validate(mode, merged)
 
-    found = _session()
+    found = hyprland.find_session()
     if not found:
         raise NightLightError("no Hyprland session found to apply this to")
     uid, rundir = found
@@ -350,7 +332,7 @@ def enforce() -> dict:
     cfg = profiles.config().get("nightlight")
     if not cfg or cfg.get("mode", "off") == "off":
         return {}
-    if not _session():
+    if not hyprland.find_session():
         return {"nightlight": "skipped: no Hyprland session"}
     try:
         set_mode(cfg.get("mode", "off"), permanent_temp=cfg.get("permanent_temp"),

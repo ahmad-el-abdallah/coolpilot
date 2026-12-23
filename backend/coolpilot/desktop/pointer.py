@@ -4,7 +4,7 @@ Unlike every other setting in this app, pointer speed isn't a kernel/firmware
 value - it's owned by whichever desktop session is running (libinput via the
 compositor or DE). The backend runs as root, so each read/write has to reach
 into a logged-in user's session the same way alerts.py reaches a user's
-notification bus (see desktop.py).
+notification bus (see session.py).
 
 Best-effort support, detected per session:
   - Hyprland: fully supported and testable (what this laptop runs).
@@ -19,7 +19,6 @@ X11 gets a root-written xorg.conf.d snippet (applies on next X start).
 """
 from __future__ import annotations
 
-import glob
 import json
 import os
 import pwd
@@ -28,7 +27,7 @@ import shutil
 import subprocess
 import time
 
-from ..desktop import run_as_user, sessions
+from . import hyprland, session
 
 KINDS = ("touchpad", "mouse")
 MIN, MAX = -1.0, 1.0
@@ -49,7 +48,7 @@ def _proc_running(uid: int, name: str) -> bool:
 
 
 def detect(uid: int, rundir: str) -> str | None:
-    if glob.glob(os.path.join(rundir, "hypr", "*")):
+    if hyprland.signature(rundir):
         return "hyprland"
     if _proc_running(uid, "sway"):
         return "sway"
@@ -91,23 +90,9 @@ HYPR_BEGIN = "-- BEGIN COOLPILOT POINTER (managed by CoolPilot - edits only this
 HYPR_END = "-- END COOLPILOT POINTER --"
 
 
-def _hypr_signature(rundir: str) -> str | None:
-    """hyprctl won't find the running instance without this - it doesn't infer
-    it from $XDG_RUNTIME_DIR/hypr/ alone, even when there's only one."""
-    sigs = glob.glob(os.path.join(rundir, "hypr", "*"))
-    return os.path.basename(sigs[0]) if sigs else None
-
-
-def _hyprctl(uid: int, rundir: str, args: list[str]):
-    sig = _hypr_signature(rundir)
-    if not sig:
-        return None
-    return run_as_user(uid, rundir, ["hyprctl", *args], extra_env={"HYPRLAND_INSTANCE_SIGNATURE": sig})
-
-
 def _hypr_devices(uid: int, rundir: str) -> dict:
     """{'mouse': name, 'touchpad': name} from `hyprctl -j devices`."""
-    r = _hyprctl(uid, rundir, ["-j", "devices"])
+    r = hyprland.hyprctl(uid, rundir, ["-j", "devices"])
     if not r or r.returncode != 0:
         return {}
     try:
@@ -141,7 +126,7 @@ def _hypr_saved(uid: int) -> dict:
 
 
 def _hypr_global_sensitivity(uid: int, rundir: str) -> float | None:
-    r = _hyprctl(uid, rundir, ["-j", "getoption", "input:sensitivity"])
+    r = hyprland.hyprctl(uid, rundir, ["-j", "getoption", "input:sensitivity"])
     if not r or r.returncode != 0:
         return None
     try:
@@ -166,7 +151,7 @@ def _hypr_set(uid: int, rundir: str, kind: str, value: float) -> None:
     saved[name] = value
     body = "".join(f'hl.device({{ name = "{n}", sensitivity = {v} }})\n' for n, v in saved.items())
     _rewrite_block(_hypr_input_path(uid), HYPR_BEGIN, HYPR_END, body)
-    r = _hyprctl(uid, rundir, ["reload"])
+    r = hyprland.hyprctl(uid, rundir, ["reload"])
     if not r or r.returncode != 0:
         raise PointerError("saved, but Hyprland didn't reload - it will apply next login")
 
@@ -180,7 +165,7 @@ SWAY_END = "# END COOLPILOT POINTER #"
 
 
 def _sway_inputs(uid: int, rundir: str) -> dict:
-    r = run_as_user(uid, rundir, ["swaymsg", "-t", "get_inputs", "-r"])
+    r = session.run_as_user(uid, rundir, ["swaymsg", "-t", "get_inputs", "-r"])
     if not r or r.returncode != 0:
         return {}
     try:
@@ -225,7 +210,7 @@ def _sway_set(uid: int, rundir: str, kind: str, value: float) -> None:
     saved[ident] = value
     body = "".join(f'input "{i}" {{\n  pointer_accel {v}\n  accel_profile flat\n}}\n' for i, v in saved.items())
     _rewrite_block(_sway_config_path(uid), SWAY_BEGIN, SWAY_END, body)
-    r = run_as_user(uid, rundir, ["swaymsg", "reload"])
+    r = session.run_as_user(uid, rundir, ["swaymsg", "reload"])
     if not r or r.returncode != 0:
         raise PointerError("saved, but sway didn't reload - it will apply next login")
 
@@ -238,7 +223,7 @@ GNOME_SCHEMA = {"touchpad": "org.gnome.desktop.peripherals.touchpad", "mouse": "
 
 
 def _gnome_get(uid: int, rundir: str, kind: str) -> float | None:
-    r = run_as_user(uid, rundir, ["gsettings", "get", GNOME_SCHEMA[kind], "speed"])
+    r = session.run_as_user(uid, rundir, ["gsettings", "get", GNOME_SCHEMA[kind], "speed"])
     if not r or r.returncode != 0:
         return None
     try:
@@ -248,7 +233,7 @@ def _gnome_get(uid: int, rundir: str, kind: str) -> float | None:
 
 
 def _gnome_set(uid: int, rundir: str, kind: str, value: float) -> None:
-    r = run_as_user(uid, rundir, ["gsettings", "set", GNOME_SCHEMA[kind], "speed", str(value)])
+    r = session.run_as_user(uid, rundir, ["gsettings", "set", GNOME_SCHEMA[kind], "speed", str(value)])
     if not r or r.returncode != 0:
         raise PointerError("gsettings set failed")
 
@@ -270,7 +255,7 @@ def _kde_get(uid: int, rundir: str, kind: str) -> float | None:
     tool = _kde_read_tool()
     if not tool:
         return None
-    r = run_as_user(uid, rundir, [tool, "--file", "kcminputrc", "--group", "Mouse", "--key", "XLbInptAccelSpeed"])
+    r = session.run_as_user(uid, rundir, [tool, "--file", "kcminputrc", "--group", "Mouse", "--key", "XLbInptAccelSpeed"])
     if not r or r.returncode != 0 or not r.stdout.strip():
         return None
     try:
@@ -283,11 +268,11 @@ def _kde_set(uid: int, rundir: str, kind: str, value: float) -> None:
     tool = _kde_write_tool()
     if not tool:
         raise PointerError("kwriteconfig not found")
-    r = run_as_user(uid, rundir, [tool, "--file", "kcminputrc", "--group", "Mouse", "--key",
+    r = session.run_as_user(uid, rundir, [tool, "--file", "kcminputrc", "--group", "Mouse", "--key",
                                    "XLbInptAccelSpeed", str(value)])
     if not r or r.returncode != 0:
         raise PointerError("kwriteconfig failed")
-    run_as_user(uid, rundir, ["qdbus", "org.kde.KWin", "/KWin", "reconfigure"])
+    session.run_as_user(uid, rundir, ["qdbus", "org.kde.KWin", "/KWin", "reconfigure"])
 
 
 # --------------------------------------------------------------------------- #
@@ -300,7 +285,7 @@ X11_END = "# END COOLPILOT POINTER #"
 
 
 def _x11_device_name(uid: int, rundir: str, kind: str) -> str | None:
-    r = run_as_user(uid, rundir, ["xinput", "list", "--name-only"])
+    r = session.run_as_user(uid, rundir, ["xinput", "list", "--name-only"])
     if not r or r.returncode != 0:
         return None
     names = [n for n in r.stdout.splitlines() if n.strip()]
@@ -314,7 +299,7 @@ def _x11_get(uid: int, rundir: str, kind: str) -> float | None:
     name = _x11_device_name(uid, rundir, kind)
     if not name:
         return None
-    r = run_as_user(uid, rundir, ["xinput", "list-props", name])
+    r = session.run_as_user(uid, rundir, ["xinput", "list-props", name])
     if not r or r.returncode != 0:
         return None
     m = re.search(r"libinput Accel Speed \(\d+\):\s*(-?[\d.]+)", r.stdout)
@@ -338,7 +323,7 @@ def _x11_set(uid: int, rundir: str, kind: str, value: float) -> None:
     name = _x11_device_name(uid, rundir, kind)
     if not name:
         raise PointerError(f"no {kind} device found")
-    r = run_as_user(uid, rundir, ["xinput", "set-prop", name, "libinput Accel Speed", str(value)])
+    r = session.run_as_user(uid, rundir, ["xinput", "set-prop", name, "libinput Accel Speed", str(value)])
     if not r or r.returncode != 0:
         raise PointerError("xinput set-prop failed")
     saved = _x11_saved()
@@ -359,7 +344,7 @@ _SET = {"hyprland": _hypr_set, "sway": _sway_set, "gnome": _gnome_set, "kde": _k
 
 
 def _session() -> tuple[int, str, str] | None:
-    for uid, rundir in sessions():
+    for uid, rundir in session.sessions():
         name = detect(uid, rundir)
         if name:
             return uid, rundir, name
@@ -430,7 +415,7 @@ def set_hypr_input_lua(content: str) -> dict:
     uid, rundir, _name = found
     path = _hypr_input_path(uid)
 
-    before = _hyprctl(uid, rundir, ["configerrors"])
+    before = hyprland.hyprctl(uid, rundir, ["configerrors"])
     before_errors = before.stdout.strip() if before and before.returncode == 0 else ""
 
     backup = None
@@ -444,15 +429,15 @@ def set_hypr_input_lua(content: str) -> dict:
     except OSError as e:
         raise PointerError(f"couldn't write input.lua ({e.strerror or e})")
 
-    r = _hyprctl(uid, rundir, ["reload"])
-    after = _hyprctl(uid, rundir, ["configerrors"]) if r and r.returncode == 0 else None
+    r = hyprland.hyprctl(uid, rundir, ["reload"])
+    after = hyprland.hyprctl(uid, rundir, ["configerrors"]) if r and r.returncode == 0 else None
     after_errors = after.stdout.strip() if after and after.returncode == 0 else ""
     new_errors = after_errors if after_errors and after_errors != before_errors else None
 
     if not r or r.returncode != 0 or new_errors:
         if backup:
             shutil.copy2(backup, path)
-            _hyprctl(uid, rundir, ["reload"])
+            hyprland.hyprctl(uid, rundir, ["reload"])
         detail = new_errors or "Hyprland didn't reload"
         raise PointerError(f"that input.lua has a problem, so it wasn't applied - your previous file was restored ({detail})")
 

@@ -25,7 +25,8 @@ os.environ["COOLPILOT_PORT"] = str(PORT)
 os.environ["COOLPILOT_DIST"] = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist")
 
 from coolpilot import alerts, blackbox, diag, profiles, stability, wipe_files  # noqa: E402
-from coolpilot.hw import gpu, monitors, pointer, workspaces  # noqa: E402
+from coolpilot.desktop import monitors, pointer, workspaces  # noqa: E402
+from coolpilot.hw import gpu  # noqa: E402
 
 NOW = time.time()
 DAY = 86400
@@ -158,7 +159,7 @@ hl.config({
 
 def fake_pointer() -> None:
     """Pointer speed and input.lua come from the logged-in desktop session, not
-    sysfs (see hw/pointer.py) - fake them too, so the demo never reads this
+    sysfs (see desktop/pointer.py) - fake them too, so the demo never reads this
     machine's real Hyprland session or its real input.lua."""
     state = {"touchpad": -0.35, "mouse": 0.15}
 
@@ -180,7 +181,7 @@ def fake_pointer() -> None:
 
 def fake_monitors() -> None:
     """Monitor arrangement comes from the logged-in Hyprland session, not sysfs
-    (see hw/monitors.py) - fake it too, same reason as fake_pointer()."""
+    (see desktop/monitors.py) - fake it too, same reason as fake_pointer()."""
     state = {
         "eDP-1": {"name": "eDP-1", "description": "Built-in display", "width": 1920, "height": 1080,
                   "refresh_rate": 144.0, "x": 0, "y": 0, "scale": 1.0, "transform": 0, "focused": True,

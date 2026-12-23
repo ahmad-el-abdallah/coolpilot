@@ -18,7 +18,7 @@ import threading
 import time
 
 from . import profiles
-from .desktop import run_as_user, sessions
+from .desktop.session import run_as_user, sessions
 
 RECENT_MAX = 30
 PENDING_MAX_AGE = 3600  # an alert that found no desktop is retried for an hour (e.g. a crash alert at boot)

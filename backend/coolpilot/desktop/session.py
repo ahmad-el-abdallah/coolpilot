@@ -1,7 +1,7 @@
 """Reach from the root backend into a logged-in user's desktop session.
 
-Shared by alerts.py (desktop notifications) and hw/pointer.py (touchpad/mouse
-speed): the backend runs as root, but notifications and compositor/DE IPC
+Shared by the desktop alerts, the wipe helper and every module in this folder:
+the backend runs as root, but notifications and compositor/DE IPC
 (hyprctl, swaymsg, gsettings, ...) only work inside the target user's own
 session (its D-Bus bus, its compositor socket), addressed through
 /run/user/<uid>.

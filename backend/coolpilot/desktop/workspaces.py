@@ -9,12 +9,10 @@ into a currently-empty slot.
 """
 from __future__ import annotations
 
-import glob
 import json
-import os
 import re
 
-from ..desktop import run_as_user, sessions
+from . import hyprland
 
 SLOTS = tuple(range(1, 11))
 ADDR_RE = re.compile(r"^0x[0-9a-fA-F]+$")
@@ -24,27 +22,8 @@ class WorkspaceError(ValueError):
     pass
 
 
-def _signature(rundir: str) -> str | None:
-    sigs = glob.glob(os.path.join(rundir, "hypr", "*"))
-    return os.path.basename(sigs[0]) if sigs else None
-
-
-def _session() -> tuple[int, str] | None:
-    for uid, rundir in sessions():
-        if _signature(rundir):
-            return uid, rundir
-    return None
-
-
-def _hyprctl(uid: int, rundir: str, args: list[str]):
-    sig = _signature(rundir)
-    if not sig:
-        return None
-    return run_as_user(uid, rundir, ["hyprctl", *args], extra_env={"HYPRLAND_INSTANCE_SIGNATURE": sig})
-
-
 def _json(uid: int, rundir: str, args: list[str]):
-    r = _hyprctl(uid, rundir, ["-j", *args])
+    r = hyprland.hyprctl(uid, rundir, ["-j", *args])
     if not r or r.returncode != 0:
         return None
     try:
@@ -54,7 +33,7 @@ def _json(uid: int, rundir: str, args: list[str]):
 
 
 def describe() -> dict:
-    found = _session()
+    found = hyprland.find_session()
     if not found:
         return {"available": False, "workspaces": []}
     uid, rundir = found
@@ -77,14 +56,14 @@ def describe() -> dict:
 def switch(workspace: int) -> dict:
     if workspace not in SLOTS:
         raise WorkspaceError(f"workspace must be 1-{SLOTS[-1]}")
-    found = _session()
+    found = hyprland.find_session()
     if not found:
         raise WorkspaceError("no Hyprland session found")
     uid, rundir = found
     # this Hyprland version's `dispatch` CLI takes a Lua expression, not the
     # classic comma-separated dispatcher/args form - confirmed live on this
     # machine (hl.dsp.focus is what Omarchy's own workspace keybinds call)
-    r = _hyprctl(uid, rundir, ["dispatch", f'hl.dsp.focus({{workspace="{workspace}"}})'])
+    r = hyprland.hyprctl(uid, rundir, ["dispatch", f'hl.dsp.focus({{workspace="{workspace}"}})'])
     if not r or r.returncode != 0:
         raise WorkspaceError("hyprctl dispatch failed")
     return describe()
@@ -95,7 +74,7 @@ def move(address: str, workspace: int, follow: bool = False) -> dict:
         raise WorkspaceError(f"workspace must be 1-{SLOTS[-1]}")
     if not isinstance(address, str) or not ADDR_RE.match(address):
         raise WorkspaceError("invalid window address")
-    found = _session()
+    found = hyprland.find_session()
     if not found:
         raise WorkspaceError("no Hyprland session found")
     uid, rundir = found
@@ -104,7 +83,7 @@ def move(address: str, workspace: int, follow: bool = False) -> dict:
     # currently focused window instead of raising an error)
     lua_follow = "true" if follow else "false"
     expr = f'hl.dsp.window.move({{workspace="{workspace}", follow={lua_follow}, window="address:{address}"}})'
-    r = _hyprctl(uid, rundir, ["dispatch", expr])
+    r = hyprland.hyprctl(uid, rundir, ["dispatch", expr])
     if not r or r.returncode != 0:
         raise WorkspaceError("hyprctl dispatch failed")
     return describe()

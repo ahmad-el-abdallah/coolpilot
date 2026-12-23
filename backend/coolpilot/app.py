@@ -12,7 +12,8 @@ import time
 from flask import Flask, jsonify, request, send_from_directory
 
 from . import alerts, backup, battery, blackbox, omega_agent, diag, fanmode, profiles, report, security, stability, wipe_files
-from .hw import docker, fans, gpu, keyboard_rgb, monitors, nightlight, pointer, processes, sensors, sysfs, workspaces
+from .desktop import gpu_mode, monitors, night_light, pointer, workspaces
+from .hw import docker, fans, gpu, keyboard_rgb, processes, sensors, sysfs
 from .hw.device import device_name
 
 DIST = os.environ.get(
@@ -127,7 +128,7 @@ def create_app(token: str | None = None) -> Flask:
             "warranty": profiles.config().get("warranty"),
             "conflicts": conflicts(),
             "features": {"fan_curves": fans.available(), "diagnostics": diag.available(),
-                         "gpu_mode_switch": gpu.desktop_mode()["available"]},
+                         "gpu_mode_switch": gpu_mode.desktop_mode()["available"]},
         })
 
     @app.post("/api/system/warranty")
@@ -200,21 +201,21 @@ def create_app(token: str | None = None) -> Flask:
 
     @app.get("/api/gpu/desktop-mode")
     def api_gpu_desktop_mode():
-        return jsonify(gpu.desktop_mode())
+        return jsonify(gpu_mode.desktop_mode())
 
     @app.post("/api/gpu/desktop-mode")
     def api_gpu_desktop_mode_set():
         body = request.get_json(silent=True) or {}
         try:
-            return jsonify(gpu.set_desktop_mode(str(body.get("mode", "")).strip()))
-        except gpu.GpuModeError as e:
+            return jsonify(gpu_mode.set_desktop_mode(str(body.get("mode", "")).strip()))
+        except gpu_mode.GpuModeError as e:
             return _err(str(e))
 
     @app.post("/api/gpu/desktop-mode/restart")
     def api_gpu_desktop_mode_restart():
         try:
-            return jsonify(gpu.restart_session())
-        except gpu.GpuModeError as e:
+            return jsonify(gpu_mode.restart_session())
+        except gpu_mode.GpuModeError as e:
             return _err(str(e))
 
     @app.get("/api/monitors")
@@ -687,18 +688,18 @@ def create_app(token: str | None = None) -> Flask:
 
     @app.get("/api/nightlight")
     def api_nightlight():
-        return jsonify(nightlight.describe())
+        return jsonify(night_light.describe())
 
     @app.post("/api/nightlight")
     def api_nightlight_set():
         body = request.get_json(silent=True) or {}
         try:
-            return jsonify(nightlight.set_mode(
+            return jsonify(night_light.set_mode(
                 str(body.get("mode")),
                 permanent_temp=body.get("permanent_temp"),
                 day_temp=body.get("day_temp"), day_time=body.get("day_time"),
                 night_temp=body.get("night_temp"), night_time=body.get("night_time")))
-        except (nightlight.NightLightError, TypeError, ValueError) as e:
+        except (night_light.NightLightError, TypeError, ValueError) as e:
             return _err(str(e))
 
     @app.post("/api/fans/<int:fan>")

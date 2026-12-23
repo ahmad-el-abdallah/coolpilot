@@ -144,8 +144,8 @@ def test_keyboard_rgb_not_available(client, monkeypatch):
 
 # ----------------------------------------------------------------- pointer (touchpad/mouse) speed
 def test_pointer_not_available_with_no_session(client, monkeypatch):
-    from coolpilot.hw import pointer
-    monkeypatch.setattr(pointer, "sessions", lambda: [])
+    from coolpilot.desktop import session
+    monkeypatch.setattr(session, "sessions", lambda: [])
     assert client.get("/api/pointer").get_json() == {
         "desktop": None,
         "touchpad": {"available": False, "value": None, "min": -1.0, "max": 1.0},
@@ -156,13 +156,13 @@ def test_pointer_not_available_with_no_session(client, monkeypatch):
 
 def test_pointer_hyprland_roundtrip(client, monkeypatch, tmp_path):
     import json as _json
-    from coolpilot.hw import pointer
+    from coolpilot.desktop import pointer, session
 
     rundir = tmp_path / "run"
     (rundir / "hypr" / "sig1").mkdir(parents=True)
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setattr(pointer, "sessions", lambda: [(1000, str(rundir))])
+    monkeypatch.setattr(session, "sessions", lambda: [(1000, str(rundir))])
     monkeypatch.setattr(pointer.pwd, "getpwuid", lambda uid: type("P", (), {"pw_dir": str(home)})())
 
     devices = {"mice": [{"name": "abcd-mouse"}, {"name": "abcd-touchpad"}]}
@@ -180,7 +180,7 @@ def test_pointer_hyprland_roundtrip(client, monkeypatch, tmp_path):
             return R()
         return R(returncode=1)
 
-    monkeypatch.setattr(pointer, "run_as_user", fake_run)
+    monkeypatch.setattr(session, "run_as_user", fake_run)
 
     body = client.get("/api/pointer").get_json()
     assert body["desktop"] == "hyprland"
@@ -196,20 +196,20 @@ def test_pointer_hyprland_roundtrip(client, monkeypatch, tmp_path):
 
 
 def test_pointer_value_and_kind_validated(client, monkeypatch):
-    from coolpilot.hw import pointer
-    monkeypatch.setattr(pointer, "sessions", lambda: [(1000, "/nonexistent")])
+    from coolpilot.desktop import session
+    monkeypatch.setattr(session, "sessions", lambda: [(1000, "/nonexistent")])
     assert client.post("/api/pointer/mouse", json={"value": 2}).status_code == 400
     assert client.post("/api/pointer/nonsense", json={"value": 0.1}).status_code == 400
 
 
 def test_pointer_input_lua_export(client, monkeypatch, tmp_path):
-    from coolpilot.hw import pointer
+    from coolpilot.desktop import pointer, session
     rundir = tmp_path / "run"
     (rundir / "hypr" / "sig1").mkdir(parents=True)
     home = tmp_path / "home"
     (home / ".config" / "hypr").mkdir(parents=True)
     (home / ".config" / "hypr" / "input.lua").write_text("-- my config\n")
-    monkeypatch.setattr(pointer, "sessions", lambda: [(1000, str(rundir))])
+    monkeypatch.setattr(session, "sessions", lambda: [(1000, str(rundir))])
     monkeypatch.setattr(pointer.pwd, "getpwuid", lambda uid: type("P", (), {"pw_dir": str(home)})())
 
     body = client.get("/api/pointer/input-lua").get_json()
@@ -217,8 +217,8 @@ def test_pointer_input_lua_export(client, monkeypatch, tmp_path):
 
 
 def test_pointer_input_lua_not_available_without_session(client, monkeypatch):
-    from coolpilot.hw import pointer
-    monkeypatch.setattr(pointer, "sessions", lambda: [])
+    from coolpilot.desktop import session
+    monkeypatch.setattr(session, "sessions", lambda: [])
     assert client.get("/api/pointer/input-lua").get_json() == {"available": False, "content": None, "path": None}
 
 
@@ -229,7 +229,7 @@ class _R:
 
 def test_pointer_input_lua_apply_roundtrip(client, monkeypatch, tmp_path):
     import os
-    from coolpilot.hw import pointer
+    from coolpilot.desktop import pointer, session
     rundir = tmp_path / "run"
     (rundir / "hypr" / "sig1").mkdir(parents=True)
     home = tmp_path / "home"
@@ -237,7 +237,7 @@ def test_pointer_input_lua_apply_roundtrip(client, monkeypatch, tmp_path):
     original = "-- old config\n"
     path = home / ".config" / "hypr" / "input.lua"
     path.write_text(original)
-    monkeypatch.setattr(pointer, "sessions", lambda: [(1000, str(rundir))])
+    monkeypatch.setattr(session, "sessions", lambda: [(1000, str(rundir))])
     monkeypatch.setattr(pointer.pwd, "getpwuid", lambda uid: type("P", (), {"pw_dir": str(home)})())
 
     def fake_run(uid, rd, cmd, **kw):
@@ -246,7 +246,7 @@ def test_pointer_input_lua_apply_roundtrip(client, monkeypatch, tmp_path):
         if cmd == ["hyprctl", "reload"]:
             return _R()
         return _R(returncode=1)
-    monkeypatch.setattr(pointer, "run_as_user", fake_run)
+    monkeypatch.setattr(session, "run_as_user", fake_run)
 
     new_content = '-- new config\nhl.device({ name = "x", sensitivity = 0.1 })\n'
     body = client.post("/api/pointer/input-lua", json={"content": new_content}).get_json()
@@ -258,7 +258,7 @@ def test_pointer_input_lua_apply_roundtrip(client, monkeypatch, tmp_path):
 
 
 def test_pointer_input_lua_apply_rolls_back_on_new_error(client, monkeypatch, tmp_path):
-    from coolpilot.hw import pointer
+    from coolpilot.desktop import pointer, session
     rundir = tmp_path / "run"
     (rundir / "hypr" / "sig1").mkdir(parents=True)
     home = tmp_path / "home"
@@ -266,7 +266,7 @@ def test_pointer_input_lua_apply_rolls_back_on_new_error(client, monkeypatch, tm
     original = "-- old config\n"
     path = home / ".config" / "hypr" / "input.lua"
     path.write_text(original)
-    monkeypatch.setattr(pointer, "sessions", lambda: [(1000, str(rundir))])
+    monkeypatch.setattr(session, "sessions", lambda: [(1000, str(rundir))])
     monkeypatch.setattr(pointer.pwd, "getpwuid", lambda uid: type("P", (), {"pw_dir": str(home)})())
 
     calls = {"n": 0}
@@ -278,7 +278,7 @@ def test_pointer_input_lua_apply_rolls_back_on_new_error(client, monkeypatch, tm
         if cmd == ["hyprctl", "reload"]:
             return _R()
         return _R(returncode=1)
-    monkeypatch.setattr(pointer, "run_as_user", fake_run)
+    monkeypatch.setattr(session, "run_as_user", fake_run)
 
     r = client.post("/api/pointer/input-lua", json={"content": "broken(("})
     assert r.status_code == 400
@@ -287,16 +287,16 @@ def test_pointer_input_lua_apply_rolls_back_on_new_error(client, monkeypatch, tm
 
 
 def test_pointer_input_lua_apply_rejects_empty(client, monkeypatch, tmp_path):
-    from coolpilot.hw import pointer
+    from coolpilot.desktop import session
     rundir = tmp_path / "run"
     (rundir / "hypr" / "sig1").mkdir(parents=True)
-    monkeypatch.setattr(pointer, "sessions", lambda: [(1000, str(rundir))])
+    monkeypatch.setattr(session, "sessions", lambda: [(1000, str(rundir))])
     assert client.post("/api/pointer/input-lua", json={"content": "   "}).status_code == 400
 
 
 def test_pointer_input_lua_apply_without_session(client, monkeypatch):
-    from coolpilot.hw import pointer
-    monkeypatch.setattr(pointer, "sessions", lambda: [])
+    from coolpilot.desktop import session
+    monkeypatch.setattr(session, "sessions", lambda: [])
     assert client.post("/api/pointer/input-lua", json={"content": "x = 1"}).status_code == 400
 
 
@@ -307,12 +307,12 @@ class _MR:
 
 
 def _monitors_session(monkeypatch, tmp_path):
-    from coolpilot.hw import monitors
+    from coolpilot.desktop import monitors, session
     rundir = tmp_path / "run"
     (rundir / "hypr" / "sig1").mkdir(parents=True)
     home = tmp_path / "home"
     home.mkdir()
-    monkeypatch.setattr(monitors, "sessions", lambda: [(1000, str(rundir))])
+    monkeypatch.setattr(session, "sessions", lambda: [(1000, str(rundir))])
     monkeypatch.setattr(monitors.pwd, "getpwuid", lambda uid: type("P", (), {"pw_dir": str(home)})())
     return rundir, home
 
@@ -333,21 +333,21 @@ def _json_dumps(obj):
 
 
 def test_monitors_not_available_without_session(client, monkeypatch):
-    from coolpilot.hw import monitors
-    monkeypatch.setattr(monitors, "sessions", lambda: [])
+    from coolpilot.desktop import session
+    monkeypatch.setattr(session, "sessions", lambda: [])
     assert client.get("/api/monitors").get_json() == {"available": False, "monitors": []}
     assert client.post("/api/monitors/arrange", json={"monitors": []}).status_code == 400
 
 
 def test_monitors_describe_hyprland(client, monkeypatch, tmp_path):
-    from coolpilot.hw import monitors
+    from coolpilot.desktop import session
     _monitors_session(monkeypatch, tmp_path)
 
     def fake_run(uid, rd, cmd, **kw):
         if cmd[:3] == ["hyprctl", "-j", "monitors"]:
             return _MR(stdout=_json_dumps(LIVE_MONITORS))
         return _MR(returncode=1)
-    monkeypatch.setattr(monitors, "run_as_user", fake_run)
+    monkeypatch.setattr(session, "run_as_user", fake_run)
 
     d = client.get("/api/monitors").get_json()
     assert d["available"] is True and len(d["monitors"]) == 2
@@ -357,7 +357,7 @@ def test_monitors_describe_hyprland(client, monkeypatch, tmp_path):
 
 
 def test_monitors_arrange_roundtrip(client, monkeypatch, tmp_path):
-    from coolpilot.hw import monitors
+    from coolpilot.desktop import monitors, session
     rundir, home = _monitors_session(monkeypatch, tmp_path)
 
     def fake_run(uid, rd, cmd, **kw):
@@ -368,7 +368,7 @@ def test_monitors_arrange_roundtrip(client, monkeypatch, tmp_path):
         if cmd == ["hyprctl", "reload"]:
             return _MR()
         return _MR(returncode=1)
-    monkeypatch.setattr(monitors, "run_as_user", fake_run)
+    monkeypatch.setattr(session, "run_as_user", fake_run)
 
     layout = [
         {"name": "eDP-1", "enabled": True, "x": 0, "y": 0, "mode": "preferred",
@@ -387,9 +387,9 @@ def test_monitors_arrange_roundtrip(client, monkeypatch, tmp_path):
 
 
 def test_monitors_arrange_rejects_unknown_monitor(client, monkeypatch, tmp_path):
-    from coolpilot.hw import monitors
+    from coolpilot.desktop import session
     _monitors_session(monkeypatch, tmp_path)
-    monkeypatch.setattr(monitors, "run_as_user", lambda uid, rd, cmd, **kw: (
+    monkeypatch.setattr(session, "run_as_user", lambda uid, rd, cmd, **kw: (
         _MR(stdout=_json_dumps(LIVE_MONITORS)) if cmd[:3] == ["hyprctl", "-j", "monitors"] else _MR(returncode=1)))
     layout = [{"name": "DP-9", "enabled": True, "x": 0, "y": 0, "mode": "preferred", "scale": 1.0, "transform": 0}]
     r = client.post("/api/monitors/arrange", json={"monitors": layout})
@@ -397,7 +397,7 @@ def test_monitors_arrange_rejects_unknown_monitor(client, monkeypatch, tmp_path)
 
 
 def test_monitors_arrange_rolls_back_on_new_configerror(client, monkeypatch, tmp_path):
-    from coolpilot.hw import monitors
+    from coolpilot.desktop import session
     rundir, home = _monitors_session(monkeypatch, tmp_path)
     path = home / ".config" / "hypr" / "monitors.lua"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -415,7 +415,7 @@ def test_monitors_arrange_rolls_back_on_new_configerror(client, monkeypatch, tmp
         if cmd == ["hyprctl", "reload"]:
             return _MR()
         return _MR(returncode=1)
-    monkeypatch.setattr(monitors, "run_as_user", fake_run)
+    monkeypatch.setattr(session, "run_as_user", fake_run)
 
     layout = [{"name": "eDP-1", "enabled": True, "x": 0, "y": 0, "mode": "preferred", "scale": 1.0, "transform": 0}]
     r = client.post("/api/monitors/arrange", json={"monitors": layout})
@@ -424,7 +424,7 @@ def test_monitors_arrange_rolls_back_on_new_configerror(client, monkeypatch, tmp
 
 
 def test_monitors_arrange_mirror_writes_mirror_field(client, monkeypatch, tmp_path):
-    from coolpilot.hw import monitors
+    from coolpilot.desktop import session
     rundir, home = _monitors_session(monkeypatch, tmp_path)
 
     def fake_run(uid, rd, cmd, **kw):
@@ -435,7 +435,7 @@ def test_monitors_arrange_mirror_writes_mirror_field(client, monkeypatch, tmp_pa
         if cmd == ["hyprctl", "reload"]:
             return _MR()
         return _MR(returncode=1)
-    monkeypatch.setattr(monitors, "run_as_user", fake_run)
+    monkeypatch.setattr(session, "run_as_user", fake_run)
 
     layout = [
         {"name": "eDP-1", "enabled": True, "x": 0, "y": 0, "mode": "preferred", "scale": 1.0, "transform": 0},
@@ -453,7 +453,7 @@ def test_monitors_arrange_disable_and_reenable(client, monkeypatch, tmp_path):
     own `disabled = true` field, and re-enabling needs `disabled = false`
     written explicitly every time - Hyprland remembers the disabled state
     across calls that don't mention the field at all (also confirmed live)."""
-    from coolpilot.hw import monitors
+    from coolpilot.desktop import session
     rundir, home = _monitors_session(monkeypatch, tmp_path)
 
     def fake_run(uid, rd, cmd, **kw):
@@ -464,7 +464,7 @@ def test_monitors_arrange_disable_and_reenable(client, monkeypatch, tmp_path):
         if cmd == ["hyprctl", "reload"]:
             return _MR()
         return _MR(returncode=1)
-    monkeypatch.setattr(monitors, "run_as_user", fake_run)
+    monkeypatch.setattr(session, "run_as_user", fake_run)
 
     layout = [
         {"name": "eDP-1", "enabled": True, "x": 0, "y": 0, "mode": "preferred", "scale": 1.0, "transform": 0},
@@ -485,8 +485,8 @@ def test_monitors_arrange_disable_and_reenable(client, monkeypatch, tmp_path):
 
 
 def test_monitors_arrange_without_session(client, monkeypatch):
-    from coolpilot.hw import monitors
-    monkeypatch.setattr(monitors, "sessions", lambda: [])
+    from coolpilot.desktop import session
+    monkeypatch.setattr(session, "sessions", lambda: [])
     layout = [{"name": "eDP-1", "enabled": True, "x": 0, "y": 0, "mode": "preferred", "scale": 1.0, "transform": 0}]
     assert client.post("/api/monitors/arrange", json={"monitors": layout}).status_code == 400
 
@@ -498,14 +498,14 @@ class _NR:
 
 
 def _nightlight_session(monkeypatch, tmp_path):
-    from coolpilot.hw import nightlight
+    from coolpilot.desktop import night_light, session
     rundir = tmp_path / "run"
     (rundir / "hypr" / "sig1").mkdir(parents=True, exist_ok=True)
     (rundir / "wayland-1").touch(exist_ok=True)
     home = tmp_path / "home"
     home.mkdir(exist_ok=True)
-    monkeypatch.setattr(nightlight, "sessions", lambda: [(1000, str(rundir))])
-    monkeypatch.setattr(nightlight.pwd, "getpwuid", lambda uid: type("P", (), {"pw_dir": str(home)})())
+    monkeypatch.setattr(session, "sessions", lambda: [(1000, str(rundir))])
+    monkeypatch.setattr(night_light.pwd, "getpwuid", lambda uid: type("P", (), {"pw_dir": str(home)})())
     return rundir, home
 
 
@@ -513,7 +513,7 @@ def _fake_hyprsunset(monkeypatch, running=False, temp=6500, stuck=0):
     """A minimal stateful fake of the hyprsunset daemon + its hyprctl IPC.
     `stuck` silently ignores that many `temperature <N>` sets first, simulating
     a freshly-started daemon re-applying its own default over us."""
-    from coolpilot.hw import nightlight
+    from coolpilot.desktop import night_light, session
     state = {"running": running, "temp": temp, "set_calls": 0, "kill_calls": 0, "launch_calls": 0}
 
     def fake_run_as_user(uid, rd, cmd, **kw):
@@ -541,16 +541,16 @@ def _fake_hyprsunset(monkeypatch, running=False, temp=6500, stuck=0):
         state["kill_calls"] += 1
         state["running"] = False
 
-    monkeypatch.setattr(nightlight, "run_as_user", fake_run_as_user)
-    monkeypatch.setattr(nightlight, "_daemon_running", lambda uid: state["running"])
-    monkeypatch.setattr(nightlight, "_kill_daemon", fake_kill)
-    monkeypatch.setattr(nightlight.time, "sleep", lambda s: None)
+    monkeypatch.setattr(session, "run_as_user", fake_run_as_user)
+    monkeypatch.setattr(night_light, "_daemon_running", lambda uid: state["running"])
+    monkeypatch.setattr(night_light, "_kill_daemon", fake_kill)
+    monkeypatch.setattr(night_light.time, "sleep", lambda s: None)
     return state
 
 
 def test_nightlight_not_available_without_session(client, monkeypatch):
-    from coolpilot.hw import nightlight
-    monkeypatch.setattr(nightlight, "sessions", lambda: [])
+    from coolpilot.desktop import session
+    monkeypatch.setattr(session, "sessions", lambda: [])
     d = client.get("/api/nightlight").get_json()
     assert d["available"] is False and d["daemon_running"] is False and d["live_temp"] is None
     assert d["mode"] == "off"
@@ -558,22 +558,22 @@ def test_nightlight_not_available_without_session(client, monkeypatch):
 
 
 def test_nightlight_session_but_daemon_not_reachable(client, monkeypatch, tmp_path):
-    from coolpilot.hw import nightlight
+    from coolpilot.desktop import night_light
     _nightlight_session(monkeypatch, tmp_path)
-    monkeypatch.setattr(nightlight, "_daemon_running", lambda uid: False)
+    monkeypatch.setattr(night_light, "_daemon_running", lambda uid: False)
     d = client.get("/api/nightlight").get_json()
     assert d["available"] is True and d["daemon_running"] is False and d["live_temp"] is None
 
 
 def test_nightlight_set_off_writes_single_identity_profile(client, monkeypatch, tmp_path):
-    from coolpilot.hw import nightlight
+    from coolpilot.desktop import night_light
     rundir, home = _nightlight_session(monkeypatch, tmp_path)
     state = _fake_hyprsunset(monkeypatch, running=False)
 
     r = client.post("/api/nightlight", json={"mode": "off"})
     assert r.status_code == 200
     text = (home / ".config" / "hypr" / "hyprsunset.conf").read_text()
-    assert nightlight.CONF_BEGIN in text and nightlight.CONF_END in text
+    assert night_light.CONF_BEGIN in text and night_light.CONF_END in text
     assert "identity = true" in text
     assert state["launch_calls"] == 0  # off with nothing running shouldn't start the daemon
     from coolpilot import profiles
@@ -602,8 +602,8 @@ def test_nightlight_permanent_neutralizes_foreign_profile_and_leaves_rest_alone(
 def test_nightlight_off_does_not_neutralize_foreign_profiles(client, monkeypatch, tmp_path):
     _nightlight_session(monkeypatch, tmp_path)
     _fake_hyprsunset(monkeypatch, running=False)
-    from coolpilot.hw import nightlight
-    conf_path = nightlight._conf_path(1000)
+    from coolpilot.desktop import night_light
+    conf_path = night_light._conf_path(1000)
     import os
     os.makedirs(os.path.dirname(conf_path), exist_ok=True)
     with open(conf_path, "w") as f:
@@ -616,7 +616,7 @@ def test_nightlight_off_does_not_neutralize_foreign_profiles(client, monkeypatch
 
 
 def test_nightlight_writes_and_removes_autostart(client, monkeypatch, tmp_path):
-    from coolpilot.hw import nightlight
+    from coolpilot.desktop import night_light
     rundir, home = _nightlight_session(monkeypatch, tmp_path)
     _fake_hyprsunset(monkeypatch, running=False)
     autostart = home / ".config" / "hypr" / "autostart.lua"
@@ -624,7 +624,7 @@ def test_nightlight_writes_and_removes_autostart(client, monkeypatch, tmp_path):
     client.post("/api/nightlight", json={"mode": "permanent", "permanent_temp": 4000})
     text = autostart.read_text()
     assert 'o.launch_on_start("hyprsunset")' in text
-    assert nightlight.AUTOSTART_BEGIN in text and nightlight.AUTOSTART_END in text
+    assert night_light.AUTOSTART_BEGIN in text and night_light.AUTOSTART_END in text
 
     client.post("/api/nightlight", json={"mode": "off"})
     text = autostart.read_text()
@@ -716,27 +716,27 @@ def test_nightlight_validation_rejects_bad_input(client, monkeypatch, tmp_path):
 
 
 def test_nightlight_enforce_at_boot_replays_saved_schedule(monkeypatch, tmp_path):
-    from coolpilot.hw import nightlight
+    from coolpilot.desktop import night_light, session
     from coolpilot import profiles
     _nightlight_session(monkeypatch, tmp_path)
-    assert nightlight.enforce() == {}  # nothing saved yet
+    assert night_light.enforce() == {}  # nothing saved yet
 
     profiles.update_config(nightlight={
         "mode": "schedule", "permanent_temp": 4000,
         "day_temp": 6500, "day_time": "07:00", "night_temp": 4000, "night_time": "20:00"})
-    monkeypatch.setattr(nightlight, "sessions", lambda: [])
-    assert nightlight.enforce() == {"nightlight": "skipped: no Hyprland session"}
+    monkeypatch.setattr(session, "sessions", lambda: [])
+    assert night_light.enforce() == {"nightlight": "skipped: no Hyprland session"}
 
     rundir, home = _nightlight_session(monkeypatch, tmp_path)
     state = _fake_hyprsunset(monkeypatch, running=False)
-    assert nightlight.enforce() == {"nightlight": "ok"}
+    assert night_light.enforce() == {"nightlight": "ok"}
     assert state["launch_calls"] == 1
     assert state["kill_calls"] == 0  # a boot replay of unchanged config must never force a restart
 
 
 def test_nightlight_no_session_rejects_post(client, monkeypatch):
-    from coolpilot.hw import nightlight
-    monkeypatch.setattr(nightlight, "sessions", lambda: [])
+    from coolpilot.desktop import session
+    monkeypatch.setattr(session, "sessions", lambda: [])
     assert client.post("/api/nightlight", json={"mode": "permanent", "permanent_temp": 4000}).status_code == 400
 
 
@@ -756,10 +756,10 @@ LIVE_MONITORS_WS = [
 
 
 def _workspaces_session(monkeypatch, tmp_path):
-    from coolpilot.hw import workspaces
+    from coolpilot.desktop import session
     rundir = tmp_path / "run"
     (rundir / "hypr" / "sig1").mkdir(parents=True)
-    monkeypatch.setattr(workspaces, "sessions", lambda: [(1000, str(rundir))])
+    monkeypatch.setattr(session, "sessions", lambda: [(1000, str(rundir))])
     return rundir
 
 
@@ -775,17 +775,17 @@ def _fake_ws_run(cmd, **kw):
 
 
 def test_workspaces_not_available_without_session(client, monkeypatch):
-    from coolpilot.hw import workspaces
-    monkeypatch.setattr(workspaces, "sessions", lambda: [])
+    from coolpilot.desktop import session
+    monkeypatch.setattr(session, "sessions", lambda: [])
     assert client.get("/api/workspaces").get_json() == {"available": False, "workspaces": []}
     assert client.post("/api/workspaces/switch", json={"workspace": 1}).status_code == 400
     assert client.post("/api/workspaces/move", json={"address": "0x1", "workspace": 1}).status_code == 400
 
 
 def test_workspaces_describe_returns_ten_fixed_slots(client, monkeypatch, tmp_path):
-    from coolpilot.hw import workspaces
+    from coolpilot.desktop import session
     _workspaces_session(monkeypatch, tmp_path)
-    monkeypatch.setattr(workspaces, "run_as_user", lambda uid, rd, cmd, **kw: _fake_ws_run(cmd))
+    monkeypatch.setattr(session, "run_as_user", lambda uid, rd, cmd, **kw: _fake_ws_run(cmd))
 
     d = client.get("/api/workspaces").get_json()
     assert d["available"] is True
@@ -799,7 +799,7 @@ def test_workspaces_describe_returns_ten_fixed_slots(client, monkeypatch, tmp_pa
 
 
 def test_workspaces_switch_dispatches_expected_command(client, monkeypatch, tmp_path):
-    from coolpilot.hw import workspaces
+    from coolpilot.desktop import session
     _workspaces_session(monkeypatch, tmp_path)
     calls = []
 
@@ -808,7 +808,7 @@ def test_workspaces_switch_dispatches_expected_command(client, monkeypatch, tmp_
         if cmd == ["hyprctl", "dispatch", 'hl.dsp.focus({workspace="3"})']:
             return _MR()
         return _fake_ws_run(cmd)
-    monkeypatch.setattr(workspaces, "run_as_user", fake_run)
+    monkeypatch.setattr(session, "run_as_user", fake_run)
 
     assert client.post("/api/workspaces/switch", json={"workspace": 3}).status_code == 200
     assert ["hyprctl", "dispatch", 'hl.dsp.focus({workspace="3"})'] in calls
@@ -818,7 +818,7 @@ def test_workspaces_switch_dispatches_expected_command(client, monkeypatch, tmp_
 
 
 def test_workspaces_move_defaults_to_silent(client, monkeypatch, tmp_path):
-    from coolpilot.hw import workspaces
+    from coolpilot.desktop import session
     _workspaces_session(monkeypatch, tmp_path)
     calls = []
 
@@ -827,7 +827,7 @@ def test_workspaces_move_defaults_to_silent(client, monkeypatch, tmp_path):
         if cmd[:2] == ["hyprctl", "dispatch"] and "hl.dsp.window.move" in cmd[2]:
             return _MR()
         return _fake_ws_run(cmd)
-    monkeypatch.setattr(workspaces, "run_as_user", fake_run)
+    monkeypatch.setattr(session, "run_as_user", fake_run)
 
     r = client.post("/api/workspaces/move", json={"address": "0x565217983a00", "workspace": 5})
     assert r.status_code == 200
@@ -843,9 +843,9 @@ def test_workspaces_move_defaults_to_silent(client, monkeypatch, tmp_path):
 
 
 def test_workspaces_move_rejects_bad_address(client, monkeypatch, tmp_path):
-    from coolpilot.hw import workspaces
+    from coolpilot.desktop import session
     _workspaces_session(monkeypatch, tmp_path)
-    monkeypatch.setattr(workspaces, "run_as_user", lambda uid, rd, cmd, **kw: _fake_ws_run(cmd))
+    monkeypatch.setattr(session, "run_as_user", lambda uid, rd, cmd, **kw: _fake_ws_run(cmd))
     r = client.post("/api/workspaces/move", json={"address": "not-an-address", "workspace": 1})
     assert r.status_code == 400 and "invalid window address" in r.get_json()["error"]
 
@@ -1877,11 +1877,12 @@ def test_crash_alert_once_per_crash(client, shown):
 
 def test_alert_delivery_uses_each_users_session_bus(client, monkeypatch, tmp_path):
     import os
-    from coolpilot import alerts, desktop
+    from coolpilot import alerts
+    from coolpilot.desktop import session
     for uid in ("1000", "120"):                                # a user and a login-screen account
         (tmp_path / uid).mkdir()
         (tmp_path / uid / "bus").touch()
-    monkeypatch.setattr(desktop, "RUN_USER", str(tmp_path))
+    monkeypatch.setattr(session, "RUN_USER", str(tmp_path))
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     assert [u for u, _ in alerts.sessions()] == [1000]
     calls = []
@@ -1889,8 +1890,8 @@ def test_alert_delivery_uses_each_users_session_bus(client, monkeypatch, tmp_pat
     class Done:
         returncode = 0
     monkeypatch.setattr(alerts.shutil, "which", lambda t: f"/usr/bin/{t}" if t == "busctl" else None)
-    monkeypatch.setattr(desktop.pwd, "getpwuid", lambda uid: type("P", (), {"pw_dir": "/home/u", "pw_gid": 1000})())
-    monkeypatch.setattr(desktop.subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw)) or Done())
+    monkeypatch.setattr(session.pwd, "getpwuid", lambda uid: type("P", (), {"pw_dir": "/home/u", "pw_gid": 1000})())
+    monkeypatch.setattr(session.subprocess, "run", lambda cmd, **kw: calls.append((cmd, kw)) or Done())
     r = alerts.deliver("Title", "Body")
     assert r == {"sent": 1, "via": ["busctl"]}
     cmd, kw = calls[0]

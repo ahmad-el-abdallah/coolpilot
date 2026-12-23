@@ -18,7 +18,7 @@ import subprocess
 import threading
 import time
 
-from .desktop import sessions
+from .desktop.session import sessions
 
 HELPER_NAMES = ("coolpilot-wipe",)
 HELPER_DIRS = (

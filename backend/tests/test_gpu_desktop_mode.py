@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 
 from conftest import ROOT, w
-from coolpilot.hw import gpu
+from coolpilot.desktop import gpu_mode
 
 
 def _setup_hybrid_sysfs(monkeypatch, tmp_path, *, display_owner="dgpu", hypr_env=None):
@@ -32,11 +32,11 @@ def _setup_hybrid_sysfs(monkeypatch, tmp_path, *, display_owner="dgpu", hypr_env
 
     uid = os.geteuid()
     gid = os.getegid()
-    monkeypatch.setattr(gpu, "_target_user", lambda: (uid, gid, str(home), str(rundir)))
+    monkeypatch.setattr(gpu_mode, "_target_user", lambda: (uid, gid, str(home), str(rundir)))
     if hypr_env is not None:
-        monkeypatch.setattr(gpu, "_hyprland_env", lambda _u: dict(hypr_env))
+        monkeypatch.setattr(gpu_mode, "_hyprland_env", lambda _u: dict(hypr_env))
     else:
-        monkeypatch.setattr(gpu, "_hyprland_env", lambda _u: None)
+        monkeypatch.setattr(gpu_mode, "_hyprland_env", lambda _u: None)
     return home, rundir
 
 
@@ -45,7 +45,7 @@ def test_unavailable_without_igpu(client, monkeypatch, tmp_path):
     link = os.path.join(ROOT, "sys/bus/pci/devices/0000:05:00.0")
     if os.path.islink(link):
         os.unlink(link)
-    monkeypatch.setattr(gpu, "_target_user", lambda: (1000, 1000, str(tmp_path), None))
+    monkeypatch.setattr(gpu_mode, "_target_user", lambda: (1000, 1000, str(tmp_path), None))
     r = client.get("/api/gpu/desktop-mode")
     assert r.status_code == 200
     d = r.get_json()
@@ -89,13 +89,13 @@ def test_switch_igpu_and_back_to_dgpu(client, monkeypatch, tmp_path):
 
     lua_txt = (home / ".config" / "hypr" / "hyprland.lua").read_text()
     assert "-- user line" in lua_txt
-    assert gpu.BEGIN in lua_txt
+    assert gpu_mode.BEGIN in lua_txt
     assert 'hl.env("LIBVA_DRIVER_NAME", "radeonsi")' in lua_txt
     assert 'hl.env("__GLX_VENDOR_LIBRARY_NAME", "mesa")' in lua_txt
 
     # Simulate Hyprland restarted with the resolved card0:card1 env: restart_required becomes False
     monkeypatch.setattr(
-        gpu, "_hyprland_env",
+        gpu_mode, "_hyprland_env",
         lambda _u: {"AQ_DRM_DEVICES": "/dev/dri/card0:/dev/dri/card1"},
     )
     st3 = client.get("/api/gpu/desktop-mode").get_json()
@@ -113,7 +113,7 @@ def test_switch_igpu_and_back_to_dgpu(client, monkeypatch, tmp_path):
     assert not env_file.exists()
     lua_after = (home / ".config" / "hypr" / "hyprland.lua").read_text()
     assert "-- user line" in lua_after
-    assert gpu.BEGIN not in lua_after
+    assert gpu_mode.BEGIN not in lua_after
 
 
 def test_rejects_invalid_mode(client, monkeypatch, tmp_path):
@@ -125,8 +125,8 @@ def test_rejects_invalid_mode(client, monkeypatch, tmp_path):
 def test_restart_session_calls_uwsm(client, monkeypatch, tmp_path):
     _setup_hybrid_sysfs(monkeypatch, tmp_path)
     calls = []
-    monkeypatch.setattr(gpu.shutil, "which", lambda name: "/usr/bin/uwsm" if name == "uwsm" else None)
-    monkeypatch.setattr(gpu.desktop, "run_as_user", lambda uid, rd, cmd, **kw: calls.append((uid, rd, cmd, kw)))
+    monkeypatch.setattr(gpu_mode.shutil, "which", lambda name: "/usr/bin/uwsm" if name == "uwsm" else None)
+    monkeypatch.setattr(gpu_mode.session, "run_as_user", lambda uid, rd, cmd, **kw: calls.append((uid, rd, cmd, kw)))
     r = client.post("/api/gpu/desktop-mode/restart", json={})
     assert r.status_code == 200
     assert r.get_json() == {"restarting": True, "method": "uwsm"}
