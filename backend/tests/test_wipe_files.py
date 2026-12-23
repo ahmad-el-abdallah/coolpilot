@@ -6,7 +6,9 @@ import pytest
 
 from coolpilot import wipe_files
 
-HELPER = wipe_files.find_helper()
+# The helper built in this checkout, not an older one installed on the machine.
+_BUILT = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "wipe", "build", "coolpilot-wipe"))
+HELPER = _BUILT if os.access(_BUILT, os.X_OK) else wipe_files.find_helper()
 needs_helper = pytest.mark.skipif(not HELPER, reason="coolpilot-wipe isn't built (cmake -S wipe -B wipe/build)")
 
 
@@ -126,3 +128,32 @@ def test_the_helper_starts_when_asked(svc, tmp_path):
     svc.add([str(tmp_path)])
     until(lambda: svc._proc is not None)
     assert svc._proc.poll() is None
+
+
+@needs_helper
+def test_trash_lists_and_wipes_with_its_record(client, svc, tmp_path, monkeypatch):
+    # A home of its own, so no real trash is listed: the helper is started with HOME set to it.
+    home = tmp_path / "home"
+    trash = home / ".local" / "share" / "Trash"
+    for name in ("secret.txt", "other.txt"):
+        (trash / "files").mkdir(parents=True, exist_ok=True)
+        (trash / "info").mkdir(parents=True, exist_ok=True)
+        (trash / "files" / name).write_text("x" * 2000)
+        (trash / "info" / f"{name}.trashinfo").write_text(f"[Trash Info]\nPath=/home/x/{name}\nDeletionDate=2026-12-01T10:00:00\n")
+    monkeypatch.setattr(wipe_files, "_desktop_user", lambda: (os.geteuid(), str(tmp_path)))
+    monkeypatch.setattr(wipe_files.pwd, "getpwuid", lambda uid: type("P", (), {"pw_dir": str(home), "pw_name": "me", "pw_gid": os.getegid()})())
+
+    body = client.get("/api/wipe-files/trash").get_json()
+    assert body.get("truncated") is False, body
+    assert not any("infoPath" in i for i in body["items"])  # the records' paths stay inside the helper
+    mine = {i["name"]: i for i in body["items"]}
+    assert set(mine) == {"secret.txt", "other.txt"}
+    assert mine["secret.txt"]["origin"] == "/home/x/secret.txt" and mine["secret.txt"]["where"] == "home"
+
+    client.post("/api/wipe-files/add", json={"paths": [mine["secret.txt"]["path"]]})
+    until(lambda: client.get("/api/wipe-files").get_json()["ready"])
+    assert client.post("/api/wipe-files/wipe", json={}).status_code == 200
+    st = until(lambda: (s := client.get("/api/wipe-files").get_json())["state"] == "done" and s)
+    assert st["results"][0]["record"] == "removed"
+    assert not (trash / "files" / "secret.txt").exists() and not (trash / "info" / "secret.txt.trashinfo").exists()
+    assert (trash / "files" / "other.txt").exists() and (trash / "info" / "other.txt.trashinfo").exists()

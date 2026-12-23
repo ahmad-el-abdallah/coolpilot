@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { api, type WipeDriveEntry, type WipeItem, type WipeLeftover, type WipeResult, type WipeStatus, type WipeVerdict } from '../api'
+import { api, type WipeDriveEntry, type WipeItem, type WipeLeftover, type WipeResult, type WipeStatus, type WipeTrash, type WipeVerdict } from '../api'
 import { Badge, Button, Card, IconButton, Modal } from '../components/ui'
 import { WipePicker } from '../components/WipePicker'
 import { usePoll, useToast } from '../hooks'
@@ -22,6 +22,7 @@ const LEGEND: { id: WipeVerdict; text: string }[] = [
 const NOTICES: Record<string, (p: string) => string> = {
   'already-listed': (p) => `${p} is already in the list.`,
   'not-absolute': (p) => `${p} isn't a full path.`,
+  'trash-folder': (p) => `${p} is a trash folder. Add the items inside it (the Trash list below has Add all): wiping the folder itself would leave the records of what was in it.`,
 }
 
 const WipeEmptyIcon = () => (
@@ -42,6 +43,8 @@ export function WipeFiles() {
   const [drives, setDrives] = useState<WipeDriveEntry[] | null>(null)
   const [pick, setPick] = useState(0)
   const [leftovers, setLeftovers] = useState<WipeLeftover[]>([])
+  const [trash, setTrash] = useState<WipeTrash | null>(null)
+  const [trashError, setTrashError] = useState('')
 
   const act = useCallback(async (fn: () => Promise<unknown>, ok?: string) => {
     try { await fn(); if (ok) toast('ok', ok); await refresh() } catch (e) { toast('error', (e as Error).message) }
@@ -53,11 +56,18 @@ export function WipeFiles() {
   const loadDrives = useCallback(() => {
     api.get<{ drives: WipeDriveEntry[] }>('/wipe-files/drives').then((r) => setDrives(r.drives)).catch(() => setDrives([]))
   }, [])
+  const loadTrash = useCallback(() => {
+    setTrashError('')
+    api.get<WipeTrash>('/wipe-files/trash').then(setTrash).catch((e: Error) => { setTrash({ items: [], truncated: false }); setTrashError(e.message) })
+  }, [])
   const available = st?.available
+  useEffect(() => { if (available) loadTrash() }, [available, loadTrash])
   useEffect(() => { if (available) loadLeftovers() }, [available, loadLeftovers])
   const state = st?.state, job = st?.job
   // the drive list is what the page needs after a file wipe too, to offer the free-space step
   useEffect(() => { if (available && state === 'done' && job === 'files') loadDrives() }, [available, state, job, loadDrives])
+  // a wipe may have emptied part of the trash
+  useEffect(() => { if (available && state === 'done' && job === 'files') loadTrash() }, [available, state, job, loadTrash])
   useEffect(() => { if (available && state === 'done' && job === 'space') loadLeftovers() }, [available, state, job, loadLeftovers])
 
   const results = useMemo(() => new Map((st?.results ?? []).map((r) => [r.id, r])), [st?.results])
@@ -96,6 +106,14 @@ export function WipeFiles() {
   const known = list_.filter((i) => !i.scanning && !i.blocked)
   const total = (k: 'files' | 'bytes' | 'readOnly' | 'otherNames') => known.reduce((s, i) => s + (i[k] ?? 0), 0)
   const add = (paths: string[]) => { setPicker(false); void act(() => api.post('/wipe-files/add', { paths })) }
+  const listed = new Set(list_.map((i) => i.path))
+  const trashLeft = (trash?.items ?? []).filter((t) => !listed.has(t.path))
+  // the backend takes at most 500 paths at a time
+  const addTrash = (items: { path: string }[]) => {
+    void act(async () => {
+      for (let i = 0; i < items.length; i += 500) await api.post('/wipe-files/add', { paths: items.slice(i, i + 500).map((t) => t.path) })
+    })
+  }
   const addTyped = () => { const p = typed.trim(); if (p) { setTyped(''); add([p]) } }
 
   const openSpace = () => {
@@ -240,6 +258,40 @@ export function WipeFiles() {
         )}
       </Card>
 
+      <Card
+        title="Trash"
+        subtitle="Things you deleted that are still on the drive. Add them to the list to wipe them for good, together with the record of where they came from."
+        actions={!wiping && (
+          <>
+            <Button onClick={loadTrash}>Refresh</Button>
+            <Button disabled={trashLeft.length === 0} onClick={() => addTrash(trashLeft)}>Add all</Button>
+          </>
+        )}
+      >
+        {trashError && <p className="banner bad">{trashError}</p>}
+        {!trash && <p className="muted">Looking in the trash…</p>}
+        {trash && trash.items.length === 0 && !trashError && <p className="muted">Your trash is empty, on this computer's drives.</p>}
+        {trash && trash.items.length > 0 && (
+          <div className="wipe-trash">
+            {trash.items.slice(0, 200).map((t) => (
+              <div key={t.path} className="wipe-trash-row">
+                <div className="wipe-name" title={t.path}>
+                  <b>{t.name}</b>
+                  <span className="muted">
+                    {[t.origin ? `from ${t.origin}` : 'no record of where it came from', t.deleted ? t.deleted.replace('T', ' ') : '', t.type === 'folder' ? 'folder' : size(t.bytes), t.where === 'home' ? 'your trash' : t.where].filter(Boolean).join(' · ')}
+                  </span>
+                </div>
+                {listed.has(t.path)
+                  ? <span className="muted">In the list</span>
+                  : <Button size="sm" disabled={wiping} onClick={() => addTrash([t])}>Add</Button>}
+              </div>
+            ))}
+            {trash.items.length > 200 && <p className="muted">and {trash.items.length - 200} more. <b>Add all</b> includes them.</p>}
+            {trash.truncated && <p className="muted">There are more than {trash.items.length} items. Wipe these, then refresh to see the rest.</p>}
+          </div>
+        )}
+      </Card>
+
       <Card title="What the badges mean" subtitle="Shown before the wipe as a promise, and after it as what was kept.">
         <div className="wipe-legend">
           {LEGEND.map((l) => (
@@ -330,6 +382,9 @@ function Row({ it, result, done, editable, onRemove }: {
   const label = it.scanning ? 'Checking…' : done ? OUTCOME_LABEL[level] : (it.label ?? '')
   const reason = it.scanning ? '' : done ? resultReason(it, result) : (it.detail ?? '')
   const lines = done ? (result ? problemLines(result) : []) : itemWarnings(it)
+  if (done && result?.record === 'removed') lines.push('Its trash record, which said where it came from, is wiped too.')
+  if (done && result?.record === 'kept') lines.push('Its trash record is still there, because the item is.')
+  if (done && result?.record === 'failed') lines.push("Its trash record (where it came from) could not be wiped and is still in the trash's info folder.")
   const hidden = !done && it.type === 'folder' ? (it.hiddenPaths ?? []) : []
   const more = (it.hidden ?? 0) - hidden.length
   return (

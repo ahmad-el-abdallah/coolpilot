@@ -272,7 +272,15 @@ export type WipeResult = {
   id: number; level: WipeVerdict; removed: number; expected: number; complete: boolean; stopped: boolean
   problems: { path: string; state: 'untouched' | 'partly' | 'emptied'; detail: string }[]
   problemCount: number; partly: number; emptied: number
+  // What became of a trashed item's record of where it came from: removed with it, kept because the item
+  // was, failed (the record changed or couldn't be wiped), or none (it had no record).
+  record?: 'removed' | 'kept' | 'failed' | 'none'
 }
+export type WipeTrashItem = {
+  path: string; name: string; origin: string; deleted: string; where: string
+  kind: 'freedesktop' | 'windows'; type: 'file' | 'folder' | 'link' | 'special'; bytes: number
+}
+export type WipeTrash = { items: WipeTrashItem[]; truncated: boolean }
 export type WipeSpaceResult = {
   drive: string; system: boolean; end: 'full' | 'reserve' | 'metadata-low' | 'stopped' | 'failed'
   written: number; freeAfter: number; keptBySystem: number; unwritable: number; error: string

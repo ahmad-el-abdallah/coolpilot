@@ -310,7 +310,8 @@ class FakeWipe:
         prog = {"path": "/home/demo/Pictures/holiday/IMG_0412.jpg", "bytesDone": int(total * f), "bytesTotal": total, "filesDone": int(64 * f),
                 "filesTotal": 64, "speed": 210e6, "elapsed": time.time() - self.t0} if self.state != "review" else {}
         results = [{"id": i["id"], "level": i["verdict"], "removed": i.get("files", 0), "expected": i.get("files", 0), "complete": not i["blocked"],
-                    "stopped": False, "problems": [], "problemCount": 0, "partly": 0, "emptied": 0} for i in self.items] if self.state == "done" and self.job == "files" else []
+                    "stopped": False, "problems": [], "problemCount": 0, "partly": 0, "emptied": 0,
+                    "record": "removed" if any(i["path"] == t[0] for t in self.TRASH) else "none"} for i in self.items] if self.state == "done" and self.job == "files" else []
         return {"available": True, "user": "demo", "state": self.state, "job": self.job, "items": self.items, "scanning": 0,
                 "ready": self.state == "review" and any(not i["blocked"] for i in self.items), "notice": None, "progress": prog,
                 "stopping": False, "results": results, "space": self.space, "error": None}
@@ -360,6 +361,17 @@ class FakeWipe:
         self.reset()
         self.state, self.job, self.t0 = "wiping", "space", time.time()
         return {"ok": True}
+
+    TRASH = [
+        ("/home/demo/.local/share/Trash/files/tax-return-2025.pdf", "tax-return-2025.pdf", "/home/demo/Documents/tax-return-2025.pdf", "2026-12-20T09:14:02", "home", "freedesktop", "file", 812_000),
+        ("/home/demo/.local/share/Trash/files/old-project", "old-project", "/home/demo/Projects/old-project", "2026-12-18T17:40:11", "home", "freedesktop", "folder", 0),
+        ("/run/media/demo/USB/.Trash-1000/files/photo.jpg", "photo.jpg", "/run/media/demo/USB/DCIM/photo.jpg", "2026-12-02T08:00:00", "/run/media/demo/USB", "freedesktop", "file", 3_100_000),
+        ("/run/media/demo/Archive/$RECYCLE.BIN/S-1-5-21-1/$RK3J1.docx", "$RK3J1.docx", "C:/Users/Demo/Documents/cv.docx", "2026-11-11T12:30:00", "/run/media/demo/Archive ($RECYCLE.BIN S-1-5-21-1)", "windows", "file", 44_000),
+    ]
+
+    def trash(self):
+        return {"items": [{"path": p, "name": n, "origin": o, "deleted": d, "where": w, "kind": k, "type": t, "bytes": b}
+                          for p, n, o, d, w, k, t, b in self.TRASH], "truncated": False}
 
     def leftovers(self):
         return {"items": []}

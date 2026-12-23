@@ -523,6 +523,8 @@ a { color: var(--accent); }
 .wipe-add input, .wipe-path input { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); }
 .wipe-add input:focus, .wipe-path input:focus { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -1px; }
 .wipe-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.wipe-trash-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px; border-top: 1px solid var(--line); }
+.wipe-trash-row:first-child { border-top: 0; }
 .wipe-row { padding: 10px 12px; border-top: 1px solid var(--line); }
 .wipe-row:first-child { border-top: 0; }
 .wipe-row-main { display: flex; align-items: center; gap: 12px; }

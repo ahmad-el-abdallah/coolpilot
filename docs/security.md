@@ -35,6 +35,12 @@ paths to a *review list* and then wipe that list: the wipe compares each file wi
 and keeps anything that changed. Free space can only be wiped on a drive the helper itself lists. Any local process that can
 read the token can still use the page, as with every other page: it can delete what the desktop user can.
 
+The **Trash** list is read by the helper, never by the root service. The uid it uses is the helper's own `getuid()`, never
+one the page sends. `.Trash-<uid>` and `.Trash/<uid>` are used only when they are real folders (not links) owned by that
+uid (`.Trash` also needs the sticky bit); other users' trash folders are never listed or opened. Records are read with
+`O_NOFOLLOW` and an 8 KiB cap, only local `/dev/` drives are searched, and a trash record is wiped only after its item is
+gone and only if it is still the file that was reviewed. See `docs/pages.md` §20 for the `$RECYCLE.BIN` rule.
+
 ## Sysfs Write Whitelist
 
 Only explicitly defined settings in `hw/sysfs.py::SETTINGS` can be written:

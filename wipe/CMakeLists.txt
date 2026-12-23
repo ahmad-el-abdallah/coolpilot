@@ -35,6 +35,13 @@ if(Qt6Test_FOUND)
   add_dependencies(engine_tests coolpilot-wipe)
   add_test(NAME engine_tests COMMAND engine_tests)
 
+  # The trash view: finding trash folders, and wiping an item together with its record.
+  add_executable(trash_tests tests/trash_tests.cpp)
+  target_link_libraries(trash_tests PRIVATE wipe_core Qt6::Test)
+  target_compile_definitions(trash_tests PRIVATE APP_BINARY="$<TARGET_FILE:coolpilot-wipe>")
+  add_dependencies(trash_tests coolpilot-wipe)
+  add_test(NAME trash_tests COMMAND trash_tests)
+
   # The free-space wipe, on a tiny drive inside a private namespace.
   add_executable(space_tests tests/space_tests.cpp)
   target_link_libraries(space_tests PRIVATE wipe_core Qt6::Test)

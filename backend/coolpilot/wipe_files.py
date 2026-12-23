@@ -327,6 +327,11 @@ class WipeService:
     def remove_leftovers(self) -> dict:
         return {"items": self._ask({"cmd": "removeLeftovers"})["items"]}
 
+    def trash(self) -> dict:
+        """What is in the user's own trash folders. The helper looks; nothing here touches a file."""
+        reply = self._ask({"cmd": "trash"})
+        return {"items": reply.get("items", []), "truncated": bool(reply.get("truncated"))}
+
     def browse(self, path: str) -> dict:
         if not isinstance(path, str) or "\0" in path or len(path) > 4096 or (path and not path.startswith("/")):
             raise WipeError("path must be an absolute path")
