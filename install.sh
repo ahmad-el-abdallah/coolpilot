@@ -203,6 +203,24 @@ fi
 "$DEST/venv/bin/python" -m pip install --quiet --disable-pip-version-check --upgrade "flask>=3.0" "waitress>=3.0" "docker>=7.0"
 command -v restorecon >/dev/null && restorecon -R "$DEST" 2>/dev/null || true   # SELinux (Fedora)
 
+# The "Wipe files" page runs a small C++ helper as the desktop user (never as root). It is built
+# here when CMake and Qt 6 are present; without it CoolPilot works and the page says it isn't installed.
+echo "==> Wipe files helper (optional)"
+rm -f "$DEST/libexec/coolpilot-wipe"
+if command -v cmake >/dev/null && command -v g++ >/dev/null && [[ -d $SRC/wipe ]]; then
+  WIPE_BUILD=$(as_user mktemp -d)   # the user builds it, so the folder is theirs
+  if as_user bash -c "cmake -S '$SRC/wipe' -B '$WIPE_BUILD' -DCMAKE_BUILD_TYPE=Release >'$WIPE_BUILD/log' 2>&1 && cmake --build '$WIPE_BUILD' --target coolpilot-wipe -j\"\$(nproc)\" >>'$WIPE_BUILD/log' 2>&1"; then
+    install -D -m 755 "$WIPE_BUILD/coolpilot-wipe" "$DEST/libexec/coolpilot-wipe"
+    ok "built coolpilot-wipe"
+  else
+    warn "could not build the wipe helper (needs cmake, g++ and Qt 6 base); the Wipe files page stays off. Log: $WIPE_BUILD/log"
+    WIPE_BUILD=""
+  fi
+  [[ -n ${WIPE_BUILD:-} ]] && rm -rf "$WIPE_BUILD"
+else
+  warn "cmake or g++ not found: the Wipe files page stays off (install cmake, a C++ compiler and Qt 6 base, then run this again)"
+fi
+
 echo "==> coolpilot command (/usr/local/bin/coolpilot)"
 cat > /usr/local/bin/coolpilot <<'CLI'
 #!/bin/sh

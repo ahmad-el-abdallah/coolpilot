@@ -93,6 +93,8 @@ with any desktop (GNOME, KDE, Hyprland, Sway, X11 or Wayland).
 | **A laptop** — ideally ASUS TUF / ROG | the ASUS-specific features use the kernel's `asus-wmi` / `asus-armoury` drivers; AMD or Intel CPU, NVIDIA or no dGPU |
 | Node.js 20.19+ / 22.12+ *(optional)* | only to rebuild the UI — a prebuilt UI is included |
 
+| CMake, a C++ compiler and Qt 6 base *(optional)* | builds the helper of the **Wipe files** page (`wipe/`); without them that page says it isn't installed |
+
 Optional tools (crash tests and extra readings): `stress-ng`, `glmark2`,
 `nvidia-smi` (comes with the NVIDIA driver), `power-profiles-daemon`.
 

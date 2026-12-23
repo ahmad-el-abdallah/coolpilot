@@ -13,11 +13,19 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, asdict
 from typing import Optional
 
-try:
-    import docker
-    DOCKER_SDK_AVAILABLE = True
-except ImportError:
-    DOCKER_SDK_AVAILABLE = False
+import importlib.util
+
+# The SDK is imported on first use (≈10 MB of RAM the service doesn't need until Docker is opened).
+DOCKER_SDK_AVAILABLE = importlib.util.find_spec("docker") is not None
+docker = None  # set by _load_sdk()
+
+
+def _load_sdk():
+    global docker
+    if docker is None:
+        import docker as _d
+        docker = _d
+    return docker
 
 
 @dataclass
@@ -126,7 +134,7 @@ def _get_client() -> "docker.DockerClient":
     with _client_lock:
         if _client is None:
             try:
-                _client = docker.from_env(timeout=15)
+                _client = _load_sdk().from_env(timeout=15)
             except Exception as e:
                 raise DockerError(f"Cannot connect to Docker daemon: {e}")
         return _client
@@ -1032,7 +1040,7 @@ def _prune_images_sdk(filters: dict) -> dict:
     try:
         result = client.images.prune(filters=filters or {})
         return {"ok": True, "deleted": result.get("ImagesDeleted", []), "space_reclaimed": result.get("SpaceReclaimed", 0)}
-    except docker.errors.APIError as e:
+    except _load_sdk().errors.APIError as e:
         raise DockerError(f"Docker API error: {e}")
 
 

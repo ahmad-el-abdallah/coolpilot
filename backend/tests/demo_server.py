@@ -24,7 +24,7 @@ PORT = int(os.environ.get("COOLPILOT_DEMO_PORT", "8790"))
 os.environ["COOLPILOT_PORT"] = str(PORT)
 os.environ["COOLPILOT_DIST"] = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist")
 
-from coolpilot import alerts, blackbox, diag, profiles, stability  # noqa: E402
+from coolpilot import alerts, blackbox, diag, profiles, stability, wipe_files  # noqa: E402
 from coolpilot.hw import gpu, monitors, pointer, workspaces  # noqa: E402
 
 NOW = time.time()
@@ -266,6 +266,108 @@ def fake_settings() -> None:
     ])
 
 
+class FakeWipe:
+    """A stand-in for the wipe helper: made-up files, a made-up wipe that takes a few
+    seconds. Nothing on this machine is listed, read or touched."""
+
+    EXAMPLE = [
+        ("/home/demo/Documents/passport-scan.pdf", "file", "wiped", "Overwritten in place on a hard disk, then deleted.", 2_400_000, 1, 0, "hdd", "ext4"),
+        ("/home/demo/Pictures/holiday", "folder", "cleaned", "Overwritten, but an SSD's hidden spare area can't be reached.", 188_000_000, 64, 2, "ssd", "ext4"),
+        ("/run/media/demo/USB/old-notes.txt", "file", "cleaned", "Overwritten, but flash memory has a hidden spare area that can't be reached.", 14_000, 1, 0, "flash", "exfat"),
+        ("/home/demo/.snapshots/backup.tar", "file", "deleted", "This filesystem never overwrites in place, so the old contents stay until the space is reused.", 51_000_000, 1, 0, "ssd", "btrfs"),
+        ("/etc", "folder", "blocked", "This belongs to the system.", 0, 0, 0, "ssd", "ext4"),
+    ]
+
+    def __init__(self) -> None:
+        self.reset()
+        # COOLPILOT_DEMO_WIPE=review|wiping|done|space starts the page part-way, for screenshots
+        start = os.environ.get("COOLPILOT_DEMO_WIPE", "")
+        if start:
+            self.add([e[0] for e in self.EXAMPLE])
+        if start in ("wiping", "done"):
+            self.wipe(False)
+            if start == "done":
+                self.t0 -= 60
+        elif start == "space":
+            self.start_space("/")
+
+    def reset(self):
+        self.items, self.state, self.job, self.t0, self.id, self.space = [], "review", "files", 0.0, 0, None
+
+    def _tick(self):
+        if self.state == "wiping" and time.time() - self.t0 > 6:
+            self.state = "done"
+            if self.job == "space":
+                self.space = {"drive": "/", "system": True, "end": "reserve", "written": 412_000_000_000, "freeAfter": 5_400_000_000,
+                              "keptBySystem": 0, "unwritable": 90_000_000, "error": "", "cleaned": True, "leftover": "",
+                              "awake": True, "reserve": 5_368_709_120}
+
+    def status(self):
+        self._tick()
+        wiping = self.state == "wiping"
+        f = min(1.0, (time.time() - self.t0) / 6) if wiping else 1.0
+        total = 3_000_000_000 if self.job == "space" else sum(i.get("bytes", 0) for i in self.items) or 1
+        prog = {"path": "/home/demo/Pictures/holiday/IMG_0412.jpg", "bytesDone": int(total * f), "bytesTotal": total, "filesDone": int(64 * f),
+                "filesTotal": 64, "speed": 210e6, "elapsed": time.time() - self.t0} if self.state != "review" else {}
+        results = [{"id": i["id"], "level": i["verdict"], "removed": i.get("files", 0), "expected": i.get("files", 0), "complete": not i["blocked"],
+                    "stopped": False, "problems": [], "problemCount": 0, "partly": 0, "emptied": 0} for i in self.items] if self.state == "done" and self.job == "files" else []
+        return {"available": True, "user": "demo", "state": self.state, "job": self.job, "items": self.items, "scanning": 0,
+                "ready": self.state == "review" and any(not i["blocked"] for i in self.items), "notice": None, "progress": prog,
+                "stopping": False, "results": results, "space": self.space, "error": None}
+
+    def add(self, paths):
+        for p in paths:
+            hit = next((e for e in self.EXAMPLE if e[0] == p), None) or (p, "file", "wiped", "Overwritten in place on a hard disk, then deleted.", 1_000_000, 1, 0, "hdd", "ext4")
+            path, typ, verdict, detail, size, files, hidden, media, fs = hit
+            self.id += 1
+            self.items.append({"id": self.id, "path": path, "scanning": False, "verdict": verdict, "label": verdict.capitalize(), "reason": "", "detail": detail,
+                               "blocked": verdict == "blocked", "type": typ, "bytes": size, "files": files, "folders": 0, "hidden": hidden,
+                               "hiddenPaths": [".thumbnails", ".nomedia"][:hidden], "links": 0, "readOnly": 0, "otherNames": 0, "otherNamesKeepContents": False,
+                               "openIn": [], "keptCount": 0, "kept": [],
+                               "drive": {"mountPoint": "/", "filesystem": fs, "media": media, "usb": False, "encrypted": False, "trim": True}})
+        return {"ok": True}
+
+    def remove(self, id_):
+        self.items = [i for i in self.items if i["id"] != id_]
+        return {"ok": True}
+
+    def clear(self):
+        self.reset()
+        return {"ok": True}
+
+    def wipe(self, clear_read_only):
+        self.state, self.job, self.t0 = "wiping", "files", time.time()
+        return {"ok": True}
+
+    def stop(self):
+        self.state = "done"
+        return {"ok": True}
+
+    def browse(self, path):
+        base = path or "/home/demo"
+        return {"path": base, "parent": "/home" if base != "/" else "", "home": "/home/demo", "truncated": False,
+                "entries": [{"name": "Documents", "type": "folder", "size": 0, "hidden": False}, {"name": "Pictures", "type": "folder", "size": 0, "hidden": False},
+                            {"name": "passport-scan.pdf", "type": "file", "size": 2_400_000, "hidden": False}, {"name": "notes.txt", "type": "file", "size": 4_200, "hidden": False}]}
+
+    def drives(self):
+        return {"drives": [
+            {"folder": "/run/media/demo/Archive", "mountPoint": "/run/media/demo/Archive", "filesystem": "ext4", "media": "hdd", "usb": True, "encrypted": False,
+             "trim": False, "total": 931_000_000_000, "free": 612_000_000_000, "system": False, "reserve": 0},
+            {"folder": "/home/demo", "mountPoint": "/", "filesystem": "btrfs", "media": "ssd", "usb": False, "encrypted": True, "trim": True,
+             "total": 953_000_000_000, "free": 418_000_000_000, "system": True, "reserve": 5_368_709_120}]}
+
+    def start_space(self, folder):
+        self.reset()
+        self.state, self.job, self.t0 = "wiping", "space", time.time()
+        return {"ok": True}
+
+    def leftovers(self):
+        return {"items": []}
+
+    def remove_leftovers(self):
+        return {"items": []}
+
+
 def live() -> None:
     """Keep the sensor readings moving so the dashboard is alive (fast enough for
     headless screenshots, where the page's clock runs faster than real time)."""
@@ -290,6 +392,7 @@ def main() -> None:
                             "temp": 47.0, "watts": 11.8, "mhz": 210.0, "mem_mhz": 405.0, "usage": 3.0,
                             "vram_used": 412.0, "vram_total": 8188.0, "pstate": "P8", "driver": "580.95"}
     alerts.sessions = lambda: [(1000, "/nonexistent")]   # looks logged in; nothing can be shown
+    wipe_files.service = FakeWipe()
     fake_pointer()
     fake_monitors()
     fake_workspaces()

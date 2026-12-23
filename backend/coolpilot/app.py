@@ -11,7 +11,7 @@ import time
 
 from flask import Flask, jsonify, request, send_from_directory
 
-from . import agents_panel, alerts, backup, battery, blackbox, omega_agent, diag, fanmode, profiles, report, security, stability
+from . import alerts, backup, battery, blackbox, omega_agent, diag, fanmode, profiles, report, security, stability, wipe_files
 from .hw import docker, fans, gpu, keyboard_rgb, monitors, nightlight, pointer, processes, sensors, sysfs, workspaces
 from .hw.device import device_name
 
@@ -885,6 +885,57 @@ def create_app(token: str | None = None) -> Flask:
         except omega_agent.OmegaAgentError as e:
             return _err(str(e))
 
+    # ------------------------------------------------------------------ Wipe files (runs the helper as the desktop user)
+    def _wipe(call, *args):
+        try:
+            return jsonify(call(*args))
+        except wipe_files.WipeError as e:
+            return _err(str(e))
+
+    @app.get("/api/wipe-files")
+    def api_wipe_files():
+        return jsonify(wipe_files.service.status())
+
+    @app.post("/api/wipe-files/add")
+    def api_wipe_files_add():
+        return _wipe(wipe_files.service.add, (request.get_json(silent=True) or {}).get("paths"))
+
+    @app.post("/api/wipe-files/remove")
+    def api_wipe_files_remove():
+        return _wipe(wipe_files.service.remove, (request.get_json(silent=True) or {}).get("id"))
+
+    @app.post("/api/wipe-files/clear")
+    def api_wipe_files_clear():
+        return _wipe(wipe_files.service.clear)
+
+    @app.post("/api/wipe-files/wipe")
+    def api_wipe_files_wipe():
+        return _wipe(wipe_files.service.wipe, (request.get_json(silent=True) or {}).get("clear_read_only", False))
+
+    @app.post("/api/wipe-files/stop")
+    def api_wipe_files_stop():
+        return _wipe(wipe_files.service.stop)
+
+    @app.get("/api/wipe-files/browse")
+    def api_wipe_files_browse():
+        return _wipe(wipe_files.service.browse, request.args.get("path", ""))
+
+    @app.get("/api/wipe-files/drives")
+    def api_wipe_files_drives():
+        return _wipe(wipe_files.service.drives)
+
+    @app.post("/api/wipe-files/space")
+    def api_wipe_files_space():
+        return _wipe(wipe_files.service.start_space, (request.get_json(silent=True) or {}).get("folder"))
+
+    @app.get("/api/wipe-files/leftovers")
+    def api_wipe_files_leftovers():
+        return _wipe(wipe_files.service.leftovers)
+
+    @app.post("/api/wipe-files/leftovers/remove")
+    def api_wipe_files_leftovers_remove():
+        return _wipe(wipe_files.service.remove_leftovers)
+
     # ------------------------------------------------------------------ charge to 100% once
     @app.get("/api/battery/full-once")
     def api_full_once():
@@ -1002,20 +1053,6 @@ def create_app(token: str | None = None) -> Flask:
     def api_alerts_clear():
         alerts.clear_recent()
         return jsonify(alerts.state())
-
-    # ------------------------------------------------------------------ agents panel (Omarchy bar)
-    @app.get("/api/agents-panel")
-    def api_agents_panel():
-        return jsonify(agents_panel.state())
-
-    @app.post("/api/agents-panel")
-    def api_agents_panel_set():
-        try:
-            return jsonify(agents_panel.update(request.get_json(silent=True) or {}))
-        except ValueError as e:
-            return _err(str(e))
-        except agents_panel.AgentsPanelError as e:
-            return _err(str(e), 409)
 
     # ------------------------------------------------------------------ backup / restore
     @app.get("/api/backup")

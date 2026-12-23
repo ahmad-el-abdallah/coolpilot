@@ -26,6 +26,15 @@ def install(app, token):
 
 Rejects requests with non-localhost Host headers.
 
+## Wipe files runs as the desktop user
+
+The service is root, so the **Wipe files** page never wipes from it. `wipe_files.py` starts `coolpilot-wipe worker` as the
+logged-in desktop user (uid from `/run/user`, no extra groups), so a wipe can only remove what that user could delete, and
+the "system folder / home folder" refusals use that user's own home. The helper refuses to run as root. The API can only add
+paths to a *review list* and then wipe that list: the wipe compares each file with how it looked at review (device, inode)
+and keeps anything that changed. Free space can only be wiped on a drive the helper itself lists. Any local process that can
+read the token can still use the page, as with every other page: it can delete what the desktop user can.
+
 ## Sysfs Write Whitelist
 
 Only explicitly defined settings in `hw/sysfs.py::SETTINGS` can be written:

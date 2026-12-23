@@ -211,20 +211,16 @@ Sets up Omo Agent (a local LLM engine) with the public installer
 
 ---
 
-## 20. Agents Panel
-Customizes the panel that opens from the **Agents icon in the Omarchy top bar** (usage limits per AI agent).
-Changes apply to the panel right away, with no shell restart.
-- **Size and spacing**: row text size, percentage size and bold, usage-bar thickness, space between lines
-- **What each line shows**: the percentage (always visible, no hovering), the time left, and an optional percentage next to the bar icon
-- **Colors and warning**: warning level (50-100%, default 90%) and colors for the bar, percentage and warning; empty = theme default
-- **Refresh interval** and **which agents are shown**
-- **Preview** of a usage line with the current values; **Reset looks** puts every appearance option back to its default
+## 20. Wipe files
+Overwrites files and folders where they are stored, then deletes them, and tells you **before** you confirm how sure it can be that they are gone.
+- **Add** files and folders with the built-in browser (a web page can't hand over real paths) or by pasting a path. Every line is reviewed first: nothing changes until you confirm.
+- **Badges**: *Wiped* (overwritten in place on a drive that keeps nothing else), *Cleaned* (overwritten, but the drive may keep a hidden copy: SSD, USB stick or adapter, snapshot, small file, attached data), *Deleted* (only deleted: copy-on-write, compressed, shared or network storage), *Blocked* (system files, the home folder, a mounted drive). After the wipe the badge shows what was kept, and anything left behind is listed with the reason.
+- **Cautions** before confirming: other names (hard links) that share the contents, programs that have it open, read-only items (ticking the box deletes them too), items inside a folder that will be kept.
+- **Wipe free space**: fills a drive with random data in a hidden `.coolpilot-wipe-free-XXXXXXXX` folder and deletes it again, which overwrites what deleted files left behind. The system drive keeps 5 GiB free; btrfs stops when its metadata runs low; the computer is kept awake (logind inhibitor); *Stop* cleans up. Offered after a wipe that could not be sure. Hours on a big drive, and wear on an SSD.
+- **Leftovers**: an interrupted free-space wipe leaves a folder that fills the drive; the page finds it and offers to remove it.
+- Backups, cloud copies, snapshots, thumbnails, remapped sectors and an SSD's spare area are never reached. Before selling an SSD, use the drive's own secure erase.
 
-It controls the user's own copy of the widget (`<user>.agents`, made with `omarchy plugin clone omarchy.agents`);
-Omarchy's built-in widget has no options, so the page says so when that one is on the bar. Options are stored in the
-widget's entry in `~/.config/omarchy/shell.json`. The root backend never writes that file: each change runs
-`omarchy bar set <widget> <key> <json> --json` as the desktop user (`agents_panel.py`, whitelist + ranges).
-A reset writes JSON `null`, which the panel reads as "use the default".
+The backend is root, but wiping is not: the page talks to `coolpilot-wipe` (`wipe/`, C++ with Qt Core), started **as the logged-in desktop user** (`wipe_files.py`). It speaks JSON lines, wipes only what it reviewed first (the page can't name a path to wipe), refuses system folders and the home folder, and is built by `install.sh` when CMake and Qt 6 are present. Without it the page says it isn't installed. `wipe/tests/disk-proof` proves the wipe on ext4, NTFS, exFAT, FAT32, XFS and btrfs disk images in a throwaway VM, never on real drives.
 
 ## Search (Ctrl+K)
 

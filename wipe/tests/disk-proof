@@ -1,0 +1,244 @@
+#!/bin/bash
+# The proof that a wipe works: writes files with known markers on real
+# filesystems, wipes them, and searches the raw disks for what is left.
+#
+# It needs no root and touches no real drive. Everything happens in a small
+# virtual machine, booted from this computer's own kernel, whose disks are
+# empty image files in a temporary folder. /usr and the build are shared with
+# it read-only. Needs qemu-system-x86_64 (or QEMU=<path>), and the mkfs tools of
+# the filesystems to try.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+
+if [[ "${1:-}" != "--inside" ]]; then
+  qemu="${QEMU:-qemu-system-x86_64}"
+  command -v "$qemu" >/dev/null || { echo "disk-proof needs qemu-system-x86_64" >&2; exit 1; }
+  [[ -x "$root/build/wipe_for_proof" ]] || { cmake -S "$root" -B "$root/build" >/dev/null && cmake --build "$root/build" --target wipe_for_proof; }
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  kernel="/usr/lib/modules/$(uname -r)"
+
+  # Just enough to mount /usr, copied from this computer with its libraries.
+  mkdir -p "$work/initrd"/{bin,dev,proc,sys,new,modules}
+  for tool in bash mount insmod mkdir ln chroot sleep; do
+    cp -L "$(command -v "$tool")" "$work/initrd/bin/$tool"
+    ldd "$(command -v "$tool")" | grep -o '/[^ ]*' | while read -r library; do
+      mkdir -p "$work/initrd$(dirname "$library")"
+      cp -L "$library" "$work/initrd$library"
+    done
+  done
+  modules=()
+  while read -r verb file _; do
+    [[ $verb == insmod ]] || continue
+    name="$(basename "${file%.zst}")"
+    [[ -e "$work/initrd/modules/$name" ]] && continue
+    if [[ $file == *.zst ]]; then zstd -qdc "$file" >"$work/initrd/modules/$name"; else cp "$file" "$work/initrd/modules/$name"; fi
+    modules+=("$name")
+  done < <(for module in virtio_pci 9pnet_virtio 9p; do modprobe -S "$(uname -r)" --show-depends "$module"; done)
+
+  {
+    echo '#!/bin/bash'
+    echo 'export PATH=/bin LD_LIBRARY_PATH=/usr/lib:/lib64'
+    echo 'mount -t proc proc /proc; mount -t sysfs sys /sys'
+    for name in "${modules[@]}"; do echo "insmod /modules/$name"; done
+    cat <<'INIT'
+mount -t tmpfs tmpfs /new
+mkdir -p /new/usr /new/app /new/proc /new/sys /new/dev /new/run /new/tmp /new/etc /new/proof
+mount -t 9p -o trans=virtio,version=9p2000.L,ro,msize=262144 usr /new/usr
+mount -t 9p -o trans=virtio,version=9p2000.L,ro,msize=262144 app /new/app
+for l in bin lib lib64 sbin; do ln -s usr/$l /new/$l; done
+mount -t proc proc /new/proc; mount -t sysfs sys /new/sys; mount -t devtmpfs dev /new/dev
+echo 'root:x:0:0::/:/bin/bash' >/new/etc/passwd
+LD_LIBRARY_PATH= chroot /new /bin/bash /app/tests/disk-proof --inside
+echo o >/proc/sysrq-trigger
+sleep 60
+INIT
+  } >"$work/initrd/init"
+  chmod +x "$work/initrd/init"
+  (cd "$work/initrd" && find . | cpio --quiet -o -H newc) >"$work/initrd.img"
+
+  # A 5400 rpm hard disk without TRIM, as far as the machine can tell.
+  truncate -s 512M "$work/disk.img"
+  accelerate=(); [[ -w /dev/kvm ]] && accelerate=(-enable-kvm -cpu host)
+  "$qemu" "${accelerate[@]}" -m 2048 -smp 2 -nodefaults -no-reboot -display none -serial stdio \
+    -kernel "$kernel/vmlinuz" -initrd "$work/initrd.img" -append "console=ttyS0 quiet loglevel=3 panic=-1 only=${ONLY:-}" \
+    -device ahci,id=ahci -drive "if=none,id=disk,format=raw,file=$work/disk.img,discard=unmap,detect-zeroes=unmap" \
+    -device ide-hd,bus=ahci.0,drive=disk,rotation_rate=5400,discard_granularity=0 \
+    -virtfs local,path=/usr,mount_tag=usr,security_model=none,readonly=on \
+    -virtfs "local,path=$root,mount_tag=app,security_model=none,readonly=on" </dev/null | tee "$work/log"
+  grep -q "^ALL AS EXPECTED" "$work/log"
+  exit
+fi
+
+# Inside the virtual machine from here on. /dev/sda is the image file.
+# build/tools is a place for a mkfs that isn't installed on this computer.
+export PATH=/usr/bin:/app/build/tools LC_ALL=C.UTF-8
+[[ $$ -ne 1 && "$(cat /sys/block/sda/device/model)" == QEMU* ]] || { echo "Not in the virtual machine" >&2; exit 1; }
+disk=/dev/sda
+wrong=0
+as_user() { setpriv --reuid=1000 --regid=1000 --clear-groups "$@"; }
+
+# How often a marker is on the raw disk.
+count() {
+  sync
+  echo 3 >/proc/sys/vm/drop_caches
+  # Windows filesystems keep names as UTF-16.
+  { grep -aobP "$1|$(sed 's/./&\\x00/g' <<<"$1")" $disk || true; } | wc -l
+}
+expect() { # what, count, "gone" | "there" | "either"
+  local verdict="as expected"
+  if [[ $3 == gone && $2 -ne 0 || $3 == there && $2 -eq 0 ]]; then
+    verdict="WRONG"
+    wrong=1
+  fi
+  printf '  %-46s %6d on the raw disk  %s\n' "$1" "$2" "$verdict"
+}
+
+prove() { # label, mount type, mount options, expected fate of big and of tiny files, mkfs...
+  local label=$1 type=$2 options=$3 big=$4 tiny=$5
+  shift 5
+  command -v "$1" >/dev/null || { echo "== $label: skipped, no $1"; return; }
+  echo "== $label"
+  # -i skips /usr/bin/mount.ntfs, which would start ntfs-3g instead.
+  local mount="mount -i"
+  [[ $type == ntfs-3g ]] && mount="mount"
+  modprobe "$type" 2>/dev/null || true
+  # Every run starts from zeros, or an earlier filesystem's markers would count.
+  dd if=/dev/zero of=$disk bs=4M oflag=direct status=none 2>/dev/null || true
+  "$@" >/tmp/mkfs 2>&1 || { cat /tmp/mkfs; wrong=1; return; }
+  mkdir -p /proof/disk
+  $mount -t "$type" -o "$options" $disk /proof/disk
+  chown 1000:1000 /proof/disk 2>/dev/null || true
+  local at=/proof/disk
+  as_user mkdir -p $at/wipe/.hidden
+  as_user bash -c "yes BIGMARKER-01234 | head -c 6000001 >$at/wipe/big
+                   yes MIDMARKER-01234 | head -c 9000 >$at/wipe/.hidden/middle
+                   printf TINYMARKER-0123 >$at/wipe/tiny
+                   printf x >$at/wipe/NAMEMARKER-0123
+                   yes CONTROLMARKER-0 | head -c 6000000 >$at/control"
+  # Reach the disk before anything is deleted, as files on a real drive have.
+  umount $at
+  $mount -t "$type" -o "$options" $disk $at
+  [[ $(count BIGMARKER-01234) -gt 0 && $(count TINYMARKER-0123) -gt 0 ]] || echo "  (contents aren't readable on the raw disk)"
+  as_user rm $at/control
+  as_user /app/build/wipe_for_proof $at/wipe | sed 's/^/  /' || wrong=1
+  [[ -e $at/wipe ]] && { echo "  WRONG: the folder is still there"; wrong=1; }
+  umount $at
+  expect "deleted normally" "$(count CONTROLMARKER-0)" there
+  expect "wiped, 6 MB" "$(count BIGMARKER-01234)" "$big"
+  expect "wiped, hidden, 9 kB" "$(count MIDMARKER-01234)" "$big"
+  expect "wiped, 15 bytes" "$(count TINYMARKER-0123)" "$tiny"
+  expect "names (never promised)" "$(count NAMEMARKER-0123)" either
+}
+
+fat=uid=1000,gid=1000,umask=077
+only=$(grep -o 'only=[a-z]*' /proc/cmdline | cut -d= -f2 || true)
+
+# A deleted file's contents stay on the drive until something is written over
+# them. Filling the free space is what writes over them.
+prove_space() { # label, type, mount options, mkfs...
+  local label=$1 type=$2 options=$3 at=/proof/disk
+  shift 3
+  command -v "$1" >/dev/null || { echo "== $label: skipped, no $1"; return; }
+  echo "== free space: $label"
+  modprobe "$type" 2>/dev/null || true
+  dd if=/dev/zero of=$disk bs=4M oflag=direct status=none 2>/dev/null || true
+  "$@" >/tmp/mkfs 2>&1 || { cat /tmp/mkfs; wrong=1; return; }
+  mkdir -p $at
+  mount -i -t "$type" -o "$options" $disk $at
+  chown 1000:1000 $at 2>/dev/null || true
+  as_user bash -c "yes OLDMARKER-0123456 | head -c 6000001 >$at/old
+                   yes KEPTMARKER-012345 | head -c 100000 >$at/kept"
+  umount $at; mount -i -t "$type" -o "$options" $disk $at
+  [[ $(count OLDMARKER-0123456) -gt 0 ]] || echo "  (contents aren't readable on the raw disk)"
+  as_user rm $at/old
+  sync
+  local report; report=$(as_user /app/build/wipe_for_proof --free-space $at) || wrong=1
+  echo "  $report"
+  local unreached; unreached=$(sed -E 's/.*written, ([0-9]+) kept by the system, ([0-9]+) that no.*/\1 \2/' <<<"$report" | awk '{print $1+$2}')
+  [[ -z "$(ls -A $at | grep -F "$leftover")" ]] || { echo "  WRONG: the temporary folder is still there"; wrong=1; }
+  local kept; kept=$(as_user cat $at/kept | wc -c)
+  [[ $kept -eq 100000 ]] || { echo "  WRONG: a file that was kept changed ($kept bytes)"; wrong=1; }
+  umount $at
+  # Some of it may sit in space that the filesystem keeps for itself, and the
+  # app says so. What is left must fit in that. XFS holds back a little more
+  # than it reports, hence the slack, and the app says "at least".
+  local left; left=$(( $(count OLDMARKER-0123456) * 18 ))
+  if [[ $left -le $((unreached + 524288)) ]]; then
+    printf '  %-46s %6d bytes left, %d that no write could reach  as expected\n' "deleted, then free space wiped" $left $unreached
+  else
+    printf '  %-46s %6d bytes left, only %d that no write could reach  WRONG\n' "deleted, then free space wiped" $left $unreached; wrong=1
+  fi
+  expect "kept file, untouched" "$(count KEPTMARKER-012345)" there
+}
+leftover=.coolpilot-wipe-free-
+if [[ -z $only || $only == space ]]; then
+  prove_space "ext4" ext4 rw mkfs.ext4 -F -m 0 $disk
+  prove_space "NTFS (ntfs3)" ntfs3 $fat,prealloc mkfs.ntfs -Q -F $disk
+  prove_space "exFAT" exfat $fat mkfs.exfat $disk
+  prove_space "FAT32" vfat $fat mkfs.vfat -F 32 $disk
+  prove_space "XFS" xfs rw mkfs.xfs -f $disk
+  prove_space "btrfs" btrfs rw mkfs.btrfs -f $disk
+fi
+[[ $only == space ]] && { [[ $wrong -eq 0 ]] && echo "ALL AS EXPECTED" || echo "SOMETHING IS WRONG"; exit 0; }
+
+prove "ext4" ext4 rw gone gone mkfs.ext4 -F $disk
+prove "ext4 with inline data" ext4 rw gone either mkfs.ext4 -F -O inline_data -I 256 $disk
+prove "ext4 with data=journal" ext4 data=journal either either mkfs.ext4 -F $disk
+prove "NTFS (ntfs3)" ntfs3 $fat,prealloc gone either mkfs.ntfs -Q -F $disk
+prove "NTFS (ntfs)" ntfs $fat gone either mkfs.ntfs -Q -F $disk
+# ntfs-3g mounts as "fuseblk", and udev is what knows better.
+mkdir -p /run/udev/data
+echo E:ID_FS_TYPE=ntfs >/run/udev/data/b8:0
+prove "NTFS (ntfs-3g)" ntfs-3g $fat gone either mkfs.ntfs -Q -F $disk
+rm /run/udev/data/b8:0
+prove "exFAT" exfat $fat gone gone mkfs.exfat $disk
+prove "FAT32" vfat $fat gone gone mkfs.vfat -F 32 $disk
+prove "XFS" xfs rw gone gone mkfs.xfs -f $disk
+# Expected to survive, which is why the app calls this "Deleted".
+prove "btrfs" btrfs rw there either mkfs.btrfs -f $disk
+
+# Alternate data streams and attributes (a download's origin, say) are not
+# reached by overwriting the contents, so a file that has them must not be
+# called Wiped.
+echo "== extra data"
+for t in "ext4 ext4 rw mkfs.ext4 -F" "ntfs3 ntfs3 $fat,acl,prealloc,ads mkfs.ntfs -Q -F" "ntfs-3g ntfs-3g $fat mkfs.ntfs -Q -F"; do
+  set -- $t; name=$1 type=$2 options=$3; shift 3
+  modprobe $type 2>/dev/null || true
+  dd if=/dev/zero of=$disk bs=4M oflag=direct status=none 2>/dev/null || true
+  "$@" $disk >/dev/null 2>&1
+  m="mount -i"; [[ $type == ntfs-3g ]] && { m=mount; mkdir -p /run/udev/data; echo E:ID_FS_TYPE=ntfs >/run/udev/data/b8:0; }
+  $m -t $type -o $options $disk /proof/disk
+  chown 1000:1000 /proof/disk 2>/dev/null || true
+  as_user bash -c 'yes x | head -c 100000 >/proof/disk/f'
+  as_user setfattr -n user.Zone.Identifier -v ADSMARKER-0123 /proof/disk/f
+  out=$(as_user /app/build/wipe_for_proof /proof/disk/f | head -1)
+  umount /proof/disk; rm -f /run/udev/data/b8:0
+  if [[ $out == *'"verdict":"cleaned"'* && $out == *extra-data* ]]; then
+    printf '  %-10s %-48s as expected\n' "$name" "has attached data, so only Cleaned"
+  else
+    echo "  WRONG: $name: $out" | cut -c1-300; wrong=1
+  fi
+done
+
+# Windows sets the read-only flag on folders it has customized, and NTFS then
+# refuses to delete them.
+echo "== NTFS read-only flags"
+dd if=/dev/zero of=$disk bs=4M oflag=direct status=none 2>/dev/null || true
+mkfs.ntfs -Q -F $disk >/dev/null 2>&1
+mount -t ntfs3 -o $fat $disk /proof/disk
+as_user mkdir -p /proof/disk/music/album
+as_user bash -c 'echo song >/proof/disk/music/album/song; echo song >/proof/disk/music/locked'
+for item in music music/album music/locked; do
+  setfattr -n system.ntfs_attrib -v "0x$([[ -d /proof/disk/$item ]] && echo 11 || echo 21)000000" /proof/disk/$item
+done
+stat -c '  %A %n' /proof/disk/music /proof/disk/music/album /proof/disk/music/locked
+echo "  a normal delete says: $(as_user rm -rf /proof/disk/music 2>&1 | head -2 | tr '\n' ' ')"
+as_user /app/build/wipe_for_proof /proof/disk/music | sed 's/^/  /' || true
+[[ -e /proof/disk/music/locked || ! -e /proof/disk/music ]] || { echo "  WRONG: read-only items went without asking"; wrong=1; }
+[[ -e /proof/disk/music ]] && { as_user /app/build/wipe_for_proof --read-only /proof/disk/music | sed 's/^/  /' || true; }
+[[ -e /proof/disk/music ]] && { echo "  WRONG: the folder is still there"; wrong=1; }
+umount /proof/disk
+
+[[ $wrong -eq 0 ]] && echo "ALL AS EXPECTED" || echo "SOMETHING IS WRONG"

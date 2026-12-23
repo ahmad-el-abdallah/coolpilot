@@ -131,16 +131,6 @@ export type AlertItem = {
 export type AlertEvent = { id: string; kind: string; ts: number; title: string; body: string; critical: boolean; sent: number | null }
 export type AlertsState = { enabled: boolean; items: AlertItem[]; recent: AlertEvent[]; desktops: number; tools: string[] }
 
-export type AgentsPanelOption = {
-  key: string; group: 'size' | 'show' | 'color' | 'agents'; kind: 'int' | 'bool' | 'color'
-  label: string; help: string; unit?: string; min?: number; max?: number
-  default: number | boolean | string; value: number | boolean | string; custom: boolean
-}
-export type AgentsPanelState = {
-  active: boolean; widget: string | null; reason: string; desktops: number
-  options: AgentsPanelOption[]; providers: { id: string; name: string; enabled: boolean }[]
-}
-
 export type PointerSide = { available: boolean; value: number | null; min: number; max: number }
 export type PointerState = { desktop: string | null; touchpad: PointerSide; mouse: PointerSide }
 export type HyprInputLua = { available: boolean; content: string | null; path: string | null; backup?: string | null }
@@ -266,4 +256,38 @@ export type DesktopGpuState = {
   igpu: DesktopGpuDevice | null
   dgpu: DesktopGpuDevice | null
   env_file: string | null
+}
+
+export type WipeVerdict = 'wiped' | 'cleaned' | 'deleted' | 'blocked'
+export type WipeDrive = { mountPoint: string; filesystem: string; media: 'hdd' | 'ssd' | 'flash' | 'memory' | 'unknown'; usb: boolean; encrypted: boolean; trim: boolean }
+export type WipeItem = {
+  id: number; path: string; scanning?: boolean
+  verdict?: WipeVerdict; label?: string; reason?: string; detail?: string; blocked?: boolean; drive?: WipeDrive
+  type?: 'file' | 'folder' | 'link' | 'special'
+  bytes?: number; files?: number; folders?: number; hidden?: number; hiddenPaths?: string[]; links?: number
+  readOnly?: number; otherNames?: number; otherNamesKeepContents?: boolean; openIn?: string[]
+  keptCount?: number; kept?: { path: string; detail: string }[]
+}
+export type WipeResult = {
+  id: number; level: WipeVerdict; removed: number; expected: number; complete: boolean; stopped: boolean
+  problems: { path: string; state: 'untouched' | 'partly' | 'emptied'; detail: string }[]
+  problemCount: number; partly: number; emptied: number
+}
+export type WipeSpaceResult = {
+  drive: string; system: boolean; end: 'full' | 'reserve' | 'metadata-low' | 'stopped' | 'failed'
+  written: number; freeAfter: number; keptBySystem: number; unwritable: number; error: string
+  cleaned: boolean; leftover: string; awake: boolean; reserve: number
+}
+export type WipeStatus = {
+  available: boolean; user: string; state: 'review' | 'wiping' | 'done'; job: 'files' | 'space'
+  items: WipeItem[]; scanning: number; ready: boolean
+  notice: { kind: string; path: string } | null
+  progress: { path?: string; bytesDone?: number; bytesTotal?: number; filesDone?: number; filesTotal?: number; speed?: number; elapsed?: number }
+  stopping: boolean; results: WipeResult[]; space: WipeSpaceResult | null; error: string | null
+}
+export type WipeDriveEntry = WipeDrive & { folder: string; total: number; free: number; system: boolean; reserve: number }
+export type WipeLeftover = { path: string; bytes: number; files: number }
+export type WipeBrowse = {
+  path: string; parent: string; home: string; truncated: boolean
+  entries: { name: string; type: 'file' | 'folder' | 'link' | 'special'; size: number; hidden: boolean }[]
 }
