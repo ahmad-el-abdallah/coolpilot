@@ -15,6 +15,15 @@ os.environ["COOLPILOT_DIAG_DIR"] = tempfile.mkdtemp(prefix="coolpilot-diag-")
 os.environ["COOLPILOT_DATA_DIR"] = tempfile.mkdtemp(prefix="coolpilot-data-")
 
 ARM = "sys/class/firmware-attributes/asus-armoury/attributes"
+FAN_HWMON = "sys/class/hwmon/hwmon9"
+BATTERY = "sys/class/power_supply/BAT1"
+CRASH_BOOT = "a" * 32
+
+
+class RunResult:
+    """What a faked subprocess.run returns."""
+    def __init__(self, returncode=0, stdout=""):
+        self.returncode, self.stdout = returncode, stdout
 
 
 def w(rel, value):
@@ -90,6 +99,17 @@ def build():
     w("proc/stat", "cpu  100 0 100 800 0 0 0 0 0 0")
     w("proc/loadavg", "0.5 0.4 0.3 1/100 1")
     w("proc/meminfo", "MemTotal: 16000000 kB\nMemAvailable: 8000000 kB")
+
+
+def use_battery_limits():
+    """The narrower power ranges the firmware allows with the charger unplugged."""
+    w("sys/class/power_supply/ACAD/online", 0)
+    for attr, cur, lo, hi in [("nv_dynamic_boost", 0, 0, 0), ("ppt_pl1_spl", 45, 15, 65),
+                              ("ppt_pl2_sppt", 54, 35, 65), ("ppt_pl3_fppt", 65, 35, 65)]:
+        w(f"{ARM}/{attr}/current_value", cur)
+        w(f"{ARM}/{attr}/min_value", lo)
+        w(f"{ARM}/{attr}/max_value", hi)
+        w(f"{ARM}/{attr}/default_value", cur)
 
 
 @pytest.fixture(autouse=True)

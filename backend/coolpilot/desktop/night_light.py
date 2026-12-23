@@ -82,7 +82,6 @@ class NightLightError(ValueError):
     pass
 
 
-
 def _wayland_display(rundir: str) -> str | None:
     for p in sorted(glob.glob(os.path.join(rundir, "wayland-*"))):
         if not p.endswith(".lock"):

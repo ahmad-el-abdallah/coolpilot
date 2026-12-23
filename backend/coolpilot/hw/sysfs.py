@@ -276,6 +276,7 @@ def kbd_backlight_dir() -> str | None:
     found = glob_rel("sys/class/leds/*::kbd_backlight")
     return next((d for d in found if d.startswith("sys/class/leds/asus::")), found[0] if found else None)
 
+
 SETTINGS: dict[str, Setting] = {s.key: s for s in [
     Setting(
         key="platform_profile", label="Performance mode", group="power", kind="choice",
