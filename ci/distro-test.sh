@@ -54,7 +54,13 @@ req = urllib.request.Request("http://127.0.0.1:8787/api/settings", headers={"X-C
 print(len(urllib.request.urlopen(req, timeout=5).read()), "bytes of settings")
 PY
 
+step "the CoolPilot window can be shown (install.sh added WebKitGTK)"
+/usr/bin/python3 -I /opt/coolpilot/backend/coolpilot/app_window.py --check
+grep -q '^Exec=/usr/local/bin/coolpilot open' /home/tester/.local/share/applications/coolpilot.desktop
+if coolpilot; then echo "a window can't open without a desktop"; exit 1; fi
+
 step "coolpilot command"
+coolpilot help
 coolpilot status
 coolpilot alerts
 coolpilot export /tmp/settings.json

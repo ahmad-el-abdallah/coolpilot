@@ -4,6 +4,8 @@
 |---|---|
 | Page says "Backend unreachable" | systemd: `systemctl status coolpilot` · `journalctl -u coolpilot -n 50`. OpenRC: `rc-service coolpilot status` · `tail -n 50 /var/log/coolpilot.log` |
 | Changes don't show up after `git pull` | run `sudo ./install.sh` again, then hard-reload the page (Ctrl+Shift+R) |
+| CoolPilot opens in the browser instead of its own window | WebKitGTK is missing — `./install.sh --check` prints the command that installs it for your distro |
+| The CoolPilot window is empty or looks wrong | use `coolpilot open --browser`, and run `/usr/bin/python3 -I /opt/coolpilot/backend/coolpilot/app_window.py http://127.0.0.1:8787/` to see the error |
 | "Permission denied" when changing a setting | you're running a dev copy as a normal user — use the installed service |
 | A setting shows 🔒 | the firmware locks it right now (usually on battery) — plug in the charger |
 | Profile not re-applied after boot | systemd: `journalctl -u coolpilot-boot`. OpenRC: `rc-service coolpilot-boot start` and check `/var/log/coolpilot.log` |

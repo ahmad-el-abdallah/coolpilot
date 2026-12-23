@@ -95,6 +95,7 @@ with any desktop (GNOME, KDE, Hyprland, Sway, X11 or Wayland).
 | **systemd or OpenRC** | runs the panel and re-applies settings after boot / sleep |
 | **Python 3.9+** with `venv` | the backend (tested on Python 3.9 to 3.14) |
 | **A laptop** — ideally ASUS TUF / ROG | the ASUS-specific features use the kernel's `asus-wmi` / `asus-armoury` drivers; AMD or Intel CPU, NVIDIA or no dGPU |
+| WebKitGTK 4.1 for GTK 3, and PyGObject *(optional)* | CoolPilot's own window. The installer adds them on Arch, Debian / Ubuntu, Fedora, openSUSE and Alpine; without them CoolPilot opens in your browser |
 | Node.js 20.19+ / 22.12+ *(optional)* | only to rebuild the UI — a prebuilt UI is included |
 | CMake, a C++ compiler and Qt 6 base *(optional)* | builds the helper of the **Wipe files** page (`wipe/`); without them that page says it isn't installed |
 
@@ -154,7 +155,8 @@ cd coolpilot
 sudo ./install.sh
 ```
 
-Then open **http://127.0.0.1:8787** — or launch **CoolPilot** from your app launcher.
+Then launch **CoolPilot** from your app launcher, or run `coolpilot`: it opens in its own light window (WebKitGTK, no
+browser needed). **http://127.0.0.1:8787** works in any browser too, also at the same time.
 
 `install.sh` will:
 
@@ -163,16 +165,18 @@ Then open **http://127.0.0.1:8787** — or launch **CoolPilot** from your app la
 2. rebuild the UI if a recent Node is available (system, `mise`, `nvm`, `fnm`, `volta`, `asdf`),
    otherwise use the prebuilt one,
 3. copy the app to `/opt/coolpilot` and create a Python venv with Flask, Waitress and the Docker SDK,
-4. create a secret API token in `/etc/coolpilot/token`,
-5. install and enable the services (systemd units, or OpenRC init scripts on Alpine/Gentoo/Artix/...):
+4. install WebKitGTK for the CoolPilot window if it's missing, with your package manager (on Gentoo it only prints the
+   command, because compiling it takes hours). Skip this with `sudo ./install.sh --no-window`,
+5. create a secret API token in `/etc/coolpilot/token`,
+6. install and enable the services (systemd units, or OpenRC init scripts on Alpine/Gentoo/Artix/...):
    - `coolpilot` — the web panel (port **8787**, localhost only)
    - `coolpilot-boot` — re-applies your "apply at boot" profile and fan mode after boot
    - `coolpilot-resume` — re-applies after sleep, when the charger is plugged / unplugged, and
      whenever the performance mode changes from any source - Fn+F5, another tool, not just
      CoolPilot itself (via two udev rules; ASUS firmware reloads its own fan curves and power
      limits each time)
-6. copy the crash-test scripts to `~/crashdiag` (existing logs are left alone),
-7. add a "CoolPilot" launcher entry.
+7. copy the crash-test scripts to `~/crashdiag` (existing logs are left alone),
+8. add a "CoolPilot" launcher entry.
 
 ### Other tools that manage the same settings
 
@@ -211,6 +215,7 @@ on the next reboot (or use **Dashboard → Reset everything to default** first).
 The installer adds a `coolpilot` command:
 
 ```bash
+coolpilot                        # open the CoolPilot window
 coolpilot status                 # what the laptop is doing
 coolpilot stability on|off|toggle
 coolpilot mode silent|balanced|turbo|next
@@ -222,7 +227,8 @@ coolpilot alerts [on|off|test]   # desktop alerts: show, switch on/off, send a t
 coolpilot export [file]          # save all settings to a file (or print them)
 coolpilot import <file>          # restore settings from an exported file
 coolpilot bar                    # one-line JSON for status bars
-coolpilot open                   # open the web app in your browser
+coolpilot open [--browser]       # open the window, or use your browser instead
+coolpilot help                   # every command
 ```
 
 **Omarchy bar** — add to `bar.layout.right` in `~/.config/omarchy/shell.json`:
@@ -288,6 +294,7 @@ backend/                 Flask API, runs as root
     app.py               builds the app: security, routes, the built UI
     security.py          host check and API token
     cli.py               the `coolpilot` command
+    app_window.py        the CoolPilot window (GTK 3 + WebKitGTK)
     apply_boot.py        re-applies settings at boot and after sleep
     omo_agent.py         Omo Agent page
     wipe_files.py        Wipe files page: talks to the helper in wipe/

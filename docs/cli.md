@@ -5,6 +5,7 @@ The `coolpilot` command is installed to `/usr/local/bin/coolpilot`.
 ## Commands
 
 ```
+coolpilot                             # open the CoolPilot window
 coolpilot status                      # live sensor summary
 coolpilot stability on|off|toggle
 coolpilot mode silent|balanced|turbo|next
@@ -16,7 +17,8 @@ coolpilot alerts [on|off|test]
 coolpilot export [file]               # dump all settings
 coolpilot import <file>
 coolpilot bar                         # JSON for status bars (waybar, Omarchy bar)
-coolpilot open                        # open web UI in browser
+coolpilot open [--browser]            # open the window, or use a browser instead
+coolpilot help                        # list the commands
 ```
 
 ## Details
@@ -98,8 +100,11 @@ coolpilot import backup.json
 ```
 Restores settings from export. Shows warnings for mismatched hardware.
 
-### `coolpilot open`
-Opens `http://127.0.0.1:8787/` in browser:
+### `coolpilot` / `coolpilot open`
+Opens the CoolPilot window (`app_window.py`), or focuses it if it's already open. Keys: `F5` / `Ctrl+R` reload,
+`Ctrl` `+` / `-` / `0` zoom, `Ctrl+W` / `Ctrl+Q` close. Without a desktop (e.g. over SSH) it prints the address instead.
+
+With `--browser`, or when the window can't be shown (no WebKitGTK), it opens `http://127.0.0.1:8787/` in a browser:
 - Omarchy: `omarchy-launch-or-focus-webapp`
 - Chromium family: `--app=` window
 - Fallback: `xdg-open`

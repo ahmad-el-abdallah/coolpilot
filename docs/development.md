@@ -29,6 +29,12 @@ needed and nothing read from or written to your machine. Used for the screenshot
 cd frontend && npm run build && cd ../backend && uv run python tests/demo_server.py   # http://127.0.0.1:8790
 ```
 
+**The window** — run it on its own against any running server, such as the demo:
+
+```bash
+/usr/bin/python3 -I backend/coolpilot/app_window.py http://127.0.0.1:8790/   # --check: can this system show it?
+```
+
 **Continuous integration** — every push runs the backend tests on Python 3.9–3.14, type-checks and
 builds the UI (and checks the committed `frontend/dist` matches), runs shellcheck, and installs,
 uses and uninstalls CoolPilot in systemd containers of Ubuntu, Debian, Fedora, openSUSE and Arch,
@@ -132,6 +138,7 @@ __main__.py              starts the server, the recorder and the charge-limit wa
 app.py                   builds the Flask app: security, one blueprint per area, the built UI, error answers
 security.py              Host header check and API token
 cli.py                   the `coolpilot` command (stdlib only, talks to the running server)
+app_window.py            the CoolPilot window (GTK 3 + WebKitGTK); runs on the system Python as the desktop user
 apply_boot.py            run by coolpilot-boot and coolpilot-resume
 omo_agent.py             Omo Agent: status, models, opening its installer in the user's terminal
 wipe_files.py            Wipe files: starts coolpilot-wipe as the desktop user and talks to it

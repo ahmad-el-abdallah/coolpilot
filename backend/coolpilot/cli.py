@@ -3,6 +3,7 @@
 Talks to the local service on 127.0.0.1. Standard library only, so it runs from
 the service's venv without importing the rest of the app.
 
+    coolpilot                          open the CoolPilot window (same as: coolpilot open)
     coolpilot status [--json]          what the laptop is doing
     coolpilot bar                      one-line JSON for Omarchy's bar / Waybar
     coolpilot stability on|off|toggle
@@ -14,7 +15,8 @@ the service's venv without importing the rest of the app.
     coolpilot alerts [on|off|test]     desktop alerts (hot CPU, crashes, ...)
     coolpilot export [file]            save all settings to a file (default: print them)
     coolpilot import <file>            restore settings from an exported file
-    coolpilot open                     open the web app
+    coolpilot open [--browser]         open the CoolPilot window, or use a browser instead
+    coolpilot help                     this list
 """
 from __future__ import annotations
 
@@ -121,7 +123,8 @@ def bar_json(s: dict | None, error: str | None = None) -> dict:
 # --------------------------------------------------------------------------- #
 
 def cmd(argv: list[str]) -> int:
-    if not argv or argv[0] in ("-h", "--help", "help"):
+    argv = argv or ["open"]
+    if argv[0] in ("-h", "--help", "help"):
         print(__doc__.strip())
         return 0
     what, args = argv[0], argv[1:]
@@ -252,7 +255,14 @@ def cmd(argv: list[str]) -> int:
         return 0
 
     if what == "open":
-        _open_app_window(f"{BASE}/")
+        if args not in ([], ["--browser"]):
+            raise CliError("usage: coolpilot open [--browser]")
+        if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+            raise CliError(f"no desktop here to open a window on. The address is {BASE} (commands: coolpilot help)")
+        if os.geteuid() == 0 and os.environ.get("SUDO_USER"):
+            raise CliError("open it without sudo: coolpilot")
+        if args or not _open_window(f"{BASE}/"):
+            _open_in_browser(f"{BASE}/")
         return 0
 
     raise CliError(f"unknown command '{what}' (see: coolpilot help)")
@@ -263,8 +273,47 @@ APP_BROWSERS = ["chromium", "google-chrome-stable", "google-chrome", "brave", "b
                 "microsoft-edge-stable", "vivaldi-stable", "vivaldi"]
 
 
-def _open_app_window(url: str) -> None:
-    """Open the panel in its own window instead of a tab in a running browser.
+def _system_pythons() -> list[str]:
+    """Where the GTK bindings can be: they come with the distro's Python, never with the service's venv."""
+    found = ["/usr/bin/python3", shutil.which("python3")]
+    return [p for p in dict.fromkeys(found) if p and os.access(p, os.X_OK)]
+
+
+def _open_window(url: str) -> bool:
+    """Open CoolPilot's own window (app_window.py), or focus it if it's open. False if it can't be shown."""
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app_window.py")
+    for python in _system_pythons():
+        # -I: ignore the PYTHONPATH that the `coolpilot` command sets for the venv
+        window = subprocess.Popen([python, "-I", script, url], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, start_new_session=True)
+        if window.stdout.readline().strip() == b"ready":
+            return True
+        if window.wait() == 0:  # it was open already, and has been asked to come to the front
+            _focus_window()
+            return True
+    return False
+
+
+def _focus_window() -> None:
+    """On Wayland a window can't raise itself, so ask the compositor. (GNOME and KDE show "window is ready".)"""
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        commands = [["hyprctl", "dispatch", 'hl.dsp.focus({ window = "class:^coolpilot$" })'],  # Lua-based Hyprland
+                    ["hyprctl", "dispatch", "focuswindow", "class:^coolpilot$"]]                # older versions
+    elif os.environ.get("SWAYSOCK"):
+        commands = [["swaymsg", '[app_id="^coolpilot$"] focus']]
+    else:
+        return
+    for c in commands:
+        try:
+            r = subprocess.run(c, capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.TimeoutExpired):
+            return
+        if r.returncode == 0 and "error" not in r.stdout.lower():
+            return
+
+
+def _open_in_browser(url: str) -> None:
+    """Without WebKitGTK: open the panel in its own browser window instead of a tab.
 
     Omarchy: launch it as a web app, or focus the window if it's already open
     (Chromium names app windows <browser>-127.0.0.1__-<profile>). Elsewhere: any

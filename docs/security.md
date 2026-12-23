@@ -12,6 +12,11 @@
 - **Token injection**: Frontend page includes `<meta name="coolpilot-token" content="...">` for browser access
 - **CLI reads token** from the served HTML page (any local process can read it, web pages cannot)
 
+## The CoolPilot window
+
+`app_window.py` runs as the desktop user, never root, and loads the same page with the same token as a browser. It only
+shows the panel's own address: any other link opens in the user's browser.
+
 ## Host Header Check (DNS Rebinding Protection)
 
 ```python

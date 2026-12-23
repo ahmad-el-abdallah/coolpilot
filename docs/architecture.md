@@ -20,6 +20,15 @@ CoolPilot is a local web control panel for Linux laptops with a Flask backend an
 - No state management library — plain React hooks + direct API calls
 - Prebuilt `dist/` committed to repo (install needs no Node)
 
+### Window (GTK 3 + WebKitGTK)
+- `app_window.py` shows the same UI in a native window; the page still works in any browser
+- Runs as the **desktop user**, started by `coolpilot` / `coolpilot open` and the launcher entry
+- Runs on the **system** Python (`/usr/bin/python3 -I`), because PyGObject comes from distro packages, not the venv. So it
+  imports nothing from the rest of the app
+- `cli.py` waits for it to print `ready`; if it exits with an error first, `cli.py` opens a browser instead
+- Why WebKitGTK: it is a system package on every supported distro, while Electron and Qt WebEngine each bring Chromium, and
+  a native UI would mean maintaining all 20 pages twice. GTK 3 rather than 4 because every supported distro has that build
+
 ### Init Systems (Dual Support)
 - **systemd**: 3 units + 1 udev rules file
 - **OpenRC**: 3 init scripts + 1 udev rules file + elogind sleep hook

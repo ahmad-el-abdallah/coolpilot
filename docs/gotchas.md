@@ -154,6 +154,15 @@ omarchy restart shell
 ```
 
 
+## CoolPilot window (`app_window.py`)
+
+- **Hardware acceleration is off on purpose.** With it, WebKitGTK opens the NVIDIA GPU and keeps it awake while the window
+  is open, and uses more memory (about 370 MB instead of 250 MB). Without it the Dashboard costs about 2.5% of one core.
+- **Pin `Gdk` as well as `Gtk`.** Where GTK 3 and 4 are both installed, importing `Gdk` unpinned loads version 4 and then
+  `Gtk` 3.0 fails.
+- **A Wayland window can't raise itself**, so opening CoolPilot again asks Hyprland or Sway to focus it (`cli.py`).
+- **Dark mode comes from the desktop portal.** GTK 3 doesn't follow the desktop's light / dark choice by itself.
+
 ## Known bugs
 
 None at the moment. List here what is found but not fixed yet.

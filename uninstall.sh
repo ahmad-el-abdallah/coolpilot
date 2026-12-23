@@ -24,6 +24,7 @@ rm -f /usr/local/bin/coolpilot
 USER_HOME=$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)
 rm -f "$USER_HOME/.local/share/applications/coolpilot.desktop" "$USER_HOME/.local/share/applications/tuf-control.desktop"
 rm -f "$USER_HOME/.local/share/icons/hicolor/256x256/apps/coolpilot.png" "$USER_HOME/.local/share/icons/hicolor/scalable/apps/coolpilot.svg"
+rm -rf "$USER_HOME/.local/share/coolpilot" "$USER_HOME/.cache/coolpilot"   # what the window remembers (WebKitGTK itself stays)
 read -rp "Also delete saved profiles in /etc/coolpilot? [y/N] " a
 [[ $a == [yY] ]] && rm -rf /etc/coolpilot
 read -rp "Also delete black-box recordings and history in /var/lib/coolpilot? [y/N] " a

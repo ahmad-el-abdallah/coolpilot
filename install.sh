@@ -3,6 +3,7 @@
 #
 #   sudo ./install.sh          install or update
 #   ./install.sh --check       only check this system (no changes, no root needed)
+#   sudo ./install.sh --no-window    don't install WebKitGTK; CoolPilot then opens in your browser
 #
 # Works on any systemd distro (Arch, Debian/Ubuntu, Fedora, openSUSE, ...) and
 # any OpenRC distro (Alpine, Gentoo, Artix, Devuan, ...).
@@ -12,7 +13,14 @@ SRC=$(cd "$(dirname "$0")" && pwd)
 DEST=/opt/coolpilot
 PORT=8787
 CHECK_ONLY=false
-[[ ${1:-} == --check ]] && CHECK_ONLY=true
+WANT_WINDOW=true
+for arg in "$@"; do
+  case $arg in
+    --check) CHECK_ONLY=true ;;
+    --no-window) WANT_WINDOW=false ;;
+    *) echo "unknown option: $arg (use --check or --no-window)"; exit 1 ;;
+  esac
+done
 
 red() { printf '\e[31m%s\e[0m\n' "$*"; }
 yel() { printf '\e[33m%s\e[0m\n' "$*"; }
@@ -44,6 +52,15 @@ if [[ -r /etc/os-release ]]; then
     *" gentoo "*) DISTRO=gentoo ;;
   esac
 fi
+# what the CoolPilot window needs: GTK 3, WebKitGTK and their Python bindings
+case "$DISTRO" in
+  arch)   WINDOW_PKGS=(python-gobject webkit2gtk-4.1) ;;
+  debian) WINDOW_PKGS=(python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1) ;;
+  fedora) WINDOW_PKGS=(python3-gobject gtk3 webkit2gtk4.1) ;;
+  suse)   WINDOW_PKGS=(python3-gobject python3-gobject-Gdk typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_1) ;;
+  alpine) WINDOW_PKGS=(py3-gobject3 gtk+3.0 webkit2gtk-4.1) ;;
+  *)      WINDOW_PKGS=() ;;   # Gentoo would compile WebKit for hours: only a hint
+esac
 hint() {  # hint <what> : distro-specific install command
   case "$DISTRO:$1" in
     arch:python)   echo "sudo pacman -S --needed python" ;;
@@ -58,6 +75,13 @@ hint() {  # hint <what> : distro-specific install command
     suse:tools)    echo "sudo zypper install stress-ng glmark2" ;;
     alpine:tools)  echo "sudo apk add stress-ng glmark2" ;;
     gentoo:tools)  echo "sudo emerge sys-apps/stress-ng media-libs/glmark2" ;;
+    arch:window)   echo "sudo pacman -S --needed ${WINDOW_PKGS[*]}" ;;
+    debian:window) echo "sudo apt install ${WINDOW_PKGS[*]}" ;;
+    fedora:window) echo "sudo dnf install ${WINDOW_PKGS[*]}" ;;
+    suse:window)   echo "sudo zypper install ${WINDOW_PKGS[*]}" ;;
+    alpine:window) echo "sudo apk add ${WINDOW_PKGS[*]}" ;;
+    gentoo:window) echo "sudo emerge dev-python/pygobject net-libs/webkit-gtk:4.1   (with USE=introspection; this compiles for a long time)" ;;
+    *:window)      echo "install WebKitGTK 4.1 for GTK 3 and PyGObject with your package manager" ;;
     *:python)      echo "install Python 3.9+ with the venv module" ;;
     *:tools)       echo "install stress-ng and glmark2 with your package manager" ;;
   esac
@@ -112,6 +136,12 @@ elif [[ -f $SRC/frontend/dist/index.html ]]; then
 else
   bad "no prebuilt UI and no Node 20.19+/22.12+ to build it — install Node from https://nodejs.org"; FATAL=1
 fi
+
+# ------------------------------------------------------------------ the CoolPilot window (optional: a browser works too)
+window_ok() { /usr/bin/python3 -I "$SRC/backend/coolpilot/app_window.py" --check >/dev/null 2>&1; }
+if window_ok; then ok "CoolPilot window (WebKitGTK)"
+elif $WANT_WINDOW && ((${#WINDOW_PKGS[@]})); then warn "WebKitGTK for the CoolPilot window is missing — the installer adds it (${WINDOW_PKGS[*]})"
+else warn "no WebKitGTK — CoolPilot will open in your browser. For its own window:  $(hint window)"; fi
 
 # ------------------------------------------------------------------ the laptop
 if [[ -e /sys/firmware/acpi/platform_profile ]]; then ok "performance modes (platform_profile)"; else warn "no platform_profile — performance mode switching unavailable"; fi
@@ -221,6 +251,21 @@ else
   warn "cmake or g++ not found: the Wipe files page stays off (install cmake, a C++ compiler and Qt 6 base, then run this again)"
 fi
 
+if $WANT_WINDOW && ((${#WINDOW_PKGS[@]})) && ! window_ok; then
+  echo "==> Installing WebKitGTK for the CoolPilot window (${WINDOW_PKGS[*]})"
+  PKG_LOG=$(mktemp)
+  case "$DISTRO" in
+    arch)   pacman -S --needed --noconfirm "${WINDOW_PKGS[@]}" ;;
+    debian) export DEBIAN_FRONTEND=noninteractive
+            apt-get install -y "${WINDOW_PKGS[@]}" || { apt-get update && apt-get install -y "${WINDOW_PKGS[@]}"; } ;;
+    fedora) dnf install -y "${WINDOW_PKGS[@]}" ;;
+    suse)   zypper -n install "${WINDOW_PKGS[@]}" ;;
+    alpine) apk add "${WINDOW_PKGS[@]}" ;;
+  esac >"$PKG_LOG" 2>&1 || true   # not fatal: the browser still works
+  if window_ok; then ok "installed"; rm -f "$PKG_LOG"
+  else warn "that didn't work, so CoolPilot will open in your browser. Try:  $(hint window)   (log: $PKG_LOG)"; fi
+fi
+
 echo "==> coolpilot command (/usr/local/bin/coolpilot)"
 cat > /usr/local/bin/coolpilot <<'CLI'
 #!/bin/sh
@@ -277,10 +322,10 @@ runuser -u "$USER_NAME" -- mkdir -p "$APPS" "$ICONS/256x256/apps" "$ICONS/scalab
 install -m 644 -o "$USER_NAME" -g "$USER_GROUP" "$SRC/frontend/public/icon.png" "$ICONS/256x256/apps/coolpilot.png"
 install -m 644 -o "$USER_NAME" -g "$USER_GROUP" "$SRC/frontend/public/icon.svg" "$ICONS/scalable/apps/coolpilot.svg"
 runuser -u "$USER_NAME" -- gtk-update-icon-cache -q "$ICONS" 2>/dev/null || true
-# don't add a second launcher if the user already made one (e.g. an Omarchy web app)
+# Without its own window, don't add a second launcher if the user already made one (e.g. an Omarchy web app)
 others=()
 for f in "$APPS"/*.desktop; do [[ -e $f && $f != "$APPS/coolpilot.desktop" ]] && others+=("$f"); done
-if ((${#others[@]})) && grep -qs "127.0.0.1:$PORT\|localhost:$PORT" "${others[@]}"; then
+if ! window_ok && ((${#others[@]})) && grep -qs "127.0.0.1:$PORT\|localhost:$PORT" "${others[@]}"; then
   rm -f "$APPS/coolpilot.desktop"
   echo "   (you already have a launcher for http://127.0.0.1:$PORT - not adding another)"
 else
@@ -293,6 +338,8 @@ Icon=coolpilot
 Terminal=false
 Type=Application
 Categories=System;Settings;
+StartupNotify=true
+StartupWMClass=coolpilot
 DESKTOP
   chown "$USER_NAME:$USER_GROUP" "$APPS/coolpilot.desktop"
 fi
@@ -300,7 +347,7 @@ fi
 up() { "$PYTHON" -c "import urllib.request as u; u.urlopen('http://127.0.0.1:$PORT/', timeout=2)" 2>/dev/null; }
 for _ in $(seq 30); do up && break; sleep 0.5; done
 if up; then
-  grn "✅ CoolPilot is running: http://127.0.0.1:$PORT"
+  grn "✅ CoolPilot is running. Open it from your app launcher, with the command 'coolpilot', or at http://127.0.0.1:$PORT"
 elif [[ $INIT == systemd ]]; then
   red "⚠️  The service didn't answer yet. Check:  journalctl -u coolpilot -n 50"
 else
