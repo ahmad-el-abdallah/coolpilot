@@ -4,7 +4,7 @@ import { Badge, Button, Card, IconButton, Modal } from '../components/ui'
 import { WipePicker } from '../components/WipePicker'
 import { usePoll, useToast } from '../hooks'
 import {
-  OUTCOME_LABEL, driveKind, driveName, driveWarnings, duration, folderOf, itemDetails, itemWarnings, list,
+  ENCRYPTED_NOTE, OUTCOME_LABEL, driveKind, driveName, driveWarnings, duration, folderOf, itemDetails, itemWarnings, list,
   nameOf, outcome, plural, problemLines, resultReason, seconds, size, spaceHeading, spaceLines,
 } from './wipeText'
 
@@ -299,6 +299,7 @@ export function WipeFiles() {
           ))}
         </div>
         <p className="muted" style={{ marginTop: 10 }}>
+          Encrypted drives (LUKS, VeraCrypt) protect deleted data best: without the key it is unreadable, so "Cleaned" matters less there.
           Wiping never reaches backups, cloud copies, snapshots, thumbnails, app caches or remapped sectors. Before you sell or give away an SSD, use the drive's own secure erase.
           The helper runs as {st.user ? <b>{st.user}</b> : 'your desktop user'}, never as root.
         </p>
@@ -399,6 +400,7 @@ function Row({ it, result, done, editable, onRemove }: {
         {editable && <IconButton icon="×" label="Take it off the list; the file is left alone" onClick={onRemove} />}
       </div>
       {reason && <p className="wipe-reason muted">{reason}</p>}
+      {!it.scanning && !it.blocked && it.drive?.encrypted && <p className="wipe-reason muted">{ENCRYPTED_NOTE}</p>}
       {lines.map((l, i) => <p key={i} className="wipe-warn">{l}</p>)}
       {hidden.length > 0 && (
         <details className="wipe-hidden-files">

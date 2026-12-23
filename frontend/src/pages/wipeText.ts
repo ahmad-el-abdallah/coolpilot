@@ -104,11 +104,15 @@ export function driveKind(d: WipeDriveEntry): string {
   }
 }
 
+/** What encryption changes, said once and the same everywhere: for a file or a drive on LUKS or VeraCrypt. */
+export const ENCRYPTED_NOTE = 'This drive is encrypted (LUKS or VeraCrypt). Encryption is the best protection for deleted data: without the key, what is left on the drive is unreadable, so "Cleaned" matters less here. That only holds while the drive is locked. Before you sell or give it away, use the drive\'s own secure erase.'
+
 export function driveWarnings(d: WipeDriveEntry): string[] {
   const lines = [`Writes up to ${size(Math.max(0, d.free - d.reserve))} of random data, then deletes it again.`]
   if (d.system) lines.push(`Keeps ${size(d.reserve)} free so the desktop keeps working.`)
   if (d.media === 'ssd' || d.media === 'flash') lines.push('Fills the whole drive once, which wears flash memory a little. Do it only now and then.')
   if (d.filesystem === 'btrfs') lines.push("Snapshots keep their own copies of old files, and this doesn't remove them.")
+  if (d.encrypted) lines.push(ENCRYPTED_NOTE)
   lines.push("Can't reach small file remnants, old names in the filesystem's own records, or an SSD's hidden spare area.")
   return lines
 }
