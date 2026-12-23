@@ -35,8 +35,8 @@ uses and uninstalls CoolPilot in systemd containers of Ubuntu, Debian, Fedora, o
 and in an Alpine/OpenRC container (`ci/distro-test.sh`, run against both `ci/Dockerfile` and
 `ci/Dockerfile.openrc`). The optional Wipe files helper (`wipe/`) is built and tested on **one** distro only,
 Arch (`ci/wipe-test.sh`, job `wipe-helper`): ctest plus the helper-backed pytest file, as a normal user in a
-`--privileged --tmpfs /tmp` container (the free-space tests need an unprivileged user namespace). It can be run locally
-with `podman run --rm --privileged --tmpfs /tmp -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/wipe-test.sh`.
+`--privileged --tmpfs /tmp:exec` container (Docker mounts tmpfs noexec, and the tests run from it) (the free-space tests need an unprivileged user namespace). It can be run locally
+with `podman run --rm --privileged --tmpfs /tmp:exec -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/wipe-test.sh`.
 
 ## How it works
 

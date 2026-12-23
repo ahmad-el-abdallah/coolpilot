@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Builds and tests the "Wipe files" helper (wipe/) on Arch Linux. Run as root inside
 # an archlinux container started with --privileged (the free-space tests use an
-# unprivileged user namespace, which the default container profile blocks; --tmpfs /tmp
+# unprivileged user namespace, which the default container profile blocks; --tmpfs /tmp:exec
 # because the tests expect the plain filesystem a desktop has, not an overlay):
-#   docker run --rm --privileged --tmpfs /tmp -v "$PWD:/src:ro" archlinux:latest bash /src/ci/wipe-test.sh
+#   docker run --rm --privileged --tmpfs /tmp:exec -v "$PWD:/src:ro" archlinux:latest bash /src/ci/wipe-test.sh
 # The helper refuses to run as root, so everything after the packages runs as a user.
 # The helper is optional in CoolPilot and the other distros don't build it.
 set -euo pipefail
