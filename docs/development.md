@@ -23,7 +23,7 @@ cd backend && COOLPILOT_PORT=8788 COOLPILOT_CONFIG_DIR=/tmp/coolpilot-conf uv ru
 ```
 
 **Demo server** — the whole app with example data (a month of history, crashes, alerts), no hardware
-needed and nothing read from or written to your machine. Used for the screenshots above:
+needed and nothing read from or written to your machine. Used for the screenshots in the README:
 
 ```bash
 cd frontend && npm run build && cd ../backend && uv run python tests/demo_server.py   # http://127.0.0.1:8790
@@ -61,11 +61,11 @@ already re-apply synchronously) - the kernel only emits the event when the value
 so a same-value re-apply doesn't loop.
 
 The one exception: touchpad/mouse sensitivity isn't sysfs at all — it's owned by whichever desktop
-session is logged in, so `coolpilot/desktop.py` reaches into that user's own D-Bus bus / compositor
-socket (the same way `alerts.py` delivers a desktop notification) to read and set it. See
-`coolpilot/hw/pointer.py`.
+session is logged in, so `coolpilot/desktop/session.py` reaches into that user's own D-Bus bus / compositor
+socket (the same way `monitoring/alerts.py` delivers a desktop notification) to read and set it. See
+`coolpilot/desktop/pointer.py`.
 
-Monitor arrangement (`coolpilot/hw/monitors.py`) and the workspace switcher (`coolpilot/hw/workspaces.py`)
+Monitor arrangement (`coolpilot/desktop/monitors.py`) and the workspace switcher (`coolpilot/desktop/workspaces.py`)
 reach into the session the same way, Hyprland only (no Sway/GNOME/KDE/X11 branch, unlike pointer.py).
 Monitors persist into `~/.config/hypr/monitors.lua` (`hl.monitor({...})` calls - the same native-Lua
 mechanism `input.lua` already uses) with the same backup/reload/rollback safety net as
@@ -77,14 +77,14 @@ comma-separated form; and a monitor's enabled state needs an explicit `disabled 
 every time (`mode = "disable"`, the classic `.conf` syntax, is rejected, and Hyprland remembers the
 disabled state across calls that don't mention the field at all).
 
-Night Light (`coolpilot/hw/nightlight.py`) drives Hyprland's `hyprsunset` daemon, a separate
+Night Light (`coolpilot/desktop/night_light.py`) drives Hyprland's `hyprsunset` daemon, a separate
 process from Hyprland itself with its own plain config format: `~/.config/hypr/hyprsunset.conf`
 holds one or more `profile { time = HH:MM; identity = true | temperature = N }` blocks, and
 `hyprctl hyprsunset <request>` is a live IPC path (`temperature <N>` sets it, bare `temperature`
 queries it, `identity` turns the filter off) that never touches that file. Unlike monitors.lua,
 hyprsunset has no reload command - the file is only read at process startup - so CoolPilot is the
 only source of truth for mode/schedule (hyprsunset can't report either back, same situation as
-`keyboard_rgb.py`), replayed by `nightlight.enforce()` at boot/resume. It isn't started by default:
+`keyboard_rgb.py`), replayed by `night_light.enforce()` at boot/resume. It isn't started by default:
 CoolPilot launches it detached (`setsid uwsm-app -- hyprsunset`, the same way Omarchy's own
 `omarchy-toggle-nightlight` does) when needed, and resends a temperature until it actually sticks
 (a freshly-started daemon briefly re-applies its own config-file default and can silently override
@@ -110,7 +110,7 @@ Omarchy's own shipped default block kept competing with CoolPilot's schedule at 
 otherwise - so any profile block outside CoolPilot's marked region gets commented out (backed up
 first) whenever mode isn't "off".
 
-Crash/boot history (`diag.crash_history()`) normally comes from `journalctl`. On a system with no
+Crash/boot history (`crash_diagnostics.crash_history()`) normally comes from `journalctl`. On a system with no
 systemd-journald (OpenRC: Alpine, Gentoo, Artix, Devuan...) it falls back to the black box's own
 data instead (`blackbox.boots_from_samples()`): a boot with no "clean shutdown" marker - written by
 a SIGTERM handler every init system triggers before a real shutdown/reboot, see
@@ -123,29 +123,115 @@ and the last 2 minutes before every crash forever — a few MB in total.
 
 ## Project layout
 
+The [README](../README.md#project-structure) has the short version and the naming rules.
+
+### Backend (`backend/coolpilot/`)
+
 ```
-backend/            Flask API (Python)
-  coolpilot/app.py          routes + serving the built UI
-  coolpilot/security.py     host check + token
-  coolpilot/hw/             sysfs settings whitelist, sensors, fans, GPU, keyboard RGB
-  coolpilot/desktop.py      reach into a logged-in user's session (D-Bus, compositor) from root
-  coolpilot/hw/pointer.py   touchpad/mouse sensitivity per desktop (Hyprland, Sway, GNOME, KDE, X11)
-  coolpilot/hw/monitors.py   Hyprland monitor arrangement (position/resolution/primary/mirror) -> monitors.lua
-  coolpilot/hw/workspaces.py Hyprland workspace switch/move windows, live only, nothing persisted
-  coolpilot/hw/nightlight.py Hyprland night light (blue-light filter) via hyprsunset -> hyprsunset.conf, Off/Permanent/Schedule
-  coolpilot/profiles.py     profiles, apply order, boot / resume re-apply, factory reset
-  coolpilot/stability.py    configurable Stability mode
-  coolpilot/fanmode.py      Default / Stability / Custom fan mode that sticks
-  coolpilot/diag.py         crash tests + crash history
-  coolpilot/blackbox.py     always-on recorder, history store, crash capture
-  coolpilot/report.py       repair report
-  coolpilot/alerts.py       desktop alerts (checks + delivery to each user's desktop)
-  coolpilot/backup.py       settings export / import
-  tests/              pytest suite against a fake sysfs tree, plus demo_server.py
-frontend/           React + TypeScript + Vite UI
+__main__.py              starts the server, the recorder and the charge-limit watcher
+app.py                   builds the Flask app: security, one blueprint per area, the built UI, error answers
+security.py              Host header check and API token
+cli.py                   the `coolpilot` command (stdlib only, talks to the running server)
+apply_boot.py            run by coolpilot-boot and coolpilot-resume
+omo_agent.py             Omo Agent: status, models, opening its installer in the user's terminal
+wipe_files.py            Wipe files: starts coolpilot-wipe as the desktop user and talks to it
+
+routes/                  the /api URLs; they read the request, call the modules below and answer in JSON
+  json_api.py            the request's JSON and the error format, shared by every route
+  hardware.py            sensors, settings, fan curves, keyboard backlight
+  desktop.py             pointer speed, monitors, workspaces, night light, desktop GPU
+  tuning.py              profiles, Stability mode, charge to 100% once, backup, factory reset
+  monitoring.py          processes, crash tests, black box, history, repair report, alerts
+  docker.py  omo_agent.py  wipe_files.py
+  system.py              model and warranty, and the light status the bar widget and CLI poll
+
+hw/                      the hardware
+  sysfs.py               the whitelist of settings: the only things that can be written
+  sensors.py             temperatures, clocks, usage, fans, battery
+  fans.py                ASUS custom fan curves and the presets
+  gpu.py                 NVIDIA status, without waking a sleeping GPU
+  keyboard_rgb.py        keyboard color, effect and speed
+  device.py              the laptop's name and CPU
+
+desktop/                 the logged-in user's session, reached from the root service
+  session.py             finds the session and runs commands in it (D-Bus, compositor)
+  target_user.py         the user CoolPilot was installed for
+  hyprland.py            finds the running Hyprland and calls hyprctl
+  monitors.py            monitor arrangement (Hyprland) -> monitors.lua
+  workspaces.py          switch workspaces, move windows (Hyprland)
+  night_light.py         blue-light filter via hyprsunset -> hyprsunset.conf
+  pointer.py             touchpad/mouse speed (Hyprland, Sway, GNOME, KDE, X11), input.lua
+  gpu_mode.py            which GPU draws the desktop
+
+tuning/                  how the laptop is set up
+  config_store.py        reads and writes the JSON files in /etc/coolpilot
+  profiles.py            profiles, apply order, boot / resume re-apply, factory reset
+  stability.py           configurable Stability mode
+  fan_mode.py            Default / Stability / Performance / Custom fan mode that sticks
+  charge_limit.py        the charge limit put back at boot, and "charge to 100% once"
+  backup.py              settings export / import
+
+monitoring/              what the laptop is doing and has done
+  blackbox.py            always-on recorder, history store, crash capture
+  alerts.py              desktop alerts: checks, and delivery to each user's desktop
+  processes.py           memory use per process, freeing cached memory
+  crash_diagnostics.py   crash tests and crash history
+  repair_report.py       the report for the service center
+  conflicting_services.py  asusd, TLP and others that undo CoolPilot's changes
+
+docker_engine/           Docker
+  connection.py          the Python SDK when it is installed, else the `docker` command
+  containers.py          list, start / stop / remove, limits, logs, commands inside
+  container_details.py   what the detail drawer shows
+  stats.py  images.py  networks.py  volumes.py
+  system.py              disk use and clean-up
+  daemon.py              the Docker service: running, starts at boot
+```
+
+`backend/tests/` has one `test_<feature>.py` per feature, on the fake sysfs tree that `conftest.py` builds, plus
+`demo_server.py`.
+
+### Frontend (`frontend/src/`)
+
+```
+main.tsx                 mounts the app
+styles.css               all styles
+app/
+  pages.tsx              every page: id (its URL), label, icon, search keywords, component; and the sidebar sections
+  App.tsx                sidebar, page switching, toasts, shared settings
+  searchItems.ts         what Ctrl+K can find
+  SearchPalette.tsx  icons.tsx
+features/                each folder has its pages (<Name>Page.tsx), their parts and a types.ts
+  dashboard/             Dashboard
+  power/                 Stability mode, Power & CPU, Fans, GPU
+  devices/               Battery & Display, Input & Keyboard, Displays, Workspaces, Night Light
+  docker/                Docker: one file per tab, the detail drawer, and hooks for the container list and drawer
+  omo-agent/             Omo Agent
+  processes/             Processes
+  wipe-files/            Wipe files: trash, find deleted files, free space, and its texts (wipeText.ts)
+  profiles/              Profiles & backup
+  alerts/                Alerts
+  diagnostics/           History & black box, Repair report, Crash diagnostics
+  system/                System & warranty
+shared/
+  api/client.ts          every request goes through here (adds the token)
+  api/types.ts           answers used by several features
+  hooks.ts               polling, sensor history, settings, toasts
+  format.ts              numbers, dates, labels
+  applyResults.ts        turns the result of applying settings into one sentence
+  components/            Button, Card, Modal, Toggle, SettingControl, ... (import them from its index.ts)
+```
+
+The Docker page keeps the state of all its tabs in `DockerPage.tsx` and its hooks, so switching tabs loses nothing.
+There are two dialogs on purpose: `EscapeModal` closes with Esc, `Modal` does not.
+
+### The rest
+
+```
+wipe/               C++ (Qt Core) helper for the Wipe files page, with its own README
 crashdiag/          standalone crash-test script
-systemd/            service units + udev rule (systemd distros)
-openrc/             init scripts + udev rule + elogind sleep hook (OpenRC distros)
+systemd/            3 service units + udev rules (systemd distros)
+openrc/             3 init scripts + udev rules + elogind sleep hook (OpenRC distros)
 ci/                 wipe-test.sh builds and tests the wipe helper on Arch; install test on Ubuntu, Debian, Fedora, openSUSE, Arch and Alpine/OpenRC (GitHub Actions)
 install.sh / uninstall.sh   detect systemd vs OpenRC and install the matching one
 ```

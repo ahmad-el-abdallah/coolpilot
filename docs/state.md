@@ -7,7 +7,7 @@
 | `config.json` | Current settings (fan_mode, charge_limit_boot, boot_profile, active_profile, stability_on, etc.) |
 | `profiles.json` | User-saved profiles (name, description, settings, fans, created timestamp) |
 | `stability.json` | Stability mode config (only user changes stored; recommended values in code) |
-| `token` | API auth token (32-char URL-safe, mode 0600) |
+| `token` | API auth token (32 random bytes, URL-safe, mode 0600) |
 
 ### config.json Example
 ```json
@@ -87,7 +87,7 @@ CREATE TABLE shutdowns (
 ### Shutdown Handler
 
 ```python
-# blackbox.py
+# monitoring/blackbox.py
 def install_shutdown_handler():
     signal.signal(signal.SIGTERM, _on_sigterm)
 
@@ -96,4 +96,5 @@ def _on_sigterm(signum, frame):
     os._exit(0)
 ```
 
-Every init system sends SIGTERM before real shutdown/reboot (not service restart).
+Every init system sends SIGTERM before a real shutdown/reboot. Restarting the service sends it too, which hides a later
+freeze on systems without journald (see [known bugs](gotchas.md#known-bugs)).

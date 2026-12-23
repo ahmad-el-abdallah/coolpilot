@@ -23,7 +23,7 @@ All pages accessible via sidebar navigation or `Ctrl+K` search.
 - Each item: enable/disable, customize value, see recommended
 - **Live apply**: changes take effect immediately while Stability is on
 - **Disable item** → restores pre-Stability value
-- **Fans**: enable/disable + choose preset (stability/silent/balanced/cool/max)
+- **Fans**: enable/disable + choose preset (stability/silent/balanced/performance/cool/max)
 - **Boot toggle**: apply Stability at startup
 - **Status badges**: applied / different / off / firmware / unsupported
 
@@ -44,8 +44,8 @@ All pages accessible via sidebar navigation or `Ctrl+K` search.
 **Custom fan curves** (ASUS hwmon `asus_custom_fan_curve`):
 - **2 fans**: CPU fan, GPU fan
 - **8-point curves**: temp (°C) vs PWM (0-255), must be monotonic
-- **Presets**: stability, silent, balanced, cool, max
-- **Modes**: Default (factory), Stability (anti-freeze), Custom (user)
+- **Presets**: stability, silent, balanced, performance, cool, max
+- **Modes**: Default (factory), Stability (anti-freeze), Performance (faster, for long heavy loads), Custom (user)
 - **Visual editor**: drag points, real-time preview
 - **Reset** → factory curves
 
@@ -108,7 +108,7 @@ All pages accessible via sidebar navigation or `Ctrl+K` search.
 
 ---
 
-## 11. Processes (NEW)
+## 11. Processes
 **Memory process viewer & cache cleaner**:
 - **Table**: PID, Name, RSS (GB), %MEM, Command (sortable, filterable)
 - **Swap info**: used/total/free + percentage

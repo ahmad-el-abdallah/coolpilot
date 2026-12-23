@@ -8,23 +8,24 @@
 ## Authentication
 
 - **Token-based**: Every `/api` request requires `X-CoolPilot-Token` header
-- **Token generation**: 32-char URL-safe, created at install into `/etc/coolpilot/token` (mode 0600)
+- **Token generation**: 32 random bytes, URL-safe, created at install into `/etc/coolpilot/token` (mode 0600)
 - **Token injection**: Frontend page includes `<meta name="coolpilot-token" content="...">` for browser access
 - **CLI reads token** from the served HTML page (any local process can read it, web pages cannot)
 
 ## Host Header Check (DNS Rebinding Protection)
 
 ```python
-# security.py
+# security.py (shortened)
 def install(app, token):
+    hosts = allowed_hosts()  # 127.0.0.1:8787, localhost:8787 and COOLPILOT_EXTRA_HOSTS
+
     @app.before_request
-    def check_host():
-        host = request.headers.get("Host", "")
-        if not (host.startswith("127.0.0.1:") or host.startswith("localhost:")):
-            return jsonify({"error": "forbidden"}), 403
+    def _guard():
+        if request.host not in hosts:
+            abort(403, "host not allowed")
 ```
 
-Rejects requests with non-localhost Host headers.
+Rejects requests with any other Host header. The check is on the whole app, so it covers every blueprint in `routes/`.
 
 ## Wipe files runs as the desktop user
 

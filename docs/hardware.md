@@ -13,13 +13,14 @@
 
 ## Non-Sysfs Hardware Access
 
-These features reach into the user's desktop session via D-Bus / compositor socket (`desktop.py`):
+These features reach into the user's desktop session via D-Bus / compositor socket (`desktop/session.py`):
 
-- **Touchpad/mouse sensitivity** — `hw/pointer.py` (Hyprland, Sway, GNOME, KDE, X11)
-- **Monitor arrangement** — `hw/monitors.py` (Hyprland only, Lua config)
-- **Workspaces** — `hw/workspaces.py` (Hyprland only, live `hyprctl dispatch`)
-- **Night light** — `hw/nightlight.py` (hyprsunset daemon + config)
-- **Processes** — `hw/processes.py` (reads `/proc/*/status`, drops caches via `/proc/sys/vm/drop_caches`)
+- **Touchpad/mouse sensitivity** — `desktop/pointer.py` (Hyprland, Sway, GNOME, KDE, X11)
+- **Monitor arrangement** — `desktop/monitors.py` (Hyprland only, Lua config)
+- **Workspaces** — `desktop/workspaces.py` (Hyprland only, live `hyprctl dispatch`)
+- **Night light** — `desktop/night_light.py` (hyprsunset daemon + config)
+
+Processes (`monitoring/processes.py`) need neither: they are read from `/proc/*/status`, and caches are dropped via `/proc/sys/vm/drop_caches`.
 
 ## Whitelisted Settings (`hw/sysfs.py::SETTINGS`)
 
@@ -58,7 +59,7 @@ Ranges change dynamically:
 ## Desktop Session Access
 
 ```python
-# desktop.py
+# desktop/session.py
 def run_as_user(uid: int, rundir: str, cmd: list[str], ...):
     env = {
         "XDG_RUNTIME_DIR": rundir,
@@ -69,4 +70,4 @@ def run_as_user(uid: int, rundir: str, cmd: list[str], ...):
     # runs as user when root (subprocess with user/gid)
 ```
 
-Used by: `alerts.py` (notifications), `pointer.py` (input speed), `monitors.py`, `workspaces.py`, `nightlight.py`
+Used by: `monitoring/alerts.py` (notifications), `wipe_files.py` (the wipe helper) and every module in `desktop/`
