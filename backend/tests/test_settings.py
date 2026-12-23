@@ -59,3 +59,15 @@ def test_locked_setting_direct_change_explains(client):
     assert r.status_code == 400 and "plug in the charger" in r.get_json()["error"]
     s = {x["key"]: x for x in client.get("/api/settings").get_json()}
     assert s["gpu_dynamic_boost"]["locked"] is True and s["ppt_pl1"]["locked"] is False
+
+
+def test_bad_input_is_the_callers_mistake(client):
+    for r in (client.get("/api/processes?limit=many"), client.get("/api/processes?limit=-1"),
+              client.post("/api/alerts", json=[1, 2]), client.post("/api/stability", json="on"),
+              client.post("/api/alerts", json={"items": [1]}), client.post("/api/stability/reset", json={"key": [1]}),
+              client.post("/api/stability/config", json={"items": 5}), client.post("/api/stability/config", json={"fans": "x"}),
+              client.post("/api/docker/images/prune", json={"filters": 5}),
+              client.post("/api/docker/containers/x/exec", json={"cmd": 5})):
+        assert r.status_code == 400 and r.get_json()["error"]
+    assert client.get("/api/processes?limit=1").status_code == 200
+    assert client.post("/api/stability", data="{broken", content_type="application/json").status_code == 200

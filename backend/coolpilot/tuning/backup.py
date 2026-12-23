@@ -1,6 +1,6 @@
 """Export / import CoolPilot's settings as one JSON file: saved profiles, the
-Stability mode setup and preferences (boot profile, fan mode, alerts, black box,
-warranty and repair-report notes). Useful after reinstalling, on another distro
+Stability mode setup and preferences (boot profile, fan mode, charge limit,
+keyboard lighting, night light, alerts, black box, warranty and repair-report notes). Useful after reinstalling, on another distro
 or another laptop.
 
 Values are checked for type, not against this laptop's live ranges: they're
@@ -12,16 +12,17 @@ from __future__ import annotations
 
 import time
 
-from ..hw import fans, sysfs
+from ..desktop import night_light
+from ..hw import fans, keyboard_rgb, sysfs
 from ..hw.device import device_name
 from ..monitoring import alerts
-from . import config_store, fan_mode, profiles, stability
+from . import charge_limit, config_store, fan_mode, profiles, stability
 
 FORMAT = "coolpilot-backup"
 VERSION = 1
 PARTS = ("profiles", "stability", "preferences")
 PREFERENCE_KEYS = ("boot_profile", "active_profile", "stability_on", "fan_mode", "fan_custom",
-                   "blackbox", "alerts", "warranty", "report_symptoms")
+                   "charge_limit_boot", "keyboard_rgb", "nightlight", "blackbox", "alerts", "warranty", "report_symptoms")
 SENTINELS = (profiles.DEFAULT, profiles.MIN, profiles.MAX)
 
 
@@ -156,6 +157,15 @@ def _preferences(data, warn: list[str]) -> dict:
         out["fan_mode"] = data["fan_mode"]
     if data.get("fan_custom") is not None:
         out["fan_custom"] = _fan_spec(data["fan_custom"], "custom fan curves", warn)
+    for k, label, check_value in (
+            ("charge_limit_boot", "charge limit", lambda v: _value("charge_limit", v)),
+            ("keyboard_rgb", "keyboard lighting", keyboard_rgb.check_saved),
+            ("nightlight", "night light", night_light.check_saved)):
+        if data.get(k) is not None:
+            try:
+                out[k] = check_value(data[k])
+            except (ValueError, TypeError) as e:
+                warn.append(f"{label} skipped ({e})")
     if isinstance(data.get("alerts"), dict):
         try:
             a = data["alerts"]
@@ -229,7 +239,7 @@ def restore(data, parts=PARTS) -> dict:
     if "stability" in parts:
         config_store.save(stability.FILE, clean["stability"])
     if pref:
-        keep = {k: v for k, v in pref.items() if k not in ("stability_on", "active_profile", "boot_profile")}
+        keep = {k: v for k, v in pref.items() if k not in ("stability_on", "active_profile", "boot_profile", "nightlight")}
         for k in ("boot_profile", "active_profile"):
             name = pref.get(k)
             if name and profiles.get(name) is None:
@@ -238,6 +248,12 @@ def restore(data, parts=PARTS) -> dict:
                 keep[k] = name
         if keep:
             config_store.update_config(**keep)
+        if "charge_limit_boot" in pref:
+            results.update(charge_limit.enforce_boot_limit())  # before Stability mode notes what to go back to
+        if "keyboard_rgb" in pref:
+            results.update(keyboard_rgb.enforce())
+        if "nightlight" in pref:
+            results.update(night_light.restore(pref["nightlight"]))
 
     # put the laptop into the state the backup describes
     if touches_modes:

@@ -92,6 +92,17 @@ def mark_clean_shutdown(boot: str | None = None, ts: float | None = None) -> Non
         con.close()
 
 
+def clear_clean_shutdown() -> None:
+    """The service is running again in a session it had marked as cleanly stopped
+    (`rc-service coolpilot restart`): from here on that session can still freeze."""
+    con = connect()
+    try:
+        con.execute("DELETE FROM shutdowns WHERE boot = ?", (boot_id(),))
+        con.commit()
+    finally:
+        con.close()
+
+
 def _on_sigterm(signum, frame) -> None:
     try:
         mark_clean_shutdown()
@@ -105,6 +116,10 @@ def install_shutdown_handler() -> None:
     init system sends SIGTERM to stop a service - for a real shutdown/reboot,
     not just `systemctl restart`/`rc-service restart` - so this is how a clean
     stop gets recorded regardless of init system; see module docstring."""
+    try:
+        clear_clean_shutdown()
+    except (sqlite3.Error, OSError):
+        pass
     signal.signal(signal.SIGTERM, _on_sigterm)
 
 

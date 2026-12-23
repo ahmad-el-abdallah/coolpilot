@@ -8,7 +8,7 @@ import type { BackupInfo } from './types'
 const PARTS = [
   { id: 'profiles', label: 'Saved profiles' },
   { id: 'stability', label: 'Stability mode setup' },
-  { id: 'preferences', label: 'Preferences', hint: 'Stability on/off, boot profile, fan mode, alerts, black box, warranty and repair-report notes' },
+  { id: 'preferences', label: 'Preferences', hint: 'Stability on/off, boot profile, fan mode, charge limit, keyboard lighting, night light, alerts, black box, warranty and repair-report notes' },
 ] as const
 
 /** Export all settings to a file, or restore them from one. */

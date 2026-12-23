@@ -90,3 +90,13 @@ def test_charge_limit_boot_defers_to_charge_once_and_stability(client):
     client.post("/api/stability", json={"enabled": False})
     assert read(f"{BATTERY}/charge_control_end_threshold") == "70"    # back to the hand-picked limit
     assert config_store.config().get("charge_limit_boot") == 70       # untouched by Stability turning on/off
+
+
+def test_factory_reset_forgets_the_charge_limit(client):
+    from conftest import BATTERY, read
+    from coolpilot.tuning import config_store, profiles
+    client.post("/api/settings/charge_limit", json={"value": 60})
+    client.post("/api/reset", json={})
+    assert not config_store.config().get("charge_limit_boot")
+    profiles.apply_boot()
+    assert read(f"{BATTERY}/charge_control_end_threshold") == "100"

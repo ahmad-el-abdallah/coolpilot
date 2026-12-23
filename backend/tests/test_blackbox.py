@@ -195,3 +195,19 @@ def test_repair_report(client, monkeypatch):
     assert client.get("/api/report?days=14").get_json()["summary"]["crashes"] == 1
     assert client.get("/api/report?days=7").status_code == 400
     os.remove(os.path.join(crash_diagnostics.LOGS, name))
+
+
+def test_restarting_the_service_does_not_hide_a_later_freeze(monkeypatch):
+    import time
+    from coolpilot.monitoring import blackbox, crash_diagnostics
+    monkeypatch.setattr(crash_diagnostics.shutil, "which", lambda name: None)
+    monkeypatch.setattr(blackbox.signal, "signal", lambda *a: None)
+    now = time.time() // 60 * 60
+    con = blackbox.connect()
+    blackbox.record(con, _row(now - 5000, CRASH_BOOT))
+    blackbox.rollup(con, until=now - 4000)
+    monkeypatch.setattr(blackbox, "boot_id", lambda: CRASH_BOOT)
+    blackbox.mark_clean_shutdown()           # rc-service coolpilot restart: stop...
+    blackbox.install_shutdown_handler()      # ...and start again, then the laptop freezes
+    monkeypatch.setattr(blackbox, "boot_id", lambda: NOW_BOOT)
+    assert {b["boot_id"]: b["ending"] for b in crash_diagnostics.crash_history()}[CRASH_BOOT] == "crash"

@@ -39,6 +39,10 @@ def create_app(token: str | None = None) -> Flask:
         meta = f'<meta name="coolpilot-token" content="{html.escape(token)}">'
         return page.replace("<head>", "<head>" + meta, 1), 200, {"Content-Type": "text/html"}
 
+    @app.errorhandler(400)
+    def _bad_request(e):
+        return error(getattr(e, "description", "bad request"))
+
     @app.errorhandler(403)
     def _forbidden(e):
         return error(getattr(e, "description", "forbidden"), 403)

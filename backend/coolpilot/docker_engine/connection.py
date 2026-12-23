@@ -54,14 +54,14 @@ def reset_client() -> None:
         _client = None
 
 
-def run_docker_cli(args: list[str]) -> subprocess.CompletedProcess:
+def run_docker_cli(args: list[str], timeout: int = 30) -> subprocess.CompletedProcess:
     """Fallback to docker CLI when SDK not available."""
     try:
         return subprocess.run(
             ["docker", *args],
             capture_output=True,
             text=True,
-            timeout=30,
+            timeout=timeout,
         )
     except Exception as e:
         raise DockerError(f"docker CLI failed: {e}")
@@ -99,5 +99,7 @@ def available() -> bool:
             return True
         except Exception:
             return False
-    r = run_docker_cli(["version"])
-    return r.returncode == 0
+    try:
+        return run_docker_cli(["version"]).returncode == 0
+    except DockerError:  # no `docker` command either
+        return False

@@ -105,6 +105,7 @@ if lo is not None and hi is not None and lo == hi:
 On OpenRC (no systemd-journald), crash history falls back to black box:
 
 - `shutdowns` table records clean shutdowns via SIGTERM handler
+- Starting again in the same boot (a service restart) removes the entry, so a later freeze still counts
 - Boot with no `shutdowns` entry (and not current boot) = crash
 
 ```python
@@ -155,18 +156,4 @@ omarchy restart shell
 
 ## Known bugs
 
-Not fixed yet. All but the last were reproduced; the last was only read in the code.
-
-| Where | What happens |
-|---|---|
-| Docker → container → **Logs** | Always fails: the Docker SDK rejects the empty `since` / `until` the backend passes on (`get_container_logs`) |
-| Docker → container → **Exec** | Always fails: `exec_create()` has no `detach` argument (`exec_in_container`) |
-| Docker → container → **Limits**, CPU | Fails: `update_container()` has no `nano_cpus` (nor `oom_score_adj`, `oom_kill_disable`). Memory and restart policy work |
-| Docker without the Python SDK | Removing a container runs `docker remove`, which isn't a command. The installer always adds the SDK, but `pyproject.toml` doesn't, so tests and dev copies run without it |
-| Docker API | The stop timeout sent in the body is ignored (always 10 s). `/api/docker/available` answers 500 when neither the SDK nor the `docker` command exists |
-| Reset everything to default | `charge_limit_boot` stays in `config.json`, so the old charge limit comes back at the next boot |
-| Settings export | Leaves out `charge_limit_boot`, `keyboard_rgb` and `nightlight` |
-| Fans page | Choosing Performance shows "Stability fan curve on". `coolpilot fans` has no `performance` |
-| Crash history without journald (OpenRC) | After the `coolpilot` service is restarted, a freeze later in that session is listed as a clean stop |
-| API input | A `limit` / `tail` that isn't a number, or a JSON body that isn't an object, answers 500 instead of 400 |
-| Monitors, night light, pointer speed | Files and `.bak` copies created in the user's `~/.config` belong to root (`gpu_mode.py` does hand them to the user) |
+None at the moment. List here what is found but not fixed yet.

@@ -214,7 +214,7 @@ The installer adds a `coolpilot` command:
 coolpilot status                 # what the laptop is doing
 coolpilot stability on|off|toggle
 coolpilot mode silent|balanced|turbo|next
-coolpilot fans default|stability
+coolpilot fans default|stability|performance
 coolpilot profile [name]         # list profiles, or apply one
 coolpilot gaming                 # Gaming mode: best performance
 coolpilot charge full|cancel|80  # "charge to 100% once", or set the limit

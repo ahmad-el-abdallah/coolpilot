@@ -25,9 +25,8 @@ import pwd
 import re
 import shutil
 import subprocess
-import time
 
-from . import hyprland, session
+from . import hyprland, session, user_files
 
 KINDS = ("touchpad", "mouse")
 MIN, MAX = -1.0, 1.0
@@ -61,9 +60,10 @@ def detect(uid: int, rundir: str) -> str | None:
     return None
 
 
-def _rewrite_block(path: str, begin: str, end: str, body: str) -> None:
+def _rewrite_block(path: str, begin: str, end: str, body: str, uid: int) -> None:
     """Replace (or append) the text between two marker lines in `path`,
-    leaving everything else untouched. Creates the file/directory if needed."""
+    leaving everything else untouched. Creates the file/directory if needed.
+    The file is handed to `uid` (0 for the ones in /etc)."""
     try:
         with open(path) as f:
             text = f.read()
@@ -77,9 +77,7 @@ def _rewrite_block(path: str, begin: str, end: str, body: str) -> None:
         if text and not text.endswith("\n"):
             text += "\n"
         text += ("\n" if text else "") + block
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        f.write(text)
+    user_files.write(path, text, uid)
 
 
 # --------------------------------------------------------------------------- #
@@ -150,7 +148,7 @@ def _hypr_set(uid: int, rundir: str, kind: str, value: float) -> None:
     saved = _hypr_saved(uid)
     saved[name] = value
     body = "".join(f'hl.device({{ name = "{n}", sensitivity = {v} }})\n' for n, v in saved.items())
-    _rewrite_block(_hypr_input_path(uid), HYPR_BEGIN, HYPR_END, body)
+    _rewrite_block(_hypr_input_path(uid), HYPR_BEGIN, HYPR_END, body, uid)
     r = hyprland.hyprctl(uid, rundir, ["reload"])
     if not r or r.returncode != 0:
         raise PointerError("saved, but Hyprland didn't reload - it will apply next login")
@@ -209,7 +207,7 @@ def _sway_set(uid: int, rundir: str, kind: str, value: float) -> None:
     saved = _sway_saved(uid)
     saved[ident] = value
     body = "".join(f'input "{i}" {{\n  pointer_accel {v}\n  accel_profile flat\n}}\n' for i, v in saved.items())
-    _rewrite_block(_sway_config_path(uid), SWAY_BEGIN, SWAY_END, body)
+    _rewrite_block(_sway_config_path(uid), SWAY_BEGIN, SWAY_END, body, uid)
     r = session.run_as_user(uid, rundir, ["swaymsg", "reload"])
     if not r or r.returncode != 0:
         raise PointerError("saved, but sway didn't reload - it will apply next login")
@@ -332,7 +330,7 @@ def _x11_set(uid: int, rundir: str, kind: str, value: float) -> None:
         f'Section "InputClass"\n  Identifier "CoolPilot {n}"\n  MatchProduct "{n}"\n'
         f'  Driver "libinput"\n  Option "AccelSpeed" "{v}"\nEndSection\n'
         for n, v in saved.items())
-    _rewrite_block(X11_CONF, X11_BEGIN, X11_END, body)
+    _rewrite_block(X11_CONF, X11_BEGIN, X11_END, body, 0)
 
 
 # --------------------------------------------------------------------------- #
@@ -421,11 +419,8 @@ def set_hypr_input_lua(content: str) -> dict:
     backup = None
     try:
         if os.path.exists(path):
-            backup = f"{path}.bak.{int(time.time())}"
-            shutil.copy2(path, backup)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
-            f.write(content)
+            backup = user_files.back_up(path, uid)
+        user_files.write(path, content, uid)
     except OSError as e:
         raise PointerError(f"couldn't write input.lua ({e.strerror or e})")
 

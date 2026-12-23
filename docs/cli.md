@@ -8,7 +8,7 @@ The `coolpilot` command is installed to `/usr/local/bin/coolpilot`.
 coolpilot status                      # live sensor summary
 coolpilot stability on|off|toggle
 coolpilot mode silent|balanced|turbo|next
-coolpilot fans default|stability
+coolpilot fans default|stability|performance
 coolpilot profile [name]              # list or apply
 coolpilot gaming                       # max performance
 coolpilot charge full|cancel|NN        # charge to 100% once, or set limit
@@ -53,10 +53,11 @@ coolpilot mode next         # cycle: quiet → balanced → performance
 ```
 Aliases: `silent`=`quiet`, `turbo`=`performance`
 
-### `coolpilot fans default|stability`
+### `coolpilot fans default|stability|performance`
 ```bash
 coolpilot fans default      # factory firmware curves
 coolpilot fans stability    # anti-freeze curve (sticks across boots)
+coolpilot fans performance  # faster fans for long heavy loads (sticks too)
 ```
 Custom curves set via web UI → become "custom" mode automatically.
 
@@ -89,7 +90,7 @@ coolpilot alerts            # show status + configured alerts
 coolpilot export            # print JSON to stdout
 coolpilot export backup.json # save to file
 ```
-Exports: profiles, stability config, preferences, device info.
+Exports: profiles, stability config, preferences (incl. charge limit, keyboard lighting and night light), device info.
 
 ### `coolpilot import <file>`
 ```bash

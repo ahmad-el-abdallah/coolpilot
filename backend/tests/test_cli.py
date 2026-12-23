@@ -39,6 +39,7 @@ def test_cli_end_to_end_against_a_live_server(monkeypatch, capsys):
         assert read(f"{BATTERY}/charge_control_end_threshold") == "100"
         assert cli.cmd(["fans", "stability"]) == 0
         assert read("sys/class/hwmon/hwmon9/pwm1_enable") == "1"
+        assert cli.cmd(["fans", "performance"]) == 0
         assert cli.cmd(["gaming"]) == 0
         assert read("sys/firmware/acpi/platform_profile") == "performance"
         assert cli.cmd(["stability", "on"]) == 0

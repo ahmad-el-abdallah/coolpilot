@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import shlex
 import time
 from dataclasses import dataclass, asdict
+from datetime import datetime
 from typing import Optional
 
 from . import connection
@@ -196,9 +198,12 @@ def _action_sdk(container_id: str, action: str, **kwargs) -> dict:
 
 
 def _action_cli(container_id: str, action: str, **kwargs) -> dict:
-    args = [action, container_id]
+    args = ["rm" if action == "remove" else action, container_id]
+    wait = 30
     if action == "stop":
-        args.insert(1, f"--timeout={kwargs.get('timeout', 10)}")
+        timeout = kwargs.get("timeout", 10)
+        args.insert(1, f"-t={timeout}")  # the long name differs between Docker versions
+        wait += timeout
     elif action == "kill":
         signal = kwargs.get("signal", "SIGKILL")
         args.insert(1, f"--signal={signal}")
@@ -207,7 +212,7 @@ def _action_cli(container_id: str, action: str, **kwargs) -> dict:
             args.insert(1, "-f")
         if kwargs.get("volumes", False):
             args.insert(1, "-v")
-    r = connection.run_docker_cli(args)
+    r = connection.run_docker_cli(args, timeout=wait)
     if r.returncode != 0:
         raise DockerError(f"docker {action} failed: {r.stderr}")
     return {"ok": True, "action": action, "container": container_id[:12]}
@@ -269,10 +274,15 @@ def _set_restart_policy_cli(container_id: str, policy: str) -> dict:
     return {"ok": True, "container": container_id[:12], "restart_policy": policy}
 
 
-def update_container(container_id: str, **kwargs) -> dict:
+# what Docker can change on an existing container -> its name in Docker's API
+_LIMITS = {"cpus": "NanoCpus", "memory": "Memory", "memory_swap": "MemorySwap", "cpuset_cpus": "CpusetCpus",
+           "cpu_shares": "CpuShares", "blkio_weight": "BlkioWeight"}
+
+
+def update_container(container_id: str, changes: dict) -> dict:
     """Update container resource limits and settings.
 
-    Supported kwargs:
+    Supported changes:
     - cpus: float (e.g., 1.5)
     - memory: str (e.g., "512m", "1g")
     - memory_swap: str (e.g., "1g")
@@ -280,126 +290,94 @@ def update_container(container_id: str, **kwargs) -> dict:
     - cpu_shares: int (e.g., 1024)
     - blkio_weight: int (10-1000)
     - restart_policy: str (no, always, unless-stopped, on-failure)
-    - restart_max_retry: int
-    - oom_score_adj: int
-    - oom_kill_disable: bool
+    - restart_max_retry: int (with on-failure)
     """
+    for key in ("oom_score_adj", "oom_kill_disable"):
+        if key in changes:
+            raise DockerError(f"{key} can only be chosen when a container is created")
     if connection.DOCKER_SDK_AVAILABLE:
-        return _update_container_sdk(container_id, **kwargs)
-    return _update_container_cli(container_id, **kwargs)
+        return _update_container_sdk(container_id, changes)
+    return _update_container_cli(container_id, changes)
 
 
-def _update_container_sdk(container_id: str, **kwargs) -> dict:
+def _update_container_sdk(container_id: str, changes: dict) -> dict:
     try:
         client = connection.get_client()
         c = client.containers.get(container_id)
-
-        update_kwargs = {}
-
-        if "cpus" in kwargs:
-            # Convert to nano CPUs
-            update_kwargs["nano_cpus"] = int(float(kwargs["cpus"]) * 1e9)
-
-        if "memory" in kwargs:
-            update_kwargs["mem_limit"] = kwargs["memory"]
-
-        if "memory_swap" in kwargs:
-            update_kwargs["memswap_limit"] = kwargs["memory_swap"]
-
-        if "cpuset_cpus" in kwargs:
-            update_kwargs["cpuset_cpus"] = kwargs["cpuset_cpus"]
-
-        if "cpu_shares" in kwargs:
-            update_kwargs["cpu_shares"] = int(kwargs["cpu_shares"])
-
-        if "blkio_weight" in kwargs:
-            update_kwargs["blkio_weight"] = int(kwargs["blkio_weight"])
-
-        if "restart_policy" in kwargs:
-            policy = kwargs["restart_policy"]
-            max_retry = kwargs.get("restart_max_retry", 0)
-            if policy == "on-failure" and max_retry > 0:
-                update_kwargs["restart_policy"] = {"Name": policy, "MaximumRetryCount": max_retry}
-            else:
-                update_kwargs["restart_policy"] = {"Name": policy}
-
-        if "oom_score_adj" in kwargs:
-            update_kwargs["oom_score_adj"] = int(kwargs["oom_score_adj"])
-
-        if "oom_kill_disable" in kwargs:
-            update_kwargs["oom_kill_disable"] = bool(kwargs["oom_kill_disable"])
-
-        if update_kwargs:
-            c.update(**update_kwargs)
-
-        return {"ok": True, "container": c.short_id, "updated": list(update_kwargs.keys())}
+        parse_bytes = connection.load_sdk().utils.parse_bytes
+        convert = {"cpus": lambda v: round(float(v) * 1e9), "memory": parse_bytes, "memory_swap": parse_bytes,
+                   "cpuset_cpus": str, "cpu_shares": int, "blkio_weight": int}
+        data: dict = {}
+        updated = []
+        for key, name in _LIMITS.items():
+            value = convert[key](changes[key]) if key in changes else None
+            if value:  # 0 and "" mean "leave it as it is"
+                data[name] = value
+                updated.append(key)
+        if "restart_policy" in changes:
+            policy = {"Name": changes["restart_policy"]}
+            retries = int(changes.get("restart_max_retry") or 0)
+            if policy["Name"] == "on-failure" and retries > 0:
+                policy["MaximumRetryCount"] = retries
+            data["RestartPolicy"] = policy
+            updated.append("restart_policy")
+        if data:
+            # The SDK's own update() can't set NanoCpus, and Docker refuses the older
+            # cpu_period / cpu_quota on a container started with --cpus. So ask directly.
+            api = c.client.api
+            api._result(api._post_json(api._url("/containers/{0}/update", c.id), data=data), True)
+        return {"ok": True, "container": c.short_id, "updated": updated}
     except Exception as e:
         raise connection.api_error(e, f"Container {container_id}")
 
 
-def _update_container_cli(container_id: str, **kwargs) -> dict:
-    args = ["update", container_id]
+def _update_container_cli(container_id: str, changes: dict) -> dict:
+    args = ["update"]
     updated = []
-
-    if "cpus" in kwargs:
-        args.extend(["--cpus", str(kwargs["cpus"])])
-        updated.append("cpus")
-
-    if "memory" in kwargs:
-        args.extend(["--memory", kwargs["memory"]])
-        updated.append("memory")
-
-    if "memory_swap" in kwargs:
-        args.extend(["--memory-swap", kwargs["memory_swap"]])
-        updated.append("memory_swap")
-
-    if "cpuset_cpus" in kwargs:
-        args.extend(["--cpuset-cpus", kwargs["cpuset_cpus"]])
-        updated.append("cpuset_cpus")
-
-    if "cpu_shares" in kwargs:
-        args.extend(["--cpu-shares", str(kwargs["cpu_shares"])])
-        updated.append("cpu_shares")
-
-    if "blkio_weight" in kwargs:
-        args.extend(["--blkio-weight", str(kwargs["blkio_weight"])])
-        updated.append("blkio_weight")
-
-    if "restart_policy" in kwargs:
-        args.extend(["--restart", kwargs["restart_policy"]])
+    for key in _LIMITS:
+        if changes.get(key) not in (None, "", 0, "0"):
+            args.append(f"--{key.replace('_', '-')}={changes[key]}")
+            updated.append(key)
+    if "restart_policy" in changes:
+        policy = str(changes["restart_policy"])
+        if policy == "on-failure" and changes.get("restart_max_retry"):
+            policy += f":{changes['restart_max_retry']}"
+        args.append(f"--restart={policy}")
         updated.append("restart_policy")
-        if "restart_max_retry" in kwargs:
-            args.extend(["--restart-max-retry", str(kwargs["restart_max_retry"])])
-            updated.append("restart_max_retry")
-
-    if "oom_score_adj" in kwargs:
-        args.extend(["--oom-score-adj", str(kwargs["oom_score_adj"])])
-        updated.append("oom_score_adj")
-
-    if "oom_kill_disable" in kwargs:
-        if bool(kwargs["oom_kill_disable"]):
-            args.append("--oom-kill-disable")
-        updated.append("oom_kill_disable")
-
-    r = connection.run_docker_cli(args)
-    if r.returncode != 0:
-        raise DockerError(f"docker update failed: {r.stderr}")
-
+    if updated:
+        r = connection.run_docker_cli([*args, container_id])
+        if r.returncode != 0:
+            raise DockerError(f"docker update failed: {r.stderr}")
     return {"ok": True, "container": container_id[:12], "updated": updated}
 
 
-def get_container_logs(container_id: str, tail: int = 100, follow: bool = False, since: str = "", until: str = "") -> dict:
-    """Get container logs."""
+def get_container_logs(container_id: str, tail: int = 100, since: str = "", until: str = "") -> dict:
+    """The last `tail` lines, optionally between two times (seconds since 1970, or ISO dates)."""
     if connection.DOCKER_SDK_AVAILABLE:
-        return _get_logs_sdk(container_id, tail, follow, since, until)
-    return _get_logs_cli(container_id, tail, follow, since, until)
+        return _get_logs_sdk(container_id, tail, since, until)
+    return _get_logs_cli(container_id, tail, since, until)
 
 
-def _get_logs_sdk(container_id: str, tail: int, follow: bool, since: str, until: str) -> dict:
+def _log_time(value: str) -> float | None:
+    """The SDK wants a number (or nothing at all), not text."""
+    if not value:
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        pass
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        raise DockerError(f"'{value}' isn't a time (use seconds since 1970, or a date like 2030-12-31T18:00)")
+
+
+def _get_logs_sdk(container_id: str, tail: int, since: str, until: str) -> dict:
+    start, end = _log_time(since), _log_time(until)
     try:
         client = connection.get_client()
         c = client.containers.get(container_id)
-        logs = c.logs(tail=tail, follow=follow, since=since, until=until, timestamps=True)
+        logs = c.logs(tail=tail, since=start, until=end, timestamps=True)
         if isinstance(logs, bytes):
             logs = logs.decode("utf-8", "replace")
         return {"logs": logs, "timestamp": time.time()}
@@ -407,10 +385,8 @@ def _get_logs_sdk(container_id: str, tail: int, follow: bool, since: str, until:
         raise connection.api_error(e, f"Container {container_id}")
 
 
-def _get_logs_cli(container_id: str, tail: int, follow: bool, since: str, until: str) -> dict:
+def _get_logs_cli(container_id: str, tail: int, since: str, until: str) -> dict:
     args = ["logs", "--tail", str(tail), "--timestamps"]
-    if follow:
-        args.append("-f")
     if since:
         args.extend(["--since", since])
     if until:
@@ -421,7 +397,9 @@ def _get_logs_cli(container_id: str, tail: int, follow: bool, since: str, until:
     if r.returncode != 0:
         raise DockerError(f"docker logs failed: {r.stderr}")
 
-    return {"logs": r.stdout, "timestamp": time.time()}
+    # `docker logs` keeps the container's error output apart; every line starts with its time
+    lines = sorted((r.stdout + r.stderr).splitlines(keepends=True))
+    return {"logs": "".join(lines), "timestamp": time.time()}
 
 
 def exec_in_container(container_id: str, cmd: list[str], detach: bool = False, tty: bool = False, user: str = "") -> dict:
@@ -438,7 +416,6 @@ def _exec_sdk(container_id: str, cmd: list[str], detach: bool, tty: bool, user: 
         exec_id = c.client.api.exec_create(
             c.id,
             cmd,
-            detach=detach,
             tty=tty,
             user=user,
         )["Id"]
@@ -464,7 +441,7 @@ def _exec_cli(container_id: str, cmd: list[str], detach: bool, tty: bool, user: 
     if user:
         args.extend(["-u", user])
     args.append(container_id)
-    args.extend(cmd)
+    args.extend(shlex.split(cmd) if isinstance(cmd, str) else cmd)
 
     r = connection.run_docker_cli(args)
     if r.returncode != 0:

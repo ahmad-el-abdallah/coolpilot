@@ -8,7 +8,7 @@ from flask import Blueprint, jsonify, request
 
 from ..monitoring import alerts, blackbox, crash_diagnostics, processes, repair_report
 from ..tuning import config_store
-from .json_api import error, json_body
+from .json_api import error, json_body, object_field, query_int
 
 bp = Blueprint("monitoring", __name__)
 
@@ -16,7 +16,7 @@ bp = Blueprint("monitoring", __name__)
 # ------------------------------------------------------------------ processes
 @bp.get("/api/processes")
 def list_processes():
-    limit = int(request.args.get("limit", "50"))
+    limit = query_int("limit", 50, 0)
     procs = processes.get_processes(limit)
     swap = processes.get_swap_info()
     return jsonify({
@@ -165,8 +165,10 @@ def alerts_state():
 
 @bp.post("/api/alerts")
 def update_alerts():
+    body = json_body()
+    object_field(body, "items")
     try:
-        return jsonify(alerts.update(json_body()))
+        return jsonify(alerts.update(body))
     except ValueError as e:
         return error(str(e))
 

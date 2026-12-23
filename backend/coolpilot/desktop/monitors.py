@@ -29,9 +29,8 @@ import os
 import pwd
 import re
 import shutil
-import time
 
-from . import hyprland
+from . import hyprland, user_files
 
 MIN_SCALE, MAX_SCALE = 0.1, 5.0
 MIN_TRANSFORM, MAX_TRANSFORM = 0, 3
@@ -124,6 +123,8 @@ def arrange(layout: list[dict]) -> dict:
     uid, rundir = found
     if not isinstance(layout, list) or not layout:
         raise MonitorError("at least one monitor is required")
+    if not all(isinstance(m, dict) for m in layout):
+        raise MonitorError("each monitor must be an object")
     known = {m.get("name") for m in _live(uid, rundir)}
 
     primary = next((m.get("name") for m in layout if m.get("primary")), None)
@@ -148,11 +149,8 @@ def arrange(layout: list[dict]) -> dict:
     backup = None
     try:
         if os.path.exists(path):
-            backup = f"{path}.bak.{int(time.time())}"
-            shutil.copy2(path, backup)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
-            f.write(new_text)
+            backup = user_files.back_up(path, uid)
+        user_files.write(path, new_text, uid)
     except OSError as e:
         raise MonitorError(f"couldn't write monitors.lua ({e.strerror or e})")
 

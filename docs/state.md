@@ -89,6 +89,7 @@ CREATE TABLE shutdowns (
 ```python
 # monitoring/blackbox.py
 def install_shutdown_handler():
+    clear_clean_shutdown()  # a restart isn't a shutdown
     signal.signal(signal.SIGTERM, _on_sigterm)
 
 def _on_sigterm(signum, frame):
@@ -96,5 +97,5 @@ def _on_sigterm(signum, frame):
     os._exit(0)
 ```
 
-Every init system sends SIGTERM before a real shutdown/reboot. Restarting the service sends it too, which hides a later
-freeze on systems without journald (see [known bugs](gotchas.md#known-bugs)).
+Every init system sends SIGTERM before a real shutdown/reboot. Restarting the service sends it too, so
+`install_shutdown_handler()` first removes the marker of the running boot: a freeze after a restart still counts.

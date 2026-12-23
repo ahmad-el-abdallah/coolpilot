@@ -15,10 +15,9 @@ import os
 import pwd
 import re
 import shutil
-import time
 
 from ..hw import sysfs
-from . import hyprland, session
+from . import hyprland, session, user_files
 
 MODES = ("dgpu", "igpu")
 UWSM_ENV_REL = os.path.join(".config", "uwsm", "env-hyprland.d", "90-coolpilot-gpu")
@@ -157,26 +156,6 @@ def _active_mode(uid: int, igpu: dict | None, dgpu: dict | None, display_owner: 
     return "dgpu"
 
 
-def _chown_user(path: str, uid: int, gid: int) -> None:
-    if os.geteuid() == 0:
-        try:
-            os.chown(path, uid, gid)
-        except OSError:
-            pass
-
-
-def _makedirs_user(path: str, home: str, uid: int, gid: int) -> None:
-    """Create directories inside home, chowning each newly created segment to uid:gid."""
-    missing = []
-    cur = path
-    while cur and cur != home and cur != os.path.dirname(cur) and not os.path.exists(cur):
-        missing.append(cur)
-        cur = os.path.dirname(cur)
-    os.makedirs(path, exist_ok=True)
-    for d in reversed(missing):
-        _chown_user(d, uid, gid)
-
-
 def desktop_mode() -> dict:
     igpu, dgpu = _gpu_devices()
     display_owner = _display_owner(igpu, dgpu)
@@ -207,7 +186,7 @@ def desktop_mode() -> dict:
     }
 
 
-def _update_hypr_lua(home: str, uid: int, gid: int, mode: str, vaapi: str) -> None:
+def _update_hypr_lua(home: str, uid: int, mode: str, vaapi: str) -> None:
     lua_path = os.path.join(home, HYPR_LUA_REL)
     if not os.path.exists(lua_path):
         return
@@ -238,12 +217,8 @@ def _update_hypr_lua(home: str, uid: int, gid: int, mode: str, vaapi: str) -> No
     if new_text == text:
         return
     try:
-        backup = f"{lua_path}.bak.{int(time.time())}"
-        shutil.copy2(lua_path, backup)
-        _chown_user(backup, uid, gid)
-        with open(lua_path, "w") as f:
-            f.write(new_text)
-        _chown_user(lua_path, uid, gid)
+        user_files.back_up(lua_path, uid)
+        user_files.write(lua_path, new_text, uid)
     except OSError as e:
         raise GpuModeError(f"couldn't update hyprland.lua ({e.strerror or e})")
 
@@ -257,13 +232,12 @@ def set_desktop_mode(mode: str) -> dict:
     user = _target_user()
     if user is None:
         raise GpuModeError("no logged-in desktop user found")
-    uid, gid, home, _rundir = user
+    uid, _gid, home, _rundir = user
 
     env_path = os.path.join(home, UWSM_ENV_REL)
     vaapi = igpu.get("vaapi", "radeonsi")
     try:
         if mode == "igpu":
-            _makedirs_user(os.path.dirname(env_path), home, uid, gid)
             igpu_by_path = f"/dev/dri/by-path/pci-{igpu['pci']}-card"
             dgpu_by_path = f"/dev/dri/by-path/pci-{dgpu['pci']}-card"
             content = (
@@ -279,16 +253,14 @@ def set_desktop_mode(mode: str) -> dict:
                 f"export LIBVA_DRIVER_NAME={vaapi}\n"
                 "unset __GLX_VENDOR_LIBRARY_NAME\n"
             )
-            with open(env_path, "w") as f:
-                f.write(content)
-            _chown_user(env_path, uid, gid)
+            user_files.write(env_path, content, uid)
         else:
             if os.path.exists(env_path):
                 os.remove(env_path)
     except OSError as e:
         raise GpuModeError(f"couldn't update {UWSM_ENV_REL} ({e.strerror or e})")
 
-    _update_hypr_lua(home, uid, gid, mode, vaapi)
+    _update_hypr_lua(home, uid, mode, vaapi)
     return desktop_mode()
 
 

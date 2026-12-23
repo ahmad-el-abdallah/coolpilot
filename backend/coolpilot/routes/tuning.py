@@ -5,7 +5,7 @@ from flask import Blueprint, jsonify
 
 from ..hw import sysfs
 from ..tuning import backup, charge_limit, config_store, profiles, stability
-from .json_api import error, json_body
+from .json_api import error, json_body, object_field
 
 bp = Blueprint("tuning", __name__)
 
@@ -80,7 +80,7 @@ def switch_stability():
 def update_stability():
     body = json_body()
     try:
-        results = stability.update(body.get("items"), body.get("fans"))
+        results = stability.update(object_field(body, "items"), object_field(body, "fans"))
     except ValueError as e:
         return error(str(e))
     return jsonify({"results": results, "state": stability.state()})
@@ -89,6 +89,8 @@ def update_stability():
 @bp.post("/api/stability/reset")
 def reset_stability():
     key = json_body().get("key")
+    if key is not None and not isinstance(key, str):
+        return error("key must be text")
     try:
         results = stability.reset(key)
     except ValueError as e:

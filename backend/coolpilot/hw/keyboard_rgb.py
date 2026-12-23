@@ -36,13 +36,22 @@ def available() -> bool:
 
 
 def _validate(mode: str, rgb: tuple[int, int, int], speed: int) -> tuple[int, int, int, int]:
-    if mode not in MODES:
+    if not isinstance(mode, str) or mode not in MODES:
         raise KeyboardError(f"mode must be one of {sorted(MODES)}")
     if len(rgb) != 3 or any(not isinstance(c, int) or not (0 <= c <= 255) for c in rgb):
         raise KeyboardError("rgb must be three integers 0-255")
     if not isinstance(speed, int) or not (0 <= speed <= 2):
         raise KeyboardError("speed must be 0, 1 or 2")
     return MODES[mode], *rgb, speed
+
+
+def check_saved(saved) -> dict:
+    """A saved keyboard state (from a backup), or KeyboardError."""
+    if not isinstance(saved, dict) or not isinstance(saved.get("rgb"), list):
+        raise KeyboardError("keyboard lighting is malformed")
+    mode, rgb, speed = saved.get("mode"), saved["rgb"], saved.get("speed", 0)
+    _validate(mode, rgb, speed)
+    return {"mode": mode, "rgb": rgb, "speed": speed}
 
 
 def set(mode: str, rgb: tuple[int, int, int], speed: int, *, _save: bool = True) -> None:

@@ -7,7 +7,7 @@ from ..docker_engine import (
     connection, container_details, containers, daemon, images, networks, stats, system, volumes,
 )
 from ..docker_engine.connection import DockerError
-from .json_api import error, json_body
+from .json_api import error, json_body, object_field, query_int, whole_number
 
 bp = Blueprint("docker", __name__, url_prefix="/api/docker")
 
@@ -44,7 +44,7 @@ def start_container(container_id):
 
 @bp.post("/containers/<container_id>/stop")
 def stop_container(container_id):
-    timeout = int(request.args.get("timeout", "10"))
+    timeout = whole_number(json_body().get("timeout", request.args.get("timeout", 10)), "timeout", 0, 600)
     return _reply(containers.stop_container, container_id, timeout)
 
 
@@ -93,17 +93,15 @@ def disable_container(container_id):
 
 @bp.post("/containers/<container_id>/update")
 def update_container(container_id):
-    body = json_body()
-    return _reply(lambda: containers.update_container(container_id, **body))
+    return _reply(containers.update_container, container_id, json_body())
 
 
 @bp.get("/containers/<container_id>/logs")
 def container_logs(container_id):
-    tail = int(request.args.get("tail", "100"))
-    follow = request.args.get("follow", "false").lower() == "true"
+    tail = query_int("tail", 100, 0)
     since = request.args.get("since", "")
     until = request.args.get("until", "")
-    return _reply(containers.get_container_logs, container_id, tail, follow, since, until)
+    return _reply(containers.get_container_logs, container_id, tail, since, until)
 
 
 @bp.post("/containers/<container_id>/exec")
@@ -115,6 +113,8 @@ def exec_in_container(container_id):
     user = str(body.get("user", ""))
     if not cmd:
         return error("cmd is required")
+    if not isinstance(cmd, (str, list)):
+        return error("cmd must be a list of words, or text")
     return _reply(containers.exec_in_container, container_id, cmd, detach, tty, user)
 
 
@@ -144,7 +144,7 @@ def remove_image(image_id):
 
 @bp.post("/images/prune")
 def prune_images():
-    return _reply(images.prune_images, json_body().get("filters", {}))
+    return _reply(images.prune_images, object_field(json_body(), "filters"))
 
 
 # ------------------------------------------------------------------ networks

@@ -342,7 +342,7 @@ def factory_reset(delete_profiles: bool = False) -> dict:
     # "Factory defaults" stays the active profile, so plugging in / unplugging re-applies it and
     # the performance mode follows the charger (Turbo on AC, Balanced on battery)
     config_store.update_config(stability_on=False, active_profile="Factory defaults", boot_profile=None,
-                  fan_mode="default", fan_custom=None, charge_full_once=None)
+                  fan_mode="default", fan_custom=None, charge_full_once=None, charge_limit_boot=None)
     results = apply_settings(BUILTIN["Factory defaults"]["settings"])
     results.update(apply_fans("reset"))
     return results

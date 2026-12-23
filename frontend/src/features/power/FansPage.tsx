@@ -46,7 +46,8 @@ export function FansPage() {
       setDraft({})
       const { failed } = summarizeResults(r.results)
       if (failed.length) toast('error', `Couldn't set the fans: ${failed.join('; ')}`)
-      else toast('ok', mode === 'default' ? 'Fans back to factory default' : 'Stability fan curve on — kept after reboot and mode changes')
+      else if (mode === 'default') toast('ok', 'Fans back to factory default')
+      else toast('ok', `${mode === 'stability' ? 'Stability' : 'Performance'} fan curve on — kept after reboot and mode changes`)
     } catch (e) {
       toast('error', (e as Error).message)
       refresh()

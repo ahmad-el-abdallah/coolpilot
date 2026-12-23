@@ -137,7 +137,7 @@ omo_agent.py             Omo Agent: status, models, opening its installer in the
 wipe_files.py            Wipe files: starts coolpilot-wipe as the desktop user and talks to it
 
 routes/                  the /api URLs; they read the request, call the modules below and answer in JSON
-  json_api.py            the request's JSON and the error format, shared by every route
+  json_api.py            the request's JSON, input checks and the error format, shared by every route
   hardware.py            sensors, settings, fan curves, keyboard backlight
   desktop.py             pointer speed, monitors, workspaces, night light, desktop GPU
   tuning.py              profiles, Stability mode, charge to 100% once, backup, factory reset
@@ -156,6 +156,7 @@ hw/                      the hardware
 desktop/                 the logged-in user's session, reached from the root service
   session.py             finds the session and runs commands in it (D-Bus, compositor)
   target_user.py         the user CoolPilot was installed for
+  user_files.py          writes files in the user's home so they belong to the user, not root
   hyprland.py            finds the running Hyprland and calls hyprctl
   monitors.py            monitor arrangement (Hyprland) -> monitors.lua
   workspaces.py          switch workspaces, move windows (Hyprland)

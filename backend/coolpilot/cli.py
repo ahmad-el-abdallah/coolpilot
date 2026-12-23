@@ -7,7 +7,7 @@ the service's venv without importing the rest of the app.
     coolpilot bar                      one-line JSON for Omarchy's bar / Waybar
     coolpilot stability on|off|toggle
     coolpilot mode silent|balanced|turbo|next
-    coolpilot fans default|stability
+    coolpilot fans default|stability|performance
     coolpilot profile [name]           list profiles, or apply one
     coolpilot gaming                   Gaming mode (best performance)
     coolpilot charge full|cancel|<20-100>
@@ -168,8 +168,8 @@ def cmd(argv: list[str]) -> int:
         return 0
 
     if what == "fans":
-        if not args or args[0] not in ("default", "stability"):
-            raise CliError("usage: coolpilot fans default|stability")
+        if not args or args[0] not in ("default", "stability", "performance"):
+            raise CliError("usage: coolpilot fans default|stability|performance")
         r = api("POST", "/fans/mode", {"mode": args[0]})
         _notify(f"Fans: {args[0]}", _problems(r.get("results")))
         return 0

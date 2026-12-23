@@ -56,7 +56,7 @@ import subprocess
 import time
 
 from ..tuning import config_store
-from . import hyprland, session
+from . import hyprland, session, user_files
 
 MIN_TEMP, MAX_TEMP = 1000, 6500
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -213,10 +213,8 @@ def _write_conf(uid: int, cfg: dict) -> bool:
     if new_text == text:
         return False
     if os.path.exists(path):
-        shutil.copy2(path, f"{path}.bak.{int(time.time())}")
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        f.write(new_text)
+        user_files.back_up(path, uid)
+    user_files.write(path, new_text, uid)
     return True
 
 
@@ -237,9 +235,7 @@ def _write_autostart(uid: int, enabled: bool) -> None:
     new_text = _rewrite_block(text, AUTOSTART_BEGIN, AUTOSTART_END, body)
     if new_text == text:
         return
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        f.write(new_text)
+    user_files.write(path, new_text, uid)
 
 
 def _active_target(cfg: dict) -> int | None:
@@ -271,6 +267,30 @@ def _validate(mode: str, cfg: dict) -> None:
             raise NightLightError(f"{key} must be HH:MM")
     if mode == "schedule" and cfg["day_time"] == cfg["night_time"]:
         raise NightLightError("day and night times can't be the same")
+
+
+def check_saved(saved) -> dict:
+    """A saved night light setup (from a backup), or NightLightError."""
+    if not isinstance(saved, dict):
+        raise NightLightError("the night light setup is malformed")
+    cfg = {k: saved.get(k, default) for k, default in DEFAULTS.items()}
+    _validate(cfg["mode"], cfg)
+    return cfg
+
+
+def restore(cfg: dict) -> dict:
+    """Switch to a setup that passed check_saved(). It's saved even when it can't be applied here."""
+    was = (config_store.config().get("nightlight") or {}).get("mode", "off")
+    config_store.update_config(nightlight=cfg)
+    if cfg["mode"] == "off" and was == "off":
+        return {}
+    if not hyprland.find_session():
+        return {"nightlight": "skipped: no Hyprland session"}
+    try:
+        set_mode(**cfg)
+        return {"nightlight": "ok"}
+    except (NightLightError, OSError) as e:
+        return {"nightlight": f"error: {e}"}
 
 
 def describe() -> dict:
