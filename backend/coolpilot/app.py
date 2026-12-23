@@ -8,7 +8,7 @@ import traceback
 from flask import Flask, send_from_directory
 
 from . import security
-from .routes import desktop, docker, hardware, monitoring, omo_agent, system, tuning, wipe_files
+from .routes import desktop, docker, hardware, monitoring, omo_agent, system, tuning, vibe_app, wipe_files
 from .routes.json_api import error
 
 DIST = os.environ.get(
@@ -20,7 +20,7 @@ def create_app(token: str | None = None) -> Flask:
     app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024  # biggest request: an imported backup
     token = token or security.load_token()
     security.install(app, token)
-    for area in (hardware, desktop, tuning, monitoring, docker, omo_agent, wipe_files, system):
+    for area in (hardware, desktop, tuning, monitoring, docker, vibe_app, omo_agent, wipe_files, system):
         app.register_blueprint(area.bp)
 
     @app.get("/")

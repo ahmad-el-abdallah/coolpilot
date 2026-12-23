@@ -27,7 +27,7 @@ CoolPilot is a local web control panel for Linux laptops with a Flask backend an
   imports nothing from the rest of the app
 - `cli.py` waits for it to print `ready`; if it exits with an error first, `cli.py` opens a browser instead
 - Why WebKitGTK: it is a system package on every supported distro, while Electron and Qt WebEngine each bring Chromium, and
-  a native UI would mean maintaining all 20 pages twice. GTK 3 rather than 4 because every supported distro has that build
+  a native UI would mean maintaining all 21 pages twice. GTK 3 rather than 4 because every supported distro has that build
 
 ### Init Systems (Dual Support)
 - **systemd**: 3 units + 1 udev rules file
@@ -45,7 +45,7 @@ CoolPilot is a local web control panel for Linux laptops with a Flask backend an
 | `monitoring/` | What the laptop is doing and has done: black box, alerts, processes, crash tests, repair report |
 | `docker_engine/` | Docker, through its Python SDK or else the `docker` command (`connection.py` decides) |
 
-`omo_agent.py` and `wipe_files.py` are single-file features, so they sit next to `app.py`.
+`omo_agent.py`, `vibe_app.py` and `wipe_files.py` are single-file features, so they sit next to `app.py`.
 `docs/development.md` lists every file.
 
 ### Frontend folders

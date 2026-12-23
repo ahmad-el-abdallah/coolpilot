@@ -1,4 +1,4 @@
-# Pages Reference (20)
+# Pages Reference (21)
 
 All pages accessible via sidebar navigation or `Ctrl+K` search.
 
@@ -187,7 +187,23 @@ All pages accessible via sidebar navigation or `Ctrl+K` search.
 - **Images / Networks / Volumes**: list, pull/create, remove
 - **System**: disk usage and prune
 
-## 19. Omo Agent
+## 19. Set up Vibe
+Installs [Vibe](https://github.com/ahmad-el-abdallah/vibe), a native desktop app that shows all your GitHub repositories and clones
+them into one folder. Same pattern as Omo Agent.
+- **Status badges**: Vibe folder, folder icon, Git, GitHub CLI, GitHub account (only the name, from `gh config get`), Vibe app
+- **Set up or repair**: opens Vibe's `install.sh` **in a terminal in your desktop session** (`xdg-terminal-exec`, as your user, not root).
+  Uses `~/Documents/vibe/install.sh` when it is there, else the one on GitHub. Options: the folder for clones (`--folder`), its icon in the
+  file manager (`--no-folder-icon`), and keeping Vibe's own code in `~/Documents/vibe` (`--source`).
+- **The folder** must be inside your home, also after following links; it is checked in `vibe_app.check_folder` and quoted. It is the only
+  text from the page that reaches a command line.
+- **Progress** comes from `~/.local/share/vibe/setup.status` (`running|ok|failed`) and `install.log`, polled every 2 s. A `running` status
+  older than 2 h counts as a leftover.
+- **Open Vibe** starts the installed command in your session. That is `vibe`, or `vibe-app` when another program already had the name:
+  only a command listed in `~/.local/share/vibe/installed` counts as ours.
+- **Remove** runs Vibe's own `uninstall.sh` as your user. It removes only what the installer made; the folder and every project stay.
+- API: `GET /api/vibe`, `POST /api/vibe/setup` (`{folder, folder_icon, source}`), `POST /api/vibe/open`, `POST /api/vibe/remove`.
+
+## 20. Omo Agent
 Sets up Omo Agent (a local LLM engine) with the public installer
 [ahmad-el-abdallah/omo-agent](https://github.com/ahmad-el-abdallah/omo-agent).
 - **Status badges**: NVIDIA driver, CUDA toolkit (`/opt/cuda/bin/nvcc`), engine built, default model, Omo Agent app, running now
@@ -211,7 +227,7 @@ Sets up Omo Agent (a local LLM engine) with the public installer
 
 ---
 
-## 20. Wipe files
+## 21. Wipe files
 Overwrites files and folders where they are stored, then deletes them, and tells you **before** you confirm how sure it can be that they are gone.
 - **Add** files and folders with the built-in browser (a web page can't hand over real paths) or by pasting a path. Every line is reviewed first: nothing changes until you confirm.
 - **Badges**: *Wiped* (overwritten in place on a drive that keeps nothing else), *Cleaned* (overwritten, but the drive may keep a hidden copy: SSD, USB stick or adapter, snapshot, small file, attached data), *Deleted* (only deleted: copy-on-write, compressed, shared or network storage), *Blocked* (system files, the home folder, a mounted drive). After the wipe the badge shows what was kept, and anything left behind is listed with the reason.

@@ -75,6 +75,7 @@ cool and steady to reduce freezes until it is repaired.
 | **Night Light** *(Hyprland only)* | Off / Permanent / Schedule blue-light filter via Hyprland's own `hyprsunset` daemon: one fixed color temperature, or two time-of-day slots (day and night) that switch automatically. Starts `hyprsunset` for you if it isn't already running. Coexists with Omarchy's own night light toggle and keybind — both ultimately talk to the same daemon. |
 | **Processes** | See which programs use the most memory (sort and filter), swap use, and free cached memory with one button. |
 | **Docker** | Start and stop Docker itself and choose whether it starts at boot. Containers grouped by app, with start / stop / restart, auto-start, logs and details; live resource use; images, networks and volumes; disk clean-up. |
+| **Set up Vibe** | Install, update, open or remove [Vibe](https://github.com/ahmad-el-abdallah/vibe), a desktop app for your code projects: all your GitHub repositories, cloned into one folder with its own icon. Removing it leaves your projects alone. |
 | **Omo Agent** | Set up and open [Omo Agent](https://github.com/ahmad-el-abdallah/omo-agent), a local LLM engine: what is installed, which models you have, and which one is the default. |
 | **Wipe files** | Overwrite files, folders, trash items or a drive's free space before deleting them, and see beforehand how sure it can be that they are gone. Needs the optional helper (see [Requirements](#requirements)). |
 | **Alerts** | Desktop notifications when the CPU gets too hot, when Stability mode turns off, and after a freeze or unexpected restart. Turn all alerts off at once or each one separately, set the temperature threshold, send a test alert, and see recent alerts. Works with any desktop that shows notifications (GNOME, KDE, Hyprland/mako, Sway, …). |
@@ -301,6 +302,7 @@ backend/                 Flask API, runs as root
     app_window.py        the CoolPilot window (GTK 3 + WebKitGTK)
     apply_boot.py        re-applies settings at boot and after sleep
     omo_agent.py         Omo Agent page
+    vibe_app.py          Set up Vibe page
     wipe_files.py        Wipe files page: talks to the helper in wipe/
     routes/              the /api URLs, one file per area; they call the folders below
     hw/                  the hardware: settings whitelist (sysfs), sensors, fans, GPU, keyboard RGB

@@ -24,7 +24,7 @@ PORT = int(os.environ.get("COOLPILOT_DEMO_PORT", "8790"))
 os.environ["COOLPILOT_PORT"] = str(PORT)
 os.environ["COOLPILOT_DIST"] = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist")
 
-from coolpilot import wipe_files  # noqa: E402
+from coolpilot import vibe_app, wipe_files  # noqa: E402
 from coolpilot.desktop import monitors, pointer, workspaces  # noqa: E402
 from coolpilot.hw import gpu  # noqa: E402
 from coolpilot.monitoring import alerts, blackbox, crash_diagnostics  # noqa: E402
@@ -389,6 +389,36 @@ class FakeWipe:
         return {"items": []}
 
 
+class FakeVibe:
+    """The Set up Vibe page: nothing is installed, opened or removed. A setup only plays its log."""
+    LOG = ["Checking this computer: Arch Linux, Hyprland, pacman", "[1/5] Folder        ~/Vibe created",
+           "[2/5] Folder icon   set for Folio", "[3/5] GitHub CLI    installing github-cli",
+           "[4/5] Vibe app      version 0.1.0 from github.com/ahmad-el-abdallah/vibe/releases",
+           "[5/5] Check         vibe 0.1.0 opens and works", "", "Done. Open Vibe from your app menu, or type: vibe"]
+
+    def __init__(self) -> None:
+        self.installed, self.started, self.folder = False, 0.0, vibe_app.DEFAULT_FOLDER
+
+    def status(self):
+        step = min(int(time.time() - self.started), len(self.LOG)) if self.started else 0
+        done = step == len(self.LOG)
+        self.installed = self.installed or done
+        on = self.installed
+        return {"folder": self.folder, "folder_exists": on, "folder_icon": on, "file_managers": ["Folio"], "git": True,
+                "gh": on, "account": "example" if on else None, "source": on,
+                "app": {"command": "vibe", "version": "0.1.0", "bytes": 2_600_000} if on else None,
+                "setup": "running" if self.started and not done else "ok" if on else "idle", "log_tail": self.LOG[:step]}
+
+    def start_setup(self, folder, folder_icon, source):
+        vibe_app.check_folder(folder)
+        self.folder, self.started = folder.strip(), time.time()
+        return self.status()
+
+    def remove(self):
+        self.installed, self.started = False, 0.0
+        return self.status()
+
+
 def live() -> None:
     """Keep the sensor readings moving so the dashboard is alive (fast enough for
     headless screenshots, where the page's clock runs faster than real time)."""
@@ -414,6 +444,9 @@ def main() -> None:
                             "vram_used": 412.0, "vram_total": 8188.0, "pstate": "P8", "driver": "580.95"}
     alerts.sessions = lambda: [(1000, "/nonexistent")]   # looks logged in; nothing can be shown
     wipe_files.service = FakeWipe()
+    vibe = FakeVibe()
+    vibe_app.status, vibe_app.start_setup, vibe_app.remove = vibe.status, vibe.start_setup, vibe.remove
+    vibe_app.open_app = lambda: {"ok": True}
     fake_pointer()
     fake_monitors()
     fake_workspaces()

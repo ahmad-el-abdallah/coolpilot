@@ -141,6 +141,7 @@ cli.py                   the `coolpilot` command (stdlib only, talks to the runn
 app_window.py            the CoolPilot window (GTK 3 + WebKitGTK); runs on the system Python as the desktop user
 apply_boot.py            run by coolpilot-boot and coolpilot-resume
 omo_agent.py             Omo Agent: status, models, opening its installer in the user's terminal
+vibe_app.py              Set up Vibe: status, folder check, opening its installer in the user's terminal, removing it
 wipe_files.py            Wipe files: starts coolpilot-wipe as the desktop user and talks to it
 
 routes/                  the /api URLs; they read the request, call the modules below and answer in JSON
@@ -149,7 +150,7 @@ routes/                  the /api URLs; they read the request, call the modules 
   desktop.py             pointer speed, monitors, workspaces, night light, desktop GPU
   tuning.py              profiles, Stability mode, charge to 100% once, backup, factory reset
   monitoring.py          processes, crash tests, black box, history, repair report, alerts
-  docker.py  omo_agent.py  wipe_files.py
+  docker.py  vibe_app.py  omo_agent.py  wipe_files.py
   system.py              model and warranty, and the light status the bar widget and CLI poll
 
 hw/                      the hardware
@@ -214,6 +215,7 @@ features/                each folder has its pages (<Name>Page.tsx), their parts
   power/                 Stability mode, Power & CPU, Fans, GPU
   devices/               Battery & Display, Input & Keyboard, Displays, Workspaces, Night Light
   docker/                Docker: one file per tab, the detail drawer, and hooks for the container list and drawer
+  vibe/                  Set up Vibe
   omo-agent/             Omo Agent
   processes/             Processes
   wipe-files/            Wipe files: trash, find deleted files, free space, and its texts (wipeText.ts)

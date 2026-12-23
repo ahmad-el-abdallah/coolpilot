@@ -1,6 +1,6 @@
 import { lazy, type ComponentType, type ReactNode } from 'react'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
-import { BellIcon, BoltIcon, ChipIcon, DisplaysIcon, DockerIcon, NightLightIcon, OmoAgentIcon, WipeIcon, WorkspacesIcon } from './icons'
+import { BellIcon, BoltIcon, ChipIcon, DisplaysIcon, DockerIcon, NightLightIcon, OmoAgentIcon, VibeIcon, WipeIcon, WorkspacesIcon } from './icons'
 
 /** Open a page, and scroll to one of its elements. */
 export type Go = (page: string, anchor?: string) => void
@@ -68,6 +68,11 @@ export const PAGES = [
     Page: lazy(() => import('../features/docker/DockerPage').then((m) => ({ default: m.DockerPage }))),
   },
   {
+    id: 'vibe', label: 'Set up Vibe', icon: <VibeIcon />,
+    keywords: 'vibe code projects development github git repositories repos clone folder icon install setup gh',
+    Page: lazy(() => import('../features/vibe/VibePage').then((m) => ({ default: m.VibePage }))),
+  },
+  {
     id: 'omega-agent', label: 'Omo Agent', icon: <OmoAgentIcon />,
     keywords: 'omega agent llm ai model qwen cuda setup install local chat gguf',
     Page: lazy(() => import('../features/omo-agent/OmoAgentPage').then((m) => ({ default: m.OmoAgentPage }))),
@@ -116,6 +121,7 @@ export const NAV_SECTIONS: { label: string; pageIds: PageId[] }[] = [
   { label: 'Power & Performance', pageIds: ['stability', 'power', 'fans', 'gpu'] },
   { label: 'Devices & Display', pageIds: ['battery', 'displays', 'input', 'workspaces', 'nightlight'] },
   { label: 'Containers', pageIds: ['docker'] },
+  { label: 'Development', pageIds: ['vibe'] },
   { label: 'Local AI', pageIds: ['omega-agent'] },
   { label: 'System Resources', pageIds: ['processes'] },
   { label: 'Privacy & Storage', pageIds: ['wipe'] },

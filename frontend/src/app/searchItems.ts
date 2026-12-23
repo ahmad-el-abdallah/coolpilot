@@ -53,6 +53,8 @@ export function buildSearchItems({ settings, go, toast, refresh }: {
   action('a-clean-ram', 'Clean RAM (drop caches)', 'memory ram clean drop caches free', () => api.post('/processes/clean', {}), 'RAM caches dropped')
   items.push({ id: 'docker-page', title: 'Docker containers', hint: 'Docker', keywords: 'container docker compose start stop restart logs resources cpu memory', run: () => go('docker') })
   items.push({ id: 'docker-stats', title: 'Docker resource usage', hint: 'Docker', keywords: 'docker stats cpu memory network disk', run: () => go('docker') })
+  items.push({ id: 'vibe-setup', title: 'Set up or repair Vibe', hint: 'Set up Vibe', keywords: 'vibe code projects development github git repositories clone install update folder icon', run: () => go('vibe') })
+  action('vibe-open', 'Open Vibe', 'vibe code projects github repositories', () => api.post('/vibe/open', {}), 'Opening Vibe')
   items.push({ id: 'omega-agent-setup', title: 'Set up Omo Agent (local AI)', hint: 'Omo Agent', keywords: 'omega agent llm ai model qwen cuda install setup repair reinstall distro', run: () => go('omega-agent') })
   items.push({ id: 'omega-agent-open', title: 'Open Omo Agent', hint: 'Omo Agent', keywords: 'omega agent llm ai chat qwen', run: () => go('omega-agent') })
   items.push({ id: 'wipe-files', title: 'Wipe files securely', hint: 'Wipe files', keywords: 'wipe shred secure delete erase overwrite files folders privacy', run: () => go('wipe') })

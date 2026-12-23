@@ -59,6 +59,14 @@ export const OmoAgentIcon = () => (
   </Icon>
 )
 
+// monochrome folder with code: Vibe
+export const VibeIcon = () => (
+  <Icon>
+    <path fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+      d="M3 19V5h6l2 2.5h10V19zM9.5 10.8 7 13.3l2.5 2.5M14.5 10.8l2.5 2.5-2.5 2.5" />
+  </Icon>
+)
+
 // monochrome file with a cross: wipe files
 export const WipeIcon = () => (
   <Icon>

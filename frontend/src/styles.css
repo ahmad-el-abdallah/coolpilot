@@ -577,3 +577,12 @@ a { color: var(--accent); }
 .wipe-file-name.link:hover { color: var(--accent); text-decoration: underline; }
 .wipe-file-size { font-size: 12px; white-space: nowrap; }
 @media (max-width: 760px) { .wipe-details { display: none; } .wipe-reason, .wipe-warn, .wipe-hidden-files { margin-left: 0; } .wipe-offer { flex-direction: column; align-items: stretch; } }
+
+/* ------------------------------------------------------------------ Set up Vibe */
+.vibe-head { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+.vibe-head img { flex: none; }
+.vibe-head h2 { display: flex; align-items: center; gap: 8px; }
+.vibe-value { display: flex; justify-content: flex-end; }
+.vibe-value input { width: min(260px, 100%); }
+.vibe-actions { margin-top: 12px; }
+@media (max-width: 820px) { .vibe-value { justify-content: flex-start; } }
