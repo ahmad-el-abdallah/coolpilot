@@ -1,4 +1,4 @@
-"""Friendly device name from DMI, e.g. "ASUS TUF Gaming A15 FA507NVR"."""
+"""What this laptop is: its friendly name (from DMI) and its CPU."""
 from __future__ import annotations
 
 from . import sysfs
@@ -9,6 +9,11 @@ VENDORS = {"asustek": "ASUS", "lenovo": "Lenovo", "hewlett": "HP", "hp": "HP", "
            "tuxedo": "TUXEDO", "system76": "System76", "huawei": "Huawei", "xiaomi": "Xiaomi"}
 PLACEHOLDERS = {"", "to be filled by o.e.m.", "system product name", "system manufacturer", "default string",
                 "not applicable", "none", "system version", "0123456789"}
+
+
+def cpu_model() -> str | None:
+    return next((ln.split(":", 1)[1].strip() for ln in (sysfs.read("proc/cpuinfo") or "").splitlines()
+                 if ln.startswith("model name")), None)
 
 
 def device_name() -> str:

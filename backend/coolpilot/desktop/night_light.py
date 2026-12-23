@@ -22,7 +22,7 @@ branch. Two independent surfaces, unlike monitors.py's single Lua config file:
     that would otherwise re-fire at the next midnight.
 
 hyprsunset isn't started by default and isn't aware of CoolPilot's own concept of
-"mode" - CoolPilot's own config (profiles.config()["nightlight"]) is the only
+"mode" - CoolPilot's own config (config_store.config()["nightlight"]) is the only
 source of truth for mode/schedule, replayed via enforce() at boot/resume, same
 shape as hw/keyboard_rgb.py (a device CoolPilot can set but not read back). But
 enforce() runs as root at boot/resume, before any desktop session necessarily
@@ -55,6 +55,7 @@ import shutil
 import subprocess
 import time
 
+from ..tuning import config_store
 from . import hyprland, session
 
 MIN_TEMP, MAX_TEMP = 1000, 6500
@@ -274,8 +275,7 @@ def _validate(mode: str, cfg: dict) -> None:
 
 
 def describe() -> dict:
-    from .. import profiles
-    cfg = {**DEFAULTS, **(profiles.config().get("nightlight") or {})}
+    cfg = {**DEFAULTS, **(config_store.config().get("nightlight") or {})}
     found = hyprland.find_session()
     if not found:
         return {"available": False, "daemon_running": False, "live_temp": None, **cfg}
@@ -289,8 +289,7 @@ def set_mode(mode: str, *, permanent_temp: int | None = None,
              day_temp: int | None = None, day_time: str | None = None,
              night_temp: int | None = None, night_time: str | None = None,
              _save: bool = True) -> dict:
-    from .. import profiles
-    prev = profiles.config().get("nightlight") or {}
+    prev = config_store.config().get("nightlight") or {}
     merged = {**DEFAULTS, **prev}
     for key, val in (("permanent_temp", permanent_temp), ("day_temp", day_temp), ("day_time", day_time),
                      ("night_temp", night_temp), ("night_time", night_time)):
@@ -308,7 +307,7 @@ def set_mode(mode: str, *, permanent_temp: int | None = None,
     changed = _write_conf(uid, merged)
     _write_autostart(uid, mode != "off")
     if _save:
-        profiles.update_config(nightlight=merged)
+        config_store.update_config(nightlight=merged)
 
     if mode == "off":
         if was_running:
@@ -328,8 +327,7 @@ def set_mode(mode: str, *, permanent_temp: int | None = None,
 
 
 def enforce() -> dict:
-    from .. import profiles
-    cfg = profiles.config().get("nightlight")
+    cfg = config_store.config().get("nightlight")
     if not cfg or cfg.get("mode", "off") == "off":
         return {}
     if not hyprland.find_session():

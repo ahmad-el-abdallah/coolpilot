@@ -8,8 +8,8 @@ restored to its value from before Stability was turned on.
 """
 from __future__ import annotations
 
-from . import profiles
-from .hw import fans, sysfs
+from ..hw import fans, sysfs
+from . import config_store, profiles
 from .profiles import MIN
 
 RECOMMENDED: dict[str, object] = {
@@ -39,19 +39,19 @@ SECTIONS: dict[str, list[str]] = {
 }
 
 
-def _stored() -> dict:
-    return profiles._load(FILE, {})
+def stored_config() -> dict:
+    return config_store.load(FILE, {})
 
 
 def is_on() -> bool:
-    cfg = profiles.config()
+    cfg = config_store.config()
     # installs from before the Stability page only recorded it as the active profile
     return bool(cfg.get("stability_on", cfg.get("active_profile") == "Stability"))
 
 
 def settings_config() -> dict:
     """Effective config: recommended values overlaid with the user's changes."""
-    stored = _stored()
+    stored = stored_config()
     items = {}
     for key, rec in RECOMMENDED.items():
         user = stored.get("items", {}).get(key, {})
@@ -86,7 +86,7 @@ def _snapshot_before() -> None:
                         for f in fans.read_all()["fans"]}
     profs = profiles.user_profiles()
     profs[profiles.BEFORE_STABILITY] = snap
-    profiles._save("profiles.json", profs)
+    config_store.save("profiles.json", profs)
 
 
 def _before() -> dict | None:
@@ -94,13 +94,13 @@ def _before() -> dict | None:
 
 
 def turn_on() -> dict:
-    from . import fanmode
+    from . import fan_mode
     if not is_on():
         _snapshot_before()  # remember what to restore when it's turned off
     prof = profile()
     results = profiles.apply_settings(prof["settings"])
-    profiles.update_config(stability_on=True, active_profile="Stability")
-    results.update(fanmode.enforce())  # Stability's fan option, or the Fans page mode
+    config_store.update_config(stability_on=True, active_profile="Stability")
+    results.update(fan_mode.enforce())  # Stability's fan option, or the Fans page mode
     return results
 
 
@@ -112,7 +112,7 @@ def _restore(keys: list[str]) -> dict:
 
 
 def turn_off() -> dict:
-    from . import fanmode
+    from . import fan_mode
     cfg = settings_config()
     keys = [k for k, i in cfg["items"].items() if i["enabled"]]
     if _before():
@@ -120,8 +120,8 @@ def turn_off() -> dict:
     else:
         results = profiles.apply_settings(
             {k: v for k, v in profiles.BUILTIN["Balanced"]["settings"].items() if k in keys})
-    profiles.update_config(stability_on=False, active_profile=None)
-    results.update(fanmode.enforce())  # back to the Fans page mode
+    config_store.update_config(stability_on=False, active_profile=None)
+    results.update(fan_mode.enforce())  # back to the Fans page mode
     return results
 
 
@@ -153,7 +153,7 @@ def _after_change(before: dict) -> dict:
 
 def update(items: dict | None = None, fan: dict | None = None) -> dict:
     before = settings_config()
-    stored = _stored()
+    stored = stored_config()
     for key, patch in (items or {}).items():
         if key not in RECOMMENDED:
             raise ValueError(f"'{key}' is not part of Stability mode")
@@ -176,14 +176,14 @@ def update(items: dict | None = None, fan: dict | None = None) -> dict:
             if fan["preset"] not in fans.PRESETS:
                 raise ValueError(f"unknown fan preset '{fan['preset']}'")
             entry["preset"] = fan["preset"]
-    profiles._save(FILE, stored)
+    config_store.save(FILE, stored)
     return _after_change(before)
 
 
 def reset(key: str | None = None) -> dict:
     """Back to recommended: one item, the fans ('fans'), or everything (None)."""
     before = settings_config()
-    stored = _stored()
+    stored = stored_config()
     if key is None:
         stored = {}
     elif key == "fans":
@@ -192,7 +192,7 @@ def reset(key: str | None = None) -> dict:
         stored.get("items", {}).pop(key, None)
     else:
         raise ValueError(f"'{key}' is not part of Stability mode")
-    profiles._save(FILE, stored)
+    config_store.save(FILE, stored)
     return _after_change(before)
 
 
@@ -202,28 +202,28 @@ def set_section(section: str, mode: str) -> dict:
                    values back right away;
     - "stability": include it in Stability mode (applied now if Stability mode is on).
     """
-    from . import fanmode
+    from . import fan_mode
     if mode not in ("default", "stability"):
         raise ValueError("mode must be 'default' or 'stability'")
     if section != "fans" and section not in SECTIONS:
         raise ValueError(f"unknown section '{section}'")
     include = mode == "stability"
-    stored = _stored()
+    stored = stored_config()
     results: dict = {}
     if section == "fans":
         stored.setdefault("fans", {})["enabled"] = include
-        profiles._save(FILE, stored)
+        config_store.save(FILE, stored)
         if not include:
-            profiles.update_config(fan_mode="default", fan_custom=None)  # factory automatic fans
-            results.update(fanmode.enforce())
+            config_store.update_config(fan_mode="default", fan_custom=None)  # factory automatic fans
+            results.update(fan_mode.enforce())
         elif is_on():
-            results.update(fanmode.enforce())
+            results.update(fan_mode.enforce())
         return results
 
     keys = SECTIONS[section]
     for key in keys:
         stored.setdefault("items", {}).setdefault(key, {})["enabled"] = include
-    profiles._save(FILE, stored)
+    config_store.save(FILE, stored)
     if not include:
         results.update(profiles.apply_settings(
             {k: profiles.DEFAULT for k in keys if sysfs.SETTINGS[k].available()}))
@@ -243,7 +243,7 @@ def _section_mode(keys: list[str], cfg: dict) -> str:
 
 
 def set_boot(enabled: bool) -> None:
-    cfg = profiles.config()
+    cfg = config_store.config()
     if enabled:
         profiles.set_boot("Stability")
     elif cfg.get("boot_profile") == "Stability":
@@ -296,8 +296,8 @@ def state() -> dict:
     return {
         "on": on,
         "sections": sections,
-        "boot": profiles.config().get("boot_profile") == "Stability",
-        "power_source": profiles._power_source(),
+        "boot": config_store.config().get("boot_profile") == "Stability",
+        "power_source": profiles.power_source(),
         "items": items,
         "fans": {**cfg["fans"], "recommended": FANS_RECOMMENDED, "presets": fans.PRESETS,
                  "available": fans.available(), "status": fan_status},

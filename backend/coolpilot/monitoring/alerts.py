@@ -17,8 +17,8 @@ import shutil
 import threading
 import time
 
-from . import profiles
-from .desktop.session import run_as_user, sessions
+from ..desktop.session import run_as_user, sessions
+from ..tuning import config_store
 
 RECENT_MAX = 30
 PENDING_MAX_AGE = 3600  # an alert that found no desktop is retried for an hour (e.g. a crash alert at boot)
@@ -60,7 +60,7 @@ QUIET_PROOF = {"battery_low"}
 
 def settings() -> dict:
     """Effective settings: defaults overlaid with what the user changed."""
-    stored = profiles.config().get("alerts") or {}
+    stored = config_store.config().get("alerts") or {}
     items = {}
     for kind, spec in KINDS.items():
         user = (stored.get("items") or {}).get(kind) or {}
@@ -98,7 +98,7 @@ def normalize(body: dict) -> dict:
 
 
 def update(body: dict) -> dict:
-    profiles.update_config(alerts=normalize(body))
+    config_store.update_config(alerts=normalize(body))
     return state()
 
 
@@ -166,8 +166,8 @@ _pending: list[dict] = []
 
 def _remember(alert: dict) -> None:
     with _lock:
-        recent = [a for a in (profiles.config().get("alerts_recent") or []) if a.get("id") != alert["id"]]
-        profiles.update_config(alerts_recent=([alert] + recent)[:RECENT_MAX])
+        recent = [a for a in (config_store.config().get("alerts_recent") or []) if a.get("id") != alert["id"]]
+        config_store.update_config(alerts_recent=([alert] + recent)[:RECENT_MAX])
 
 
 def fire(kind: str, title: str, body: str, critical: bool = False, now: float | None = None) -> dict:
@@ -207,11 +207,11 @@ def retry_pending() -> None:
 
 
 def recent() -> list[dict]:
-    return profiles.config().get("alerts_recent") or []
+    return config_store.config().get("alerts_recent") or []
 
 
 def clear_recent() -> None:
-    profiles.update_config(alerts_recent=[])
+    config_store.update_config(alerts_recent=[])
 
 
 def test() -> dict:
@@ -309,10 +309,10 @@ class Watcher:
         now = now or time.time()
         if not event or not is_on("crash") or now - event["end"] > 86400:
             return None
-        cfg = profiles.config()
+        cfg = config_store.config()
         if event["boot"] in (cfg.get("crash_alerted"), cfg.get("crash_seen")):
             return None
-        profiles.update_config(crash_alerted=event["boot"])
+        config_store.update_config(crash_alerted=event["boot"])
         when = time.strftime("%H:%M on %b %d", time.localtime(event["end"]))
         return fire("crash", "The laptop froze or restarted",
                     f"It stopped unexpectedly at {when}. Open CoolPilot → History to see what the black box "

@@ -6,15 +6,14 @@ hardware/firmware default for this setting".
 """
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
 import time
 
-from .hw import fans, sysfs
+from ..hw import fans, sysfs
+from . import config_store
 
-CONFIG_DIR = os.environ.get("COOLPILOT_CONFIG_DIR", "/etc/coolpilot")
 DEFAULT = "__default__"
 MIN = "__min__"  # the lowest value the firmware allows right now (differs on battery vs charger)
 MAX = "__max__"  # the highest value the firmware allows right now
@@ -27,7 +26,7 @@ APPLY_ORDER = ["platform_profile", "cpu_boost", "cpu_max_mhz", "cpu_min_mhz", "e
                "charge_limit", "panel_overdrive", "kbd_backlight", "screen_brightness"]
 
 BUILTIN: dict[str, dict] = {
-    # settings/fans are built from the user's Stability page config (coolpilot/stability.py)
+    # settings/fans are built from the user's Stability page config (stability.py)
     "Stability": {
         "description": "Cool and steady: low power, no boost. Helps laptops that freeze or reset under load.",
         "settings": {},
@@ -78,43 +77,12 @@ PROFILE_ALIASES = {"quiet": ["low-power", "cool"], "low-power": ["quiet", "cool"
 # storage
 # --------------------------------------------------------------------------- #
 
-def _path(name: str) -> str:
-    return os.path.join(CONFIG_DIR, name)
-
-
-def _load(name: str, fallback):
-    try:
-        with open(_path(name)) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return fallback
-
-
-def _save(name: str, data) -> None:
-    os.makedirs(CONFIG_DIR, exist_ok=True)
-    tmp = _path(name + ".tmp")
-    with open(tmp, "w") as f:
-        json.dump(data, f, indent=2)
-    os.replace(tmp, _path(name))
-
-
 def user_profiles() -> dict:
-    return _load("profiles.json", {})
-
-
-def config() -> dict:
-    return _load("config.json", {})
-
-
-def update_config(**kw) -> dict:
-    c = config()
-    c.update(kw)
-    _save("config.json", c)
-    return c
+    return config_store.load("profiles.json", {})
 
 
 def list_profiles() -> list[dict]:
-    cfg = config()
+    cfg = config_store.config()
     out = []
     for name in BUILTIN:
         out.append({"name": name, "builtin": True, **get(name)})
@@ -148,7 +116,7 @@ def save_current(name: str, description: str = "", include_fans: bool = True) ->
                         for f in fans.read_all()["fans"]}
     profs = user_profiles()
     profs[name] = prof
-    _save("profiles.json", profs)
+    config_store.save("profiles.json", profs)
     return prof
 
 
@@ -159,17 +127,17 @@ def delete(name: str) -> None:
     if name not in profs:
         raise ValueError("no such profile")
     del profs[name]
-    _save("profiles.json", profs)
-    cfg = config()
+    config_store.save("profiles.json", profs)
+    cfg = config_store.config()
     if cfg.get("boot_profile") == name:
-        update_config(boot_profile=None)
+        config_store.update_config(boot_profile=None)
 
 
 # --------------------------------------------------------------------------- #
 # applying
 # --------------------------------------------------------------------------- #
 
-def _set_platform_profile(value: str) -> None:
+def set_platform_profile(value: str) -> None:
     """Go through power-profiles-daemon when it runs, so it doesn't fight us."""
     ppd = shutil.which("powerprofilesctl")
     if ppd and value in PPD_NAMES:
@@ -199,8 +167,8 @@ def resolve(key: str, value):
             raise Skip("no default")
     note = ""
     if key == "charge_limit":
-        from . import battery
-        if battery.active():  # "charge to 100% once" wins until the battery is full
+        from . import charge_limit
+        if charge_limit.full_once_active():  # "charge to 100% once" wins until the battery is full
             return 100, ": 100% for one full charge"
     if key == "platform_profile":
         opts = s.choices() if s.choices else []
@@ -218,10 +186,10 @@ def resolve(key: str, value):
                 raise Skip(f"no {bound}")
         if lo is not None and hi is not None and lo == hi:
             # pinned by firmware: nothing to write (writing can even fail with EINVAL)
-            raise Skip(f"fixed at {lo}{s.unit} by firmware {_power_source()}")
+            raise Skip(f"fixed at {lo}{s.unit} by firmware {power_source()}")
         clamped = min(max(value, lo if lo is not None else value), hi if hi is not None else value)
         if clamped != value:
-            note = f": limited to {clamped}{s.unit} {_power_source()}"
+            note = f": limited to {clamped}{s.unit} {power_source()}"
             value = clamped
     return value, note
 
@@ -248,7 +216,7 @@ def apply_settings(settings: dict) -> dict:
                 # re-setting the same mode makes firmware reload its power limits
                 # and fan curves, so leave it alone when it's already right
                 if s.get() != value:
-                    _set_platform_profile(value)
+                    set_platform_profile(value)
                     profile_changed = True
             elif key == "cpu_max_mhz":
                 # the max can't go below the current min
@@ -263,12 +231,12 @@ def apply_settings(settings: dict) -> dict:
             results[key] = str(e)
     if profile_changed:
         # the firmware just reloaded its own fan curves - put the chosen fan mode back
-        from . import fanmode
-        results.update(fanmode.enforce())
+        from . import fan_mode
+        results.update(fan_mode.enforce())
     return results
 
 
-def _power_source() -> str:
+def power_source() -> str:
     return "on charger" if sysfs.on_ac() else "on battery"
 
 
@@ -304,7 +272,7 @@ def apply(name: str) -> dict:
     if name == "Stability":
         from . import stability
         return stability.turn_on()
-    from . import fanmode
+    from . import fan_mode
     prof = get(name)
     if prof is None:
         raise ValueError("no such profile")
@@ -313,50 +281,50 @@ def apply(name: str) -> dict:
     if prof.get("fans_preset") in fans.PRESETS:
         spec = {str(n): {"custom": True, "points": fans.PRESETS[prof["fans_preset"]]} for n in fans.FANS}
     if spec == "reset":
-        update_config(fan_mode="default", fan_custom=None)
+        config_store.update_config(fan_mode="default", fan_custom=None)
     elif spec:
-        update_config(fan_mode="custom" if any(f.get("custom") for f in spec.values()) else "default",
+        config_store.update_config(fan_mode="custom" if any(f.get("custom") for f in spec.values()) else "default",
                       fan_custom=spec)
     # a profile's charge limit sticks the same way, like the Battery page choice
     if "charge_limit" in prof.get("settings", {}):
-        update_config(charge_limit_boot=prof["settings"]["charge_limit"])
+        config_store.update_config(charge_limit_boot=prof["settings"]["charge_limit"])
     # choosing another profile ends Stability mode (without restoring anything)
-    update_config(active_profile=name if not name.startswith("_") else None, stability_on=False)
+    config_store.update_config(active_profile=name if not name.startswith("_") else None, stability_on=False)
     results = apply_settings(prof.get("settings", {}))
     if spec == "reset":
         results.update(apply_fans("reset"))
-    results.update(fanmode.enforce())
+    results.update(fan_mode.enforce())
     return results
 
 
 def set_boot(name: str | None) -> dict:
     if name is not None and get(name) is None:
         raise ValueError("no such profile")
-    return update_config(boot_profile=name)
+    return config_store.update_config(boot_profile=name)
 
 
 def apply_boot(reapply: bool = False) -> dict:
     """At boot: the "apply at boot" profile. With reapply (after sleep or when
     the charger is plugged/unplugged): Stability mode if it's on, else the last
     applied profile, else the boot one. The fan mode and charge limit are always put back."""
-    from . import battery, fanmode, stability
-    from .desktop import night_light
-    from .hw import keyboard_rgb
-    cfg = config()
+    from . import charge_limit, fan_mode, stability
+    from ..desktop import night_light
+    from ..hw import keyboard_rgb
+    cfg = config_store.config()
     results: dict = {}
     if reapply and stability.is_on():
         results = apply("Stability")
     else:
         if not reapply and stability.is_on() and cfg.get("boot_profile") != "Stability":
             # the reboot reset the hardware and Stability isn't set to apply at boot
-            update_config(stability_on=False, active_profile=None)
+            config_store.update_config(stability_on=False, active_profile=None)
         name = (cfg.get("active_profile") if reapply else None) or cfg.get("boot_profile")
         if name and get(name) is not None:
             results = apply(name)
-    results.update(fanmode.enforce())
+    results.update(fan_mode.enforce())
     results.update(keyboard_rgb.enforce())
     results.update(night_light.enforce())
-    results.update(battery.enforce_boot_limit())
+    results.update(charge_limit.enforce_boot_limit())
     return results
 
 
@@ -366,14 +334,14 @@ def factory_reset(delete_profiles: bool = False) -> dict:
     nothing applied at boot. Saved profiles are kept unless asked."""
     from . import stability
     try:
-        os.remove(_path(stability.FILE))
+        os.remove(config_store.path(stability.FILE))
     except FileNotFoundError:
         pass
     profs = {} if delete_profiles else {k: v for k, v in user_profiles().items() if not k.startswith("_")}
-    _save("profiles.json", profs)
+    config_store.save("profiles.json", profs)
     # "Factory defaults" stays the active profile, so plugging in / unplugging re-applies it and
     # the performance mode follows the charger (Turbo on AC, Balanced on battery)
-    update_config(stability_on=False, active_profile="Factory defaults", boot_profile=None,
+    config_store.update_config(stability_on=False, active_profile="Factory defaults", boot_profile=None,
                   fan_mode="default", fan_custom=None, charge_full_once=None)
     results = apply_settings(BUILTIN["Factory defaults"]["settings"])
     results.update(apply_fans("reset"))

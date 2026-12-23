@@ -3,7 +3,7 @@ applied profile (coolpilot-resume.service: after sleep / charger plug-unplug).""
 import json
 import sys
 
-from . import profiles
+from .tuning import profiles
 
 
 def main() -> int:

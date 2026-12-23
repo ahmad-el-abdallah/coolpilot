@@ -1,7 +1,8 @@
 """Repair report: everything a service center needs, in one place.
 
 Pulls together the device, warranty info (entered by the user), their symptom
-description, the crash timeline with black-box readings, the crash-test results and whether the CPU ever reported a hardware error.
+description, the crash timeline with black-box readings, the crash-test results
+and whether the CPU ever reported a hardware error.
 """
 from __future__ import annotations
 
@@ -11,9 +12,10 @@ import re
 import subprocess
 import time
 
-from . import blackbox, diag, profiles, stability
-from .hw import gpu, sysfs
-from .hw.device import device_name
+from ..hw import gpu, sysfs
+from ..hw.device import cpu_model, device_name
+from ..tuning import config_store, stability
+from . import blackbox, crash_diagnostics
 
 DAYS = (14, 30, 90)
 MCE = re.compile(r"\[Hardware Error\]|Machine check events logged|mce: \[", re.I)
@@ -49,10 +51,10 @@ def _machine_checks(days: int) -> dict:
 def _tests(crashes: list[dict]) -> list[dict]:
     """Crash tests run with ~/crashdiag, and whether each one ended in a crash."""
     ends = [c["end"] for c in crashes]
-    survived = " ".join(diag.results())
+    survived = " ".join(crash_diagnostics.results())
     out = []
-    for lg in diag.logs():
-        if lg["test"] not in diag.TESTS:  # e.g. logs from older versions
+    for lg in crash_diagnostics.logs():
+        if lg["test"] not in crash_diagnostics.TESTS:  # e.g. logs from older versions
             continue
         try:
             start = dt.datetime.strptime(lg["name"][:15], "%Y%m%d-%H%M%S")
@@ -78,11 +80,11 @@ def build(days: int = 30) -> dict:
     now = time.time()
     since = now - days * 86400
     r = sysfs.read
-    cfg = profiles.config()
+    cfg = config_store.config()
     # sessions the owner marked as intentional power-offs (held the power button, etc.)
     excluded_ids = set(cfg.get("report_excluded") or [])
 
-    sessions = [b for b in diag.crash_history(limit=200) if b["start"] >= since]
+    sessions = [b for b in crash_diagnostics.crash_history(limit=200) if b["start"] >= since]
     in_window = [c for c in blackbox.crash_events(limit=200) if c["start"] >= since]
     crashes = [c for c in in_window if c["boot"] not in excluded_ids]
     excluded = [c for c in in_window if c["boot"] in excluded_ids]
@@ -95,8 +97,7 @@ def build(days: int = 30) -> dict:
             "name": device_name(), "vendor": r("sys/class/dmi/id/sys_vendor"),
             "model": r("sys/class/dmi/id/product_name"), "serial": r("sys/class/dmi/id/product_serial"),
             "bios": f"{r('sys/class/dmi/id/bios_version') or '?'} ({r('sys/class/dmi/id/bios_date') or '?'})",
-            "cpu": next((ln.split(":", 1)[1].strip() for ln in (r("proc/cpuinfo") or "").splitlines()
-                         if ln.startswith("model name")), None),
+            "cpu": cpu_model(),
             "gpu": gpu.snapshot().get("name"),
             "os": _os_name(), "kernel": platform.release(),
         },
@@ -120,14 +121,14 @@ def build(days: int = 30) -> dict:
 
 
 def set_excluded(boot: str, excluded: bool) -> list[str]:
-    ids = [b for b in (profiles.config().get("report_excluded") or []) if b != boot]
+    ids = [b for b in (config_store.config().get("report_excluded") or []) if b != boot]
     if excluded:
         ids.append(boot)
-    profiles.update_config(report_excluded=ids)
+    config_store.update_config(report_excluded=ids)
     return ids
 
 
 def save_symptoms(text: str) -> dict:
-    profiles.update_config(report_symptoms=str(text)[:4000])
-    return {"symptoms": profiles.config().get("report_symptoms", "")}
+    config_store.update_config(report_symptoms=str(text)[:4000])
+    return {"symptoms": config_store.config().get("report_symptoms", "")}
 

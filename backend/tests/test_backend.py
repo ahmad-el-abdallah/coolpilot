@@ -576,8 +576,8 @@ def test_nightlight_set_off_writes_single_identity_profile(client, monkeypatch, 
     assert night_light.CONF_BEGIN in text and night_light.CONF_END in text
     assert "identity = true" in text
     assert state["launch_calls"] == 0  # off with nothing running shouldn't start the daemon
-    from coolpilot import profiles
-    assert profiles.config()["nightlight"]["mode"] == "off"
+    from coolpilot.tuning import config_store
+    assert config_store.config()["nightlight"]["mode"] == "off"
 
 
 def test_nightlight_permanent_neutralizes_foreign_profile_and_leaves_rest_alone(client, monkeypatch, tmp_path):
@@ -717,11 +717,11 @@ def test_nightlight_validation_rejects_bad_input(client, monkeypatch, tmp_path):
 
 def test_nightlight_enforce_at_boot_replays_saved_schedule(monkeypatch, tmp_path):
     from coolpilot.desktop import night_light, session
-    from coolpilot import profiles
+    from coolpilot.tuning import config_store
     _nightlight_session(monkeypatch, tmp_path)
     assert night_light.enforce() == {}  # nothing saved yet
 
-    profiles.update_config(nightlight={
+    config_store.update_config(nightlight={
         "mode": "schedule", "permanent_temp": 4000,
         "day_temp": 6500, "day_time": "07:00", "night_temp": 4000, "night_time": "20:00"})
     monkeypatch.setattr(session, "sessions", lambda: [])
@@ -883,9 +883,9 @@ def test_builtin_protected(client):
 
 
 def test_boot_profile(client):
-    from coolpilot import profiles
+    from coolpilot.tuning import config_store, profiles
     client.post("/api/profiles/Quiet/boot", json={"enabled": True})
-    assert profiles.config()["boot_profile"] == "Quiet"
+    assert config_store.config()["boot_profile"] == "Quiet"
     results = profiles.apply_boot()
     assert results["platform_profile"] == "ok"
     assert read("sys/firmware/acpi/platform_profile") == "quiet"
@@ -922,7 +922,7 @@ def _on_battery_limits():
 
 
 def test_stability_on_battery_has_no_failures(client):
-    from coolpilot import profiles
+    from coolpilot.tuning import profiles
     _on_battery_limits()
     res = client.post("/api/stability", json={"enabled": True}).get_json()["results"]
     assert all(profiles.is_ok(v) for v in res.values()), res
@@ -938,7 +938,7 @@ def test_stability_on_charger_uses_minimum_gpu_boost(client):
 
 
 def test_profile_values_clamped_to_battery_range(client):
-    from coolpilot import profiles
+    from coolpilot.tuning import profiles
     res = profiles.apply_settings({"ppt_pl1": 80, "ppt_pl3": 80})
     assert res["ppt_pl1"] == "ok"
     _on_battery_limits()
@@ -957,7 +957,7 @@ def test_locked_setting_direct_change_explains(client):
 
 
 def test_reapply_uses_last_applied_profile(client):
-    from coolpilot import profiles
+    from coolpilot.tuning import profiles
     client.post("/api/profiles/Quiet/boot", json={"enabled": True})
     client.post("/api/profiles/Performance/apply")
     client.post("/api/settings/platform_profile", json={"value": "balanced"})  # manual change clears active
@@ -1071,8 +1071,8 @@ def test_stability_status_firmware_on_battery(client):
 
 
 def test_stability_on_from_older_install_is_recognised(client):
-    from coolpilot import profiles
-    profiles.update_config(active_profile="Stability")  # what the previous version stored
+    from coolpilot.tuning import config_store
+    config_store.update_config(active_profile="Stability")  # what the previous version stored
     assert client.get("/api/stability").get_json()["on"] is True
 
 
@@ -1106,7 +1106,7 @@ def test_fan_mode_survives_performance_mode_change(client):
 
 
 def test_fan_mode_reapplied_at_boot_without_boot_profile(client):
-    from coolpilot import profiles
+    from coolpilot.tuning import profiles
     client.post("/api/fans/mode", json={"mode": "stability"})
     _firmware_reloads_curves()
     profiles.apply_boot()
@@ -1152,7 +1152,7 @@ def test_factory_defaults_match_the_os_boot_values(client, monkeypatch):
 
 
 def test_factory_reset_everything(client):
-    from coolpilot import profiles, stability
+    from coolpilot.tuning import config_store, profiles, stability
     client.post("/api/settings/charge_limit", json={"value": 60})
     client.post("/api/profiles", json={"name": "Mine"})
     client.post("/api/stability/config", json={"items": {"cpu_max_mhz": {"value": 2000}}})
@@ -1168,7 +1168,7 @@ def test_factory_reset_everything(client):
     assert read("sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq") == "4553000"
     assert read("sys/class/power_supply/BAT1/charge_control_end_threshold") == "100"
     assert read(f"{HW}/pwm1_enable") == "2"
-    cfg = profiles.config()
+    cfg = config_store.config()
     assert not stability.is_on() and cfg["boot_profile"] is None and cfg["fan_mode"] == "default"
     assert not any(i["customized"] for i in stability.state()["items"])
     names = [p["name"] for p in client.get("/api/profiles").get_json()["profiles"]]
@@ -1328,13 +1328,13 @@ NOW_BOOT = "11111111222233334444555555555555"
 
 
 def _fake_boots(monkeypatch, crash_end):
-    from coolpilot import diag
+    from coolpilot.monitoring import crash_diagnostics
     boots = [
         {"index": 0, "boot_id": NOW_BOOT, "start": crash_end + 60, "end": crash_end + 600, "ending": "running", "minutes": 9},
         {"index": -1, "boot_id": CRASH_BOOT, "start": crash_end - 1800, "end": crash_end, "ending": "crash", "minutes": 30},
         {"index": -2, "boot_id": "b" * 32, "start": crash_end - 9000, "end": crash_end - 5000, "ending": "clean", "minutes": 66},
     ]
-    monkeypatch.setattr(diag, "crash_history", lambda limit=30: boots)
+    monkeypatch.setattr(crash_diagnostics, "crash_history", lambda limit=30: boots)
     return boots
 
 
@@ -1348,7 +1348,7 @@ def _row(ts, boot, **kw):
 
 
 def test_blackbox_sample_reads_the_machine(client):
-    from coolpilot import blackbox
+    from coolpilot.monitoring import blackbox
     sampler = blackbox.Sampler()
     s = sampler.sample()
     assert s["boot"] == NOW_BOOT and s["cpu_temp"] == 55.0
@@ -1362,7 +1362,7 @@ def test_blackbox_sample_reads_the_machine(client):
 
 def test_blackbox_keeps_last_two_minutes_of_a_crash(client, monkeypatch):
     import time
-    from coolpilot import blackbox
+    from coolpilot.monitoring import blackbox
     end = time.time() - 3600
     _fake_boots(monkeypatch, end)
     con = blackbox.connect()
@@ -1382,7 +1382,7 @@ def test_blackbox_keeps_last_two_minutes_of_a_crash(client, monkeypatch):
 
 def test_history_rollup_buckets_and_crash_markers(client, monkeypatch):
     import time
-    from coolpilot import blackbox
+    from coolpilot.monitoring import blackbox
     now = time.time() // 60 * 60
     _fake_boots(monkeypatch, now - 1200)
     con = blackbox.connect()
@@ -1400,7 +1400,7 @@ def test_history_rollup_buckets_and_crash_markers(client, monkeypatch):
 
 def test_blackbox_prune_and_toggle(client):
     import time
-    from coolpilot import blackbox
+    from coolpilot.monitoring import blackbox
     con = blackbox.connect()
     blackbox.record(con, _row(time.time() - 10 * 86400, NOW_BOOT))
     blackbox.record(con, _row(time.time(), NOW_BOOT))
@@ -1415,28 +1415,28 @@ def test_blackbox_prune_and_toggle(client):
 def test_crash_history_dispatches_on_journalctl_presence(monkeypatch):
     """No journalctl on this init system (e.g. OpenRC) -> use the black box's
     own data instead of the (empty-anyway) journal-backed path, and vice versa."""
-    from coolpilot import blackbox, diag
+    from coolpilot.monitoring import blackbox, crash_diagnostics
     calls = {"blackbox": 0, "journal": 0}
     monkeypatch.setattr(blackbox, "boots_from_samples",
                         lambda limit=30: calls.__setitem__("blackbox", calls["blackbox"] + 1) or [])
-    monkeypatch.setattr(diag, "_list_boots", lambda: calls.__setitem__("journal", calls["journal"] + 1) or [])
+    monkeypatch.setattr(crash_diagnostics, "_list_boots", lambda: calls.__setitem__("journal", calls["journal"] + 1) or [])
 
-    monkeypatch.setattr(diag.shutil, "which", lambda name: None)
-    diag.crash_history()
+    monkeypatch.setattr(crash_diagnostics.shutil, "which", lambda name: None)
+    crash_diagnostics.crash_history()
     assert calls == {"blackbox": 1, "journal": 0}
 
-    monkeypatch.setattr(diag.shutil, "which", lambda name: "/usr/bin/journalctl")
-    diag.crash_history()
+    monkeypatch.setattr(crash_diagnostics.shutil, "which", lambda name: "/usr/bin/journalctl")
+    crash_diagnostics.crash_history()
     assert calls == {"blackbox": 1, "journal": 1}
 
 
 def test_boots_from_samples_without_journalctl(client, monkeypatch):
-    """The same boot/crash classification diag.crash_history() normally gets
+    """The same boot/crash classification crash_diagnostics.crash_history() normally gets
     from journalctl, built instead from the black box's own minutes/samples
     and the clean-shutdown marker a SIGTERM handler writes."""
     import time
-    from coolpilot import blackbox, diag
-    monkeypatch.setattr(diag.shutil, "which", lambda name: None)
+    from coolpilot.monitoring import blackbox, crash_diagnostics
+    monkeypatch.setattr(crash_diagnostics.shutil, "which", lambda name: None)
     now = time.time() // 60 * 60
     CLEAN_BOOT = "c" * 32
     con = blackbox.connect()
@@ -1449,7 +1449,7 @@ def test_boots_from_samples_without_journalctl(client, monkeypatch):
     blackbox.rollup(con, until=now - 4000)
     blackbox.record(con, _row(now - 10, NOW_BOOT))  # still running, no rolled-up minute yet
 
-    boots = diag.crash_history()
+    boots = crash_diagnostics.crash_history()
     assert [b["boot_id"] for b in boots] == [NOW_BOOT, CRASH_BOOT, CLEAN_BOOT]  # newest first
     by_id = {b["boot_id"]: b for b in boots}
     assert by_id[NOW_BOOT]["ending"] == "running" and by_id[NOW_BOOT]["index"] == 0
@@ -1458,14 +1458,14 @@ def test_boots_from_samples_without_journalctl(client, monkeypatch):
 
 
 def test_boots_from_samples_empty_without_db(monkeypatch):
-    from coolpilot import blackbox, diag
-    monkeypatch.setattr(diag.shutil, "which", lambda name: None)
-    assert diag.crash_history() == []
+    from coolpilot.monitoring import blackbox, crash_diagnostics
+    monkeypatch.setattr(crash_diagnostics.shutil, "which", lambda name: None)
+    assert crash_diagnostics.crash_history() == []
     assert blackbox.boots_from_samples() == []
 
 
 def test_machine_checks_falls_back_to_dmesg_without_journalctl(monkeypatch):
-    from coolpilot import report
+    from coolpilot.monitoring import repair_report
 
     def fake_run(cmd, **kw):
         class R:
@@ -1477,15 +1477,15 @@ def test_machine_checks_falls_back_to_dmesg_without_journalctl(monkeypatch):
             r.stdout = "2026-01-01T00:00:00 kernel: [Hardware Error]: something bad\nordinary line\n"
             return r
         raise AssertionError(cmd)
-    monkeypatch.setattr(report.subprocess, "run", fake_run)
-    out = report._machine_checks(30)
+    monkeypatch.setattr(repair_report.subprocess, "run", fake_run)
+    out = repair_report._machine_checks(30)
     assert out == {"checked": True, "count": 1, "examples": [out["examples"][0]], "current_boot_only": True}
 
 
 def test_repair_report(client, monkeypatch):
     import os
     import time
-    from coolpilot import blackbox, diag
+    from coolpilot.monitoring import blackbox, crash_diagnostics
     end = time.time() - 3600
     _fake_boots(monkeypatch, end)
     con = blackbox.connect()
@@ -1493,10 +1493,10 @@ def test_repair_report(client, monkeypatch):
         blackbox.record(con, _row(end - 120 + i * 2, CRASH_BOOT))
     blackbox.capture_crashes(con)
     # a crash-test log that ended when the session crashed
-    os.makedirs(diag.LOGS, exist_ok=True)
+    os.makedirs(crash_diagnostics.LOGS, exist_ok=True)
     start = time.localtime(end - 300)
     name = time.strftime("%Y%m%d-%H%M%S", start) + "-ram.log"
-    with open(os.path.join(diag.LOGS, name), "w") as f:
+    with open(os.path.join(crash_diagnostics.LOGS, name), "w") as f:
         f.write("header\n" + time.strftime("%H:%M:%S", time.localtime(end - 5)) + ".0 ram 60\n")
     client.post("/api/report/symptoms", json={"symptoms": "Freezes when lifted under load."})
     r = client.get("/api/report").get_json()
@@ -1516,7 +1516,7 @@ def test_repair_report(client, monkeypatch):
     client.post("/api/report/exclude", json={"boot": CRASH_BOOT, "excluded": False})
     assert client.get("/api/report?days=14").get_json()["summary"]["crashes"] == 1
     assert client.get("/api/report?days=7").status_code == 400
-    os.remove(os.path.join(diag.LOGS, name))
+    os.remove(os.path.join(crash_diagnostics.LOGS, name))
 
 
 # ----------------------------------------------------------------- charge to 100% once
@@ -1525,28 +1525,28 @@ BAT = "sys/class/power_supply/BAT1"
 
 def test_charge_full_once_lifts_and_restores(client):
     from conftest import w
-    from coolpilot import battery
+    from coolpilot.tuning import charge_limit
     client.post("/api/settings/charge_limit", json={"value": 80})
     st = client.post("/api/battery/full-once", json={"enabled": True}).get_json()
     assert st["active"] and st["back_to"] == 80
     assert read(f"{BAT}/charge_control_end_threshold") == "100"
     w(f"{BAT}/capacity", 97)
-    assert battery.tick() is None                          # not full yet
+    assert charge_limit.tick() is None                          # not full yet
     w(f"{BAT}/capacity", 100)
-    assert battery.tick() == "full"
+    assert charge_limit.tick() == "full"
     assert read(f"{BAT}/charge_control_end_threshold") == "80"
     assert client.get("/api/battery/full-once").get_json()["last"]["reason"] == "full"
 
 
 def test_charge_full_once_survives_reapply_and_times_out(client):
     import time
-    from coolpilot import battery, profiles
+    from coolpilot.tuning import charge_limit, profiles
     client.post("/api/stability", json={"enabled": True})             # Stability sets 80 %
     assert read(f"{BAT}/charge_control_end_threshold") == "80"
     client.post("/api/battery/full-once", json={"enabled": True})
     profiles.apply_boot(reapply=True)                                  # e.g. charger plugged in
     assert read(f"{BAT}/charge_control_end_threshold") == "100"
-    assert battery.tick(now=time.time() + 25 * 3600) == "timeout"
+    assert charge_limit.tick(now=time.time() + 25 * 3600) == "timeout"
     assert read(f"{BAT}/charge_control_end_threshold") == "80"        # back to Stability's limit
 
 
@@ -1574,9 +1574,9 @@ def test_charge_limit_set_by_hand_survives_a_cold_boot(client):
     """Was resetting to 100% on every reboot unless the user also had a boot
     profile set - charge_limit had no persistence of its own, unlike fan mode."""
     from conftest import w
-    from coolpilot import profiles
+    from coolpilot.tuning import config_store, profiles
     client.post("/api/settings/charge_limit", json={"value": 80})
-    assert profiles.config().get("boot_profile") is None  # no boot profile - nothing else would apply it
+    assert config_store.config().get("boot_profile") is None  # no boot profile - nothing else would apply it
     w(f"{BAT}/charge_control_end_threshold", 100)  # the firmware forgot it, like a real cold boot
     results = profiles.apply_boot()
     assert results["charge_limit"] == "ok"
@@ -1585,16 +1585,16 @@ def test_charge_limit_set_by_hand_survives_a_cold_boot(client):
 
 def test_charge_limit_from_a_profile_also_sticks_but_not_from_an_unrelated_one(client):
     from conftest import w
-    from coolpilot import profiles
+    from coolpilot.tuning import config_store, profiles
     client.post("/api/settings/charge_limit", json={"value": 60})
     client.post("/api/profiles", json={"name": "Trip", "description": ""})  # snapshots charge_limit=60
     client.post("/api/profiles/Quiet/apply")  # doesn't mention charge_limit - leaves it alone
-    assert profiles.config().get("charge_limit_boot") == 60
+    assert config_store.config().get("charge_limit_boot") == 60
     assert read(f"{BAT}/charge_control_end_threshold") == "60"
 
     client.post("/api/settings/charge_limit", json={"value": 100})  # pick a different value by hand
     client.post("/api/profiles/Trip/apply")  # Trip's saved 60% overrides the hand-picked one, and sticks
-    assert profiles.config().get("charge_limit_boot") == 60
+    assert config_store.config().get("charge_limit_boot") == 60
     assert read(f"{BAT}/charge_control_end_threshold") == "60"
 
     w(f"{BAT}/charge_control_end_threshold", 100)  # the firmware forgot it, like a real cold boot
@@ -1603,19 +1603,19 @@ def test_charge_limit_from_a_profile_also_sticks_but_not_from_an_unrelated_one(c
 
 
 def test_charge_limit_boot_defers_to_charge_once_and_stability(client):
-    from coolpilot import battery, profiles
+    from coolpilot.tuning import charge_limit, config_store
     client.post("/api/settings/charge_limit", json={"value": 70})
     client.post("/api/battery/full-once", json={"enabled": True})
-    assert battery.enforce_boot_limit() == {}                     # "100% once" wins, untouched
+    assert charge_limit.enforce_boot_limit() == {}                     # "100% once" wins, untouched
     assert read(f"{BAT}/charge_control_end_threshold") == "100"
     client.post("/api/battery/full-once", json={"enabled": False})
 
     client.post("/api/stability", json={"enabled": True})         # Stability manages charge_limit
-    assert battery.enforce_boot_limit() == {}                     # Stability's own apply() already did it
+    assert charge_limit.enforce_boot_limit() == {}                     # Stability's own apply() already did it
     assert read(f"{BAT}/charge_control_end_threshold") == "80"    # Stability's recommended value
     client.post("/api/stability", json={"enabled": False})
     assert read(f"{BAT}/charge_control_end_threshold") == "70"    # back to the hand-picked limit
-    assert profiles.config().get("charge_limit_boot") == 70       # untouched by Stability turning on/off
+    assert config_store.config().get("charge_limit_boot") == 70       # untouched by Stability turning on/off
 
 
 # ----------------------------------------------------------------- lightweight status + CLI
@@ -1698,7 +1698,7 @@ def test_gaming_mode_uses_the_highest_allowed_limits(client):
 
 
 def test_gaming_mode_on_battery(client):
-    from coolpilot import profiles
+    from coolpilot.tuning import profiles
     _on_battery_limits()
     res = client.post("/api/profiles/Gaming/apply").get_json()["results"]
     assert read(f"{ARM}/ppt_pl1_spl/current_value") == "65"               # battery maximum
@@ -1708,7 +1708,7 @@ def test_gaming_mode_on_battery(client):
 
 def test_factory_defaults_follow_the_charger(client):
     from conftest import w
-    from coolpilot import profiles
+    from coolpilot.tuning import profiles
     client.post("/api/reset", json={})                                   # on battery in the fake tree
     assert read("sys/firmware/acpi/platform_profile") == "balanced"
     w("sys/class/power_supply/ACAD/online", 1)                           # plug in
@@ -1723,7 +1723,7 @@ def test_factory_defaults_follow_the_charger(client):
 @pytest.fixture
 def shown(monkeypatch):
     """Capture alerts instead of showing them on a desktop."""
-    from coolpilot import alerts
+    from coolpilot.monitoring import alerts
     out = []
     monkeypatch.setattr(alerts, "_deliver_later", lambda a: out.append(a))
     return out
@@ -1742,7 +1742,7 @@ def test_alert_settings_roundtrip_and_validation(client):
 
 
 def test_cpu_hot_alert_needs_a_few_hot_readings_and_rearms(client, shown):
-    from coolpilot import alerts
+    from coolpilot.monitoring import alerts
     wt = alerts.Watcher()
     for i in range(2):
         wt.check({"cpu_temp": 95, "stability": 1}, now=1000 + i * 2)
@@ -1765,7 +1765,7 @@ def _bat(pct, ac=False):
 
 def test_battery_alert_reads_what_the_black_box_sampler_produces(client, shown, monkeypatch):
     """The watcher is fed Sampler.sample(), not sensors.snapshot(): guard the key names."""
-    from coolpilot import alerts, blackbox
+    from coolpilot.monitoring import alerts, blackbox
     sample = blackbox.Sampler().sample()
     assert "bat_pct" in sample and "ac" in sample
     sample.update(bat_pct=12, ac=0)
@@ -1774,7 +1774,7 @@ def test_battery_alert_reads_what_the_black_box_sampler_produces(client, shown, 
 
 
 def test_battery_low_alert_once_per_discharge_and_rearms(client, shown):
-    from coolpilot import alerts
+    from coolpilot.monitoring import alerts
     client.post("/api/alerts", json={"items": {"battery_low": {"threshold": 25}}})
     wt = alerts.Watcher()
     wt.check(_bat(40), now=1000)
@@ -1795,7 +1795,7 @@ def test_battery_low_alert_once_per_discharge_and_rearms(client, shown):
 
 
 def test_battery_low_alert_is_critical_at_10_and_ignores_charger_and_no_battery(client, shown):
-    from coolpilot import alerts
+    from coolpilot.monitoring import alerts
     wt = alerts.Watcher()
     wt.check(_bat(12, ac=True), now=1000)                      # on the charger: quiet
     wt.check(_bat(9, ac=True), now=1002)
@@ -1809,7 +1809,7 @@ def test_battery_low_alert_is_critical_at_10_and_ignores_charger_and_no_battery(
 
 
 def test_battery_alert_gets_through_omarchy_fullscreen(monkeypatch, tmp_path):
-    from coolpilot import alerts
+    from coolpilot.monitoring import alerts
     monkeypatch.setattr(alerts.shutil, "which", lambda t: f"/usr/bin/{t}")
     monkeypatch.setattr(alerts, "OMARCHY_SHELL", str(tmp_path))
     cmds = {c[0]: c for c in alerts._commands("Low", "Plug in", True, bypass_quiet=True)}
@@ -1821,7 +1821,7 @@ def test_battery_alert_gets_through_omarchy_fullscreen(monkeypatch, tmp_path):
 
 
 def test_alert_commands_timeout_and_urgency(monkeypatch):
-    from coolpilot import alerts
+    from coolpilot.monitoring import alerts
     monkeypatch.setattr(alerts.shutil, "which", lambda t: f"/usr/bin/{t}")
     crit = {c[0]: c for c in alerts._commands("Low", "Plug in", True)}
     norm = {c[0]: c for c in alerts._commands("Info", "Hello", False)}
@@ -1832,7 +1832,7 @@ def test_alert_commands_timeout_and_urgency(monkeypatch):
 
 
 def test_battery_low_threshold_validation_and_switch(client, shown):
-    from coolpilot import alerts
+    from coolpilot.monitoring import alerts
     for bad in (4, 51, "20", True):
         assert client.post("/api/alerts", json={"items": {"battery_low": {"threshold": bad}}}).status_code == 400, bad
     client.post("/api/alerts", json={"items": {"battery_low": {"enabled": False}}})
@@ -1841,7 +1841,7 @@ def test_battery_low_threshold_validation_and_switch(client, shown):
 
 
 def test_stability_off_alert_only_on_a_change(client, shown):
-    from coolpilot import alerts
+    from coolpilot.monitoring import alerts
     wt = alerts.Watcher()
     wt.check({"stability": 0}, now=1000)                      # already off at startup: quiet
     wt.check({"stability": 1}, now=1002)
@@ -1850,7 +1850,7 @@ def test_stability_off_alert_only_on_a_change(client, shown):
 
 
 def test_alerts_respect_the_switches(client, shown):
-    from coolpilot import alerts
+    from coolpilot.monitoring import alerts
     client.post("/api/alerts", json={"items": {"stability_off": {"enabled": False}}})
     wt = alerts.Watcher()
     wt.check({"stability": 1}, now=1000)
@@ -1864,20 +1864,21 @@ def test_alerts_respect_the_switches(client, shown):
 
 def test_crash_alert_once_per_crash(client, shown):
     import time
-    from coolpilot import alerts, profiles
+    from coolpilot.monitoring import alerts
+    from coolpilot.tuning import config_store
     wt = alerts.Watcher()
     event = {"boot": CRASH_BOOT, "end": time.time() - 300}
     assert wt.crash(event)["kind"] == "crash"
     assert wt.crash(event) is None                             # not again after a restart of the service
     assert wt.crash({"boot": "c" * 32, "end": time.time() - 3 * 86400}) is None   # too old
-    profiles.update_config(crash_seen="d" * 32)
+    config_store.update_config(crash_seen="d" * 32)
     assert wt.crash({"boot": "d" * 32, "end": time.time()}) is None             # already looked at it
     assert client.get("/api/alerts").get_json()["recent"][0]["kind"] == "crash"
 
 
 def test_alert_delivery_uses_each_users_session_bus(client, monkeypatch, tmp_path):
     import os
-    from coolpilot import alerts
+    from coolpilot.monitoring import alerts
     from coolpilot.desktop import session
     for uid in ("1000", "120"):                                # a user and a login-screen account
         (tmp_path / uid).mkdir()
@@ -1901,12 +1902,12 @@ def test_alert_delivery_uses_each_users_session_bus(client, monkeypatch, tmp_pat
 
 # ----------------------------------------------------------------- backup / restore
 def test_backup_roundtrip(client):
-    from coolpilot import profiles
+    from coolpilot.tuning import config_store
     client.post("/api/profiles", json={"name": "Lectures", "description": "quiet"})
     client.post("/api/stability/config", json={"items": {"cpu_max_mhz": {"value": 2500}}})
     client.post("/api/alerts", json={"items": {"cpu_hot": {"threshold": 88}}})
     client.post("/api/profiles/Lectures/boot", json={"enabled": True})
-    profiles.update_config(charge_full_once={"since": 1}, crash_seen="e" * 32)
+    config_store.update_config(charge_full_once={"since": 1}, crash_seen="e" * 32)
     data = client.get("/api/backup").get_json()
     assert data["format"] == "coolpilot-backup" and "Lectures" in data["profiles"]
     assert "charge_full_once" not in data["preferences"] and "crash_seen" not in data["preferences"]
@@ -1923,7 +1924,7 @@ def test_backup_roundtrip(client):
     stab = {i["key"]: i for i in client.get("/api/stability").get_json()["items"]}
     assert stab["cpu_max_mhz"]["value"] == 2500
     assert {i["kind"]: i for i in client.get("/api/alerts").get_json()["items"]}["cpu_hot"]["threshold"] == 88
-    assert profiles.config()["boot_profile"] == "Lectures"
+    assert config_store.config()["boot_profile"] == "Lectures"
 
 
 def test_restore_turns_stability_on_like_the_backup(client):

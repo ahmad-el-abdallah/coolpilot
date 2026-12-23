@@ -11,10 +11,12 @@ import time
 
 from flask import Flask, jsonify, request, send_from_directory
 
-from . import alerts, backup, battery, blackbox, omega_agent, diag, fanmode, profiles, report, security, stability, wipe_files
+from . import omo_agent, security, wipe_files
 from .desktop import gpu_mode, monitors, night_light, pointer, workspaces
-from .hw import docker, fans, gpu, keyboard_rgb, processes, sensors, sysfs
-from .hw.device import device_name
+from .hw import docker, fans, gpu, keyboard_rgb, sensors, sysfs
+from .hw.device import cpu_model, device_name
+from .monitoring import alerts, blackbox, crash_diagnostics, processes, repair_report
+from .tuning import backup, charge_limit, config_store, fan_mode, profiles, stability
 
 DIST = os.environ.get(
     "COOLPILOT_DIST", os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist"))
@@ -92,15 +94,15 @@ def create_app(token: str | None = None) -> Flask:
 
     @app.get("/api/fans")
     def api_fans():
-        return jsonify({**fans.read_all(), **fanmode.state()})
+        return jsonify({**fans.read_all(), **fan_mode.state()})
 
     @app.post("/api/fans/mode")
     def api_fan_mode():
         try:
-            results = fanmode.set_mode(str((request.get_json(silent=True) or {}).get("mode")))
+            results = fan_mode.set_mode(str((request.get_json(silent=True) or {}).get("mode")))
         except ValueError as e:
             return _err(str(e))
-        return jsonify({**fans.read_all(), **fanmode.state(), "results": results})
+        return jsonify({**fans.read_all(), **fan_mode.state(), "results": results})
 
     @app.post("/api/reset")
     def api_factory_reset():
@@ -117,17 +119,16 @@ def create_app(token: str | None = None) -> Flask:
             "vendor": r("sys/class/dmi/id/sys_vendor"),
             "serial": r("sys/class/dmi/id/product_serial"),
             "bios": {"version": r("sys/class/dmi/id/bios_version"), "date": r("sys/class/dmi/id/bios_date")},
-            "cpu": next((ln.split(":", 1)[1].strip() for ln in (r("proc/cpuinfo") or "").splitlines()
-                         if ln.startswith("model name")), None),
+            "cpu": cpu_model(),
             "kernel": platform.release(),
             "hostname": platform.node(),
             "uptime_min": round(float((r("proc/uptime") or "0").split()[0]) / 60),
             "cpu_driver": r("sys/devices/system/cpu/cpu0/cpufreq/scaling_driver"),
             "governor": r("sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"),
             "gpu_state": gpu.power_state(),
-            "warranty": profiles.config().get("warranty"),
+            "warranty": config_store.config().get("warranty"),
             "conflicts": conflicts(),
-            "features": {"fan_curves": fans.available(), "diagnostics": diag.available(),
+            "features": {"fan_curves": fans.available(), "diagnostics": crash_diagnostics.available(),
                          "gpu_mode_switch": gpu_mode.desktop_mode()["available"]},
         })
 
@@ -136,7 +137,7 @@ def create_app(token: str | None = None) -> Flask:
         """Warranty info the user copies from ASUS's checker (kept only on this machine)."""
         body = request.get_json(silent=True) or {}
         if body.get("clear"):
-            profiles.update_config(warranty=None)
+            config_store.update_config(warranty=None)
             return api_system()
         w = {}
         for k in ("start", "end"):
@@ -148,7 +149,7 @@ def create_app(token: str | None = None) -> Flask:
             w[k] = str(body.get(k, "")).strip()[:120] or None
         if not w["end"]:
             return _err("the warranty end date is required")
-        profiles.update_config(warranty=w)
+        config_store.update_config(warranty=w)
         return api_system()
 
     # ------------------------------------------------------------------ write
@@ -158,19 +159,19 @@ def create_app(token: str | None = None) -> Flask:
         if "value" not in body:
             return _err("missing 'value'")
         try:
-            if key == "charge_limit" and battery.active():
-                battery.stop("manual", restore=False)  # a hand-picked limit ends "100% once"
+            if key == "charge_limit" and charge_limit.full_once_active():
+                charge_limit.stop_full_once("manual", restore=False)  # a hand-picked limit ends "100% once"
             if key == "platform_profile":
-                profiles._set_platform_profile(sysfs.SETTINGS[key].validate(body["value"]))
-                fanmode.enforce()  # the firmware just reloaded its own fan curves
+                profiles.set_platform_profile(sysfs.SETTINGS[key].validate(body["value"]))
+                fan_mode.enforce()  # the firmware just reloaded its own fan curves
                 res = sysfs.SETTINGS[key].describe()
             else:
                 res = sysfs.set_setting(key, body["value"])
                 if key == "charge_limit":
-                    profiles.update_config(charge_limit_boot=res["value"])  # sticks, like the Fans page mode
+                    config_store.update_config(charge_limit_boot=res["value"])  # sticks, like the Fans page mode
         except sysfs.SettingError as e:
             return _err(str(e))
-        profiles.update_config(active_profile=None)
+        config_store.update_config(active_profile=None)
         return jsonify(res)
 
     @app.get("/api/pointer")
@@ -716,14 +717,14 @@ def create_app(token: str | None = None) -> Flask:
                 return _err("nothing to do")
         except fans.FanError as e:
             return _err(str(e))
-        fanmode.remember_custom()  # hand edits become the "custom" fan mode and stick
-        return jsonify({**fans.read_all(), **fanmode.state()})
+        fan_mode.remember_custom()  # hand edits become the "custom" fan mode and stick
+        return jsonify({**fans.read_all(), **fan_mode.state()})
 
     # ------------------------------------------------------------------ profiles
     @app.get("/api/profiles")
     def api_profiles():
         return jsonify({"profiles": profiles.list_profiles(),
-                        "config": {**profiles.config(), "stability_on": stability.is_on()}})
+                        "config": {**config_store.config(), "stability_on": stability.is_on()}})
 
     @app.post("/api/profiles")
     def api_profile_save():
@@ -769,7 +770,7 @@ def create_app(token: str | None = None) -> Flask:
     def api_stability():
         on = bool((request.get_json(silent=True) or {}).get("enabled"))
         results = stability.turn_on() if on else stability.turn_off()
-        return jsonify({"results": results, "config": profiles.config(), "state": stability.state()})
+        return jsonify({"results": results, "config": config_store.config(), "state": stability.state()})
 
     @app.post("/api/stability/config")
     def api_stability_config():
@@ -806,53 +807,53 @@ def create_app(token: str | None = None) -> Flask:
     # ------------------------------------------------------------------ diagnostics
     @app.get("/api/diag")
     def api_diag():
-        return jsonify(diag.status())
+        return jsonify(crash_diagnostics.status())
 
     @app.post("/api/diag/start")
     def api_diag_start():
         body = request.get_json(silent=True) or {}
         try:
-            return jsonify(diag.start(str(body.get("test")), int(body.get("minutes", 10))))
-        except (diag.DiagError, ValueError, TypeError) as e:
+            return jsonify(crash_diagnostics.start(str(body.get("test")), int(body.get("minutes", 10))))
+        except (crash_diagnostics.DiagError, ValueError, TypeError) as e:
             return _err(str(e))
 
     @app.post("/api/diag/stop")
     def api_diag_stop():
-        return jsonify(diag.stop())
+        return jsonify(crash_diagnostics.stop())
 
     @app.post("/api/diag/mark")
     def api_diag_mark():
         try:
-            return jsonify(diag.mark(str((request.get_json(silent=True) or {}).get("area"))))
-        except diag.DiagError as e:
+            return jsonify(crash_diagnostics.mark(str((request.get_json(silent=True) or {}).get("area"))))
+        except crash_diagnostics.DiagError as e:
             return _err(str(e))
 
     @app.get("/api/diag/logs")
     def api_diag_logs():
-        return jsonify({"logs": diag.logs(), "results": diag.results()})
+        return jsonify({"logs": crash_diagnostics.logs(), "results": crash_diagnostics.results()})
 
     @app.get("/api/diag/logs/<name>")
     def api_diag_log(name):
         try:
-            return jsonify(diag.read_log(name))
-        except diag.DiagError as e:
+            return jsonify(crash_diagnostics.read_log(name))
+        except crash_diagnostics.DiagError as e:
             return _err(str(e), 404)
 
     @app.get("/api/diag/report")
     def api_diag_report():
         try:
-            return jsonify({"report": diag.report()})
-        except diag.DiagError as e:
+            return jsonify({"report": crash_diagnostics.report()})
+        except crash_diagnostics.DiagError as e:
             return _err(str(e))
 
     @app.get("/api/diag/crashes")
     def api_diag_crashes():
-        return jsonify({"boots": diag.crash_history(), "now": time.time()})
+        return jsonify({"boots": crash_diagnostics.crash_history(), "now": time.time()})
 
     # ------------------------------------------------------------------ Omo Agent (local LLM) setup
     @app.get("/api/omega-agent")
     def api_omega_agent():
-        return jsonify(omega_agent.status())
+        return jsonify(omo_agent.status())
 
     @app.post("/api/omega-agent/setup")
     def api_omega_agent_setup():
@@ -864,26 +865,26 @@ def create_app(token: str | None = None) -> Flask:
         variant = body.get("variant")
         if variant is None:
             variant = "fast" if body.get("model", True) else "none"
-        if variant not in omega_agent.VARIANTS:
-            return _err("variant must be one of: " + ", ".join(omega_agent.VARIANTS))
+        if variant not in omo_agent.VARIANTS:
+            return _err("variant must be one of: " + ", ".join(omo_agent.VARIANTS))
         try:
-            return jsonify(omega_agent.start_setup(variant, body.get("cpu", False)))
-        except omega_agent.OmegaAgentError as e:
+            return jsonify(omo_agent.start_setup(variant, body.get("cpu", False)))
+        except omo_agent.OmoAgentError as e:
             return _err(str(e))
 
     @app.post("/api/omega-agent/default")
     def api_omega_agent_default():
         body = request.get_json(silent=True) or {}
         try:
-            return jsonify(omega_agent.set_default_model(body.get("path")))
-        except omega_agent.OmegaAgentError as e:
+            return jsonify(omo_agent.set_default_model(body.get("path")))
+        except omo_agent.OmoAgentError as e:
             return _err(str(e))
 
     @app.post("/api/omega-agent/open")
     def api_omega_agent_open():
         try:
-            return jsonify(omega_agent.open_omega_agent())
-        except omega_agent.OmegaAgentError as e:
+            return jsonify(omo_agent.open_app())
+        except omo_agent.OmoAgentError as e:
             return _err(str(e))
 
     # ------------------------------------------------------------------ Wipe files (runs the helper as the desktop user)
@@ -948,15 +949,15 @@ def create_app(token: str | None = None) -> Flask:
     # ------------------------------------------------------------------ charge to 100% once
     @app.get("/api/battery/full-once")
     def api_full_once():
-        return jsonify(battery.state())
+        return jsonify(charge_limit.full_once_state())
 
     @app.post("/api/battery/full-once")
     def api_full_once_set():
         try:
             if (request.get_json(silent=True) or {}).get("enabled", True):
-                return jsonify(battery.start())
-            return jsonify(battery.stop("cancelled"))
-        except (battery.BatteryError, sysfs.SettingError) as e:
+                return jsonify(charge_limit.start_full_once())
+            return jsonify(charge_limit.stop_full_once("cancelled"))
+        except (charge_limit.ChargeLimitError, sysfs.SettingError) as e:
             return _err(str(e))
 
     # ------------------------------------------------------------------ cheap status (bar widget / CLI)
@@ -969,22 +970,22 @@ def create_app(token: str | None = None) -> Flask:
         bat = sysfs.battery()
         last = blackbox._last or {}
         newest = _newest_crash() if request.args.get("crash") else None
-        seen = profiles.config().get("crash_seen")
+        seen = config_store.config().get("crash_seen")
         return jsonify({
             "device": device_name(),
             "profile": sysfs.read("sys/firmware/acpi/platform_profile"),
             "profiles": sysfs.SETTINGS["platform_profile"].choices() if sysfs.SETTINGS["platform_profile"].available() else [],
             "stability": stability.is_on(),
-            "cpu_temp": sensors._milli(f"{cpu}/temp1_input") if cpu else None,
-            "cpu_mhz": sensors._cpu_mhz()["avg"],
+            "cpu_temp": sensors.read_milli(f"{cpu}/temp1_input") if cpu else None,
+            "cpu_mhz": sensors.cpu_mhz()["avg"],
             "gpu_state": gpu.power_state(),
             "gpu_temp": last.get("gpu_temp") if last.get("gpu_state") not in (None, "suspended") else None,
             "fans": [sysfs.read_int(f"{asus}/fan{i}_input") for i in (1, 2)] if asus else [],
-            "fan_mode": fanmode.mode(),
+            "fan_mode": fan_mode.mode(),
             "battery": sysfs.read_int(f"{bat}/capacity") if bat else None,
             "ac": sysfs.on_ac(),
             "charge_limit": sysfs.SETTINGS["charge_limit"].get() if sysfs.SETTINGS["charge_limit"].available() else None,
-            "full_once": battery.active() is not None,
+            "full_once": charge_limit.full_once_active() is not None,
             "new_crash": bool(newest and newest["boot"] != seen and time.time() - newest["end"] < 7 * 86400),
         })
 
@@ -995,12 +996,12 @@ def create_app(token: str | None = None) -> Flask:
 
     @app.post("/api/blackbox")
     def api_blackbox_toggle():
-        profiles.update_config(blackbox=bool((request.get_json(silent=True) or {}).get("enabled")))
+        config_store.update_config(blackbox=bool((request.get_json(silent=True) or {}).get("enabled")))
         return jsonify(blackbox.status())
 
     @app.get("/api/blackbox/crashes")
     def api_blackbox_crashes():
-        return jsonify({"crashes": blackbox.crash_events(), "seen": profiles.config().get("crash_seen")})
+        return jsonify({"crashes": blackbox.crash_events(), "seen": config_store.config().get("crash_seen")})
 
     @app.get("/api/blackbox/crashes/<boot>")
     def api_blackbox_crash(boot):
@@ -1012,7 +1013,7 @@ def create_app(token: str | None = None) -> Flask:
         boot = str((request.get_json(silent=True) or {}).get("boot", ""))
         if not re.fullmatch(r"[0-9a-f]{32}", boot):
             return _err("bad session id")
-        profiles.update_config(crash_seen=boot)
+        config_store.update_config(crash_seen=boot)
         return jsonify({"seen": boot})
 
     @app.get("/api/history")
@@ -1026,7 +1027,7 @@ def create_app(token: str | None = None) -> Flask:
     @app.get("/api/report")
     def api_report():
         try:
-            return jsonify(report.build(int(request.args.get("days", 30))))
+            return jsonify(repair_report.build(int(request.args.get("days", 30))))
         except ValueError as e:
             return _err(str(e))
 
@@ -1036,11 +1037,11 @@ def create_app(token: str | None = None) -> Flask:
         boot = str(body.get("boot", ""))
         if not re.fullmatch(r"[0-9a-f]{32}", boot):
             return _err("bad session id")
-        return jsonify({"excluded": report.set_excluded(boot, bool(body.get("excluded", True)))})
+        return jsonify({"excluded": repair_report.set_excluded(boot, bool(body.get("excluded", True)))})
 
     @app.post("/api/report/symptoms")
     def api_report_symptoms():
-        return jsonify(report.save_symptoms((request.get_json(silent=True) or {}).get("symptoms", "")))
+        return jsonify(repair_report.save_symptoms((request.get_json(silent=True) or {}).get("symptoms", "")))
 
     # ------------------------------------------------------------------ alerts
     @app.get("/api/alerts")

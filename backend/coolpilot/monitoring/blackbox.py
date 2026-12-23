@@ -2,7 +2,7 @@
 
 Every INTERVAL seconds one row of sensor readings is committed to SQLite with
 synchronous=FULL, so the last seconds before a hard freeze or reset are on disk.
-After a crash is detected (via the journal, see diag.crash_history), the last
+After a crash is detected (via the journal, see crash_diagnostics.crash_history), the last
 CRASH_WINDOW seconds of that session are copied into `crashes` and kept for good.
 
 The same store feeds the History charts: rows are rolled up into per-minute
@@ -12,7 +12,7 @@ The NVIDIA GPU is only queried every GPU_EVERY seconds (nvidia-smi keeps a
 sleeping GPU awake and costs battery); everything else is plain sysfs reads.
 
 This is also the only source of boot/crash history on a system with no
-systemd-journald (diag.crash_history() falls back to it): `shutdowns` records
+systemd-journald (crash_diagnostics.crash_history() falls back to it): `shutdowns` records
 one row per boot that stopped cleanly, written by install_shutdown_handler()'s
 SIGTERM handler, which every init system sends a service before stopping it
 (for a real shutdown/reboot, not just restarting the service). A boot with no
@@ -28,8 +28,9 @@ import sqlite3
 import threading
 import time
 
-from . import alerts, diag, profiles
-from .hw import gpu, sensors, sysfs
+from ..hw import gpu, sensors, sysfs
+from ..tuning import config_store, stability
+from . import alerts, crash_diagnostics
 
 DATA_DIR = os.environ.get("COOLPILOT_DATA_DIR", "/var/lib/coolpilot")
 INTERVAL = float(os.environ.get("COOLPILOT_BLACKBOX_INTERVAL", "2"))
@@ -74,7 +75,7 @@ def boot_id() -> str:
 
 
 def enabled() -> bool:
-    return profiles.config().get("blackbox", True) is not False
+    return config_store.config().get("blackbox", True) is not False
 
 
 # --------------------------------------------------------------------------- #
@@ -109,7 +110,7 @@ def install_shutdown_handler() -> None:
 
 def boots_from_samples(limit: int = 30) -> list[dict]:
     """Boot list built purely from this module's own data - used by
-    diag.crash_history() when journalctl isn't available. `ending` comes from
+    crash_diagnostics.crash_history() when journalctl isn't available. `ending` comes from
     the shutdown marker above, not log text."""
     if not os.path.exists(db_path()):
         return []
@@ -175,27 +176,22 @@ class Sampler:
         return self.gpu.get("temp"), self.gpu.get("w"), state
 
     def sample(self) -> dict:
-        from . import stability
         now = time.time()
         cpu = next((d for d in map(sysfs.find_hwmon, sensors.CPU_TEMP_DRIVERS) if d), None)
         nvme = sysfs.find_hwmon("nvme")
         asus = sysfs.find_hwmon("asus")
-        ram = [sensors._milli(f"{d}/temp1_input") for d in sysfs.find_all_hwmon("spd5118")]
+        ram = [sensors.read_milli(f"{d}/temp1_input") for d in sysfs.find_all_hwmon("spd5118")]
         bat = sysfs.battery() or "sys/class/power_supply/none"
-        volt = sysfs.read_int(f"{bat}/voltage_now")
-        power = sysfs.read_int(f"{bat}/power_now")
-        if not power:
-            cur = sysfs.read_int(f"{bat}/current_now")
-            power = cur * volt // 1_000_000 if cur and volt else None
+        volt, power = sensors.battery_volt_power(bat)
         gpu_temp, gpu_w, gpu_state = self._gpu(now)
         return {
             "ts": now, "boot": boot_id(),
-            "cpu_temp": sensors._milli(f"{cpu}/temp1_input") if cpu else None,
-            "cpu_mhz": sensors._cpu_mhz()["avg"],
+            "cpu_temp": sensors.read_milli(f"{cpu}/temp1_input") if cpu else None,
+            "cpu_mhz": sensors.cpu_mhz()["avg"],
             "cpu_usage": self._usage(),
             "load1": float((sysfs.read("proc/loadavg") or "0").split()[0]),
             "gpu_temp": gpu_temp, "gpu_w": gpu_w, "gpu_state": gpu_state,
-            "ssd_temp": sensors._milli(f"{nvme}/temp1_input") if nvme else None,
+            "ssd_temp": sensors.read_milli(f"{nvme}/temp1_input") if nvme else None,
             "ram_temp": max((t for t in ram if t is not None), default=None),
             "fan1": sysfs.read_int(f"{asus}/fan1_input") if asus else None,
             "fan2": sysfs.read_int(f"{asus}/fan2_input") if asus else None,
@@ -241,7 +237,7 @@ def capture_crashes(con: sqlite3.Connection) -> int:
     """Keep the last CRASH_WINDOW seconds of every session that ended in a crash."""
     added = 0
     known = {r[0] for r in con.execute("SELECT boot FROM crashes")}
-    for b in diag.crash_history(limit=60):
+    for b in crash_diagnostics.crash_history(limit=60):
         if b["ending"] != "crash" or b["boot_id"] in known:
             continue
         rows = con.execute("SELECT * FROM samples WHERE boot = ? AND ts >= "
@@ -380,7 +376,7 @@ def crash_events(limit: int = 60) -> list[dict]:
         finally:
             con.close()
     out = []
-    for b in diag.crash_history(limit=limit):
+    for b in crash_diagnostics.crash_history(limit=limit):
         if b["ending"] != "crash":
             continue
         samples = kept.get(b["boot_id"]) or []
@@ -432,6 +428,6 @@ def history(rng: str) -> dict:
         finally:
             con.close()
     crashes = [{"t": b["end"], "boot": b["boot_id"], "minutes": b["minutes"]}
-               for b in diag.crash_history(limit=200) if b["ending"] == "crash" and b["end"] >= now - span]
+               for b in crash_diagnostics.crash_history(limit=200) if b["ending"] == "crash" and b["end"] >= now - span]
     return {"range": rng, "bucket": bucket, "from": now - span, "to": now,
             "oldest": oldest, "points": points, "crashes": crashes}

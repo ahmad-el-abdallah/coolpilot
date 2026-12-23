@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from coolpilot import omega_agent
+from coolpilot import omo_agent
 
 
 @pytest.fixture
@@ -13,21 +13,21 @@ def home(tmp_path, monkeypatch):
     """Point every omega_agent path at a temp home and capture what would be launched."""
     h = str(tmp_path)
     data = os.path.join(h, ".local/share/omo-agent")
-    monkeypatch.setattr(omega_agent, "HOME", h)
-    monkeypatch.setattr(omega_agent, "DATA", data)
-    monkeypatch.setattr(omega_agent, "STATUS_FILE", os.path.join(data, "setup.status"))
-    monkeypatch.setattr(omega_agent, "LOG_FILE", os.path.join(data, "install.log"))
-    monkeypatch.setattr(omega_agent, "APP_CONFIG", os.path.join(h, ".config/omo-agent/config.json"))
-    monkeypatch.setattr(omega_agent, "APP_BIN", os.path.join(h, ".local/bin/omo-agent"))
-    monkeypatch.setattr(omega_agent, "INSTALLERS", [os.path.join(h, "omo-agent/install.sh")])
-    monkeypatch.setattr(omega_agent, "NVCC", os.path.join(h, "nvcc"))
-    monkeypatch.setattr(omega_agent, "MODELS_ROOT", os.path.join(h, "omo-models"))
-    monkeypatch.setattr(omega_agent, "DEFAULT_MODEL", os.path.join(h, "omo-models/qwen4-uncensored-iq2xs.omega"))
-    monkeypatch.setattr(omega_agent, "PIDFILE_DIR", os.path.join(h, "tmp"))
+    monkeypatch.setattr(omo_agent, "HOME", h)
+    monkeypatch.setattr(omo_agent, "DATA", data)
+    monkeypatch.setattr(omo_agent, "STATUS_FILE", os.path.join(data, "setup.status"))
+    monkeypatch.setattr(omo_agent, "LOG_FILE", os.path.join(data, "install.log"))
+    monkeypatch.setattr(omo_agent, "APP_CONFIG", os.path.join(h, ".config/omo-agent/config.json"))
+    monkeypatch.setattr(omo_agent, "APP_BIN", os.path.join(h, ".local/bin/omo-agent"))
+    monkeypatch.setattr(omo_agent, "INSTALLERS", [os.path.join(h, "omo-agent/install.sh")])
+    monkeypatch.setattr(omo_agent, "NVCC", os.path.join(h, "nvcc"))
+    monkeypatch.setattr(omo_agent, "MODELS_ROOT", os.path.join(h, "omo-models"))
+    monkeypatch.setattr(omo_agent, "DEFAULT_MODEL", os.path.join(h, "omo-models/qwen4-uncensored-iq2xs.omega"))
+    monkeypatch.setattr(omo_agent, "PIDFILE_DIR", os.path.join(h, "tmp"))
     launched = []
-    monkeypatch.setattr(omega_agent, "_launch", lambda cmd: launched.append(cmd))
-    monkeypatch.setattr(omega_agent, "_has_session", lambda: True)
-    monkeypatch.setattr(omega_agent, "_service_up", lambda port: False)
+    monkeypatch.setattr(omo_agent, "_launch", lambda cmd: launched.append(cmd))
+    monkeypatch.setattr(omo_agent, "_has_session", lambda: True)
+    monkeypatch.setattr(omo_agent, "_service_up", lambda port: False)
     return tmp_path, launched
 
 
@@ -38,7 +38,7 @@ def put(path, text=""):
 
 
 def test_status_of_a_bare_machine(home):
-    st = omega_agent.status()
+    st = omo_agent.status()
     assert st["setup"] == "idle" and st["installer"] is None
     assert not (st["cuda"] or st["engine"] or st["app"] or st["model"] or st["service"])
     assert st["log_tail"] == []
@@ -46,85 +46,85 @@ def test_status_of_a_bare_machine(home):
 
 def test_status_reads_installer_files(home):
     tmp, _ = home
-    put(omega_agent.STATUS_FILE, "ok\n")
-    put(omega_agent.LOG_FILE, "\n".join(f"line {i}" for i in range(100)) + "\n")
+    put(omo_agent.STATUS_FILE, "ok\n")
+    put(omo_agent.LOG_FILE, "\n".join(f"line {i}" for i in range(100)) + "\n")
     put(str(tmp / "nvcc"))
     put(str(tmp / "omo-agent/install.sh"))
     put(str(tmp / "omo-agent/c/qwen38"))
-    put(omega_agent.APP_BIN)
+    put(omo_agent.APP_BIN)
     os.makedirs(tmp / "omo-models/qwen4-uncensored-iq2xs.omega")
-    st = omega_agent.status()
+    st = omo_agent.status()
     assert st["setup"] == "ok" and st["cuda"] and st["engine"] and st["app"] and st["model"]
     assert st["installer"].endswith("omo-agent/install.sh")
-    assert len(st["log_tail"]) == omega_agent.LOG_LINES and st["log_tail"][-1] == "line 99"
+    assert len(st["log_tail"]) == omo_agent.LOG_LINES and st["log_tail"][-1] == "line 99"
 
 
 def test_engine_found_through_the_app_config(home):
     tmp, _ = home
-    put(omega_agent.APP_CONFIG, json.dumps({"omega": str(tmp / "elsewhere/c/omega"), "model": str(tmp / "m")}))
+    put(omo_agent.APP_CONFIG, json.dumps({"omega": str(tmp / "elsewhere/c/omega"), "model": str(tmp / "m")}))
     put(str(tmp / "elsewhere/c/qwen38"))
     os.makedirs(tmp / "m")
-    st = omega_agent.status()
+    st = omo_agent.status()
     assert st["engine"] and st["model"]
 
 
 def test_unknown_or_stale_state_is_idle(home):
-    put(omega_agent.STATUS_FILE, "something odd\n")
-    assert omega_agent.status()["setup"] == "idle"
-    put(omega_agent.STATUS_FILE, "running\n")
-    assert omega_agent.status()["setup"] == "running"
-    old = time.time() - omega_agent.STALE_AFTER - 60
-    os.utime(omega_agent.STATUS_FILE, (old, old))
-    assert omega_agent.status()["setup"] == "idle"
+    put(omo_agent.STATUS_FILE, "something odd\n")
+    assert omo_agent.status()["setup"] == "idle"
+    put(omo_agent.STATUS_FILE, "running\n")
+    assert omo_agent.status()["setup"] == "running"
+    old = time.time() - omo_agent.STALE_AFTER - 60
+    os.utime(omo_agent.STATUS_FILE, (old, old))
+    assert omo_agent.status()["setup"] == "idle"
 
 
 def test_setup_launches_a_terminal_with_fixed_flags(home):
     _, launched = home
-    omega_agent.start_setup("fast", False)
+    omo_agent.start_setup("fast", False)
     cmd = launched[0]
     assert cmd[:3] == ["xdg-terminal-exec", "bash", "-lc"]
     wrapper = cmd[3]
     assert "--yes --model fast" in wrapper and "--no-model" not in wrapper and "--cpu" not in wrapper
-    assert "set -o pipefail" in wrapper and "trap" in wrapper and omega_agent.SETUP_URL in wrapper
-    assert open(omega_agent.STATUS_FILE).read().strip() == "running"
+    assert "set -o pipefail" in wrapper and "trap" in wrapper and omo_agent.SETUP_URL in wrapper
+    assert open(omo_agent.STATUS_FILE).read().strip() == "running"
 
 
 def test_setup_flags_without_the_model_and_cpu_only(home):
     _, launched = home
-    omega_agent.start_setup("none", True)
+    omo_agent.start_setup("none", True)
     wrapper = launched[0][3]
     assert "--no-model" in wrapper and "--cpu" in wrapper and "--yes" not in wrapper and "--model " not in wrapper
 
 
 def test_setup_refuses_while_running_and_without_a_session(home, monkeypatch):
     _, launched = home
-    omega_agent.start_setup("fast", False)
-    with pytest.raises(omega_agent.OmegaAgentError, match="already running"):
-        omega_agent.start_setup("fast", False)
+    omo_agent.start_setup("fast", False)
+    with pytest.raises(omo_agent.OmoAgentError, match="already running"):
+        omo_agent.start_setup("fast", False)
     assert len(launched) == 1
-    os.remove(omega_agent.STATUS_FILE)
-    monkeypatch.setattr(omega_agent, "_has_session", lambda: False)
-    with pytest.raises(omega_agent.OmegaAgentError, match="desktop session"):
-        omega_agent.start_setup("fast", False)
+    os.remove(omo_agent.STATUS_FILE)
+    monkeypatch.setattr(omo_agent, "_has_session", lambda: False)
+    with pytest.raises(omo_agent.OmoAgentError, match="desktop session"):
+        omo_agent.start_setup("fast", False)
     assert len(launched) == 1
 
 
 def test_failed_launch_marks_the_setup_failed(home, monkeypatch):
     def boom(cmd):
         raise OSError("no terminal")
-    monkeypatch.setattr(omega_agent, "_launch", boom)
-    with pytest.raises(omega_agent.OmegaAgentError, match="could not open a terminal"):
-        omega_agent.start_setup("fast", False)
-    assert open(omega_agent.STATUS_FILE).read().strip() == "failed"
+    monkeypatch.setattr(omo_agent, "_launch", boom)
+    with pytest.raises(omo_agent.OmoAgentError, match="could not open a terminal"):
+        omo_agent.start_setup("fast", False)
+    assert open(omo_agent.STATUS_FILE).read().strip() == "failed"
 
 
 def test_open_needs_the_app(home):
     tmp, launched = home
-    with pytest.raises(omega_agent.OmegaAgentError, match="not installed"):
-        omega_agent.open_omega_agent()
-    put(omega_agent.APP_BIN)
-    assert omega_agent.open_omega_agent() == {"ok": True}
-    assert launched == [[omega_agent.APP_BIN]]
+    with pytest.raises(omo_agent.OmoAgentError, match="not installed"):
+        omo_agent.open_app()
+    put(omo_agent.APP_BIN)
+    assert omo_agent.open_app() == {"ok": True}
+    assert launched == [[omo_agent.APP_BIN]]
 
 
 def test_routes(client, home):
@@ -151,9 +151,9 @@ def test_setup_route_takes_a_whitelisted_variant(client, home):
 
 def test_setup_refuses_an_unknown_variant_directly(home):
     _, launched = home
-    with pytest.raises(omega_agent.OmegaAgentError, match="unknown model choice"):
-        omega_agent.start_setup("--cpu; reboot", False)
-    assert launched == [] and not os.path.exists(omega_agent.STATUS_FILE)
+    with pytest.raises(omo_agent.OmoAgentError, match="unknown model choice"):
+        omo_agent.start_setup("--cpu; reboot", False)
+    assert launched == [] and not os.path.exists(omo_agent.STATUS_FILE)
 
 
 def _model(tmp, folder, name=None, size=None):
@@ -176,8 +176,8 @@ def test_installed_models_with_names_sizes_and_the_default(home):
     put(os.path.join(coder, "model-00000.safetensors"), "x" * 1000)
     (tmp / "omo-models/not-a-model").mkdir()
     (tmp / "omo-models/.hidden").mkdir()
-    put(omega_agent.APP_CONFIG, json.dumps({"model": quality}))
-    st = omega_agent.status()
+    put(omo_agent.APP_CONFIG, json.dumps({"model": quality}))
+    st = omo_agent.status()
     rows = {os.path.basename(m["path"]): m for m in st["models"]}
     assert set(rows) == {"qwen4-uncensored-iq2xs.omega", "qwen4-uncensored.omega", "qwen3-coder-30b"}
     assert rows["qwen4-uncensored-iq2xs.omega"]["name"] == "Fast IQ2_XS"
@@ -193,12 +193,12 @@ def test_installed_models_with_names_sizes_and_the_default(home):
 def test_the_running_model_comes_from_the_serve_pidfile(home, monkeypatch):
     tmp, _ = home
     fast = _model(tmp, "qwen4-uncensored-iq2xs.omega", "Fast", 1)
-    monkeypatch.setattr(omega_agent, "_service_up", lambda port: True)
+    monkeypatch.setattr(omo_agent, "_service_up", lambda port: True)
     # this test process plays the serve: its cmdline must hold "serve", so check that reading works and a non-serve is refused
-    put(os.path.join(omega_agent.PIDFILE_DIR, "omega-serve-8100.pid"), f"{os.getpid()} {fast}\n")
-    assert omega_agent.status()["running_model"] is None                     # pytest's cmdline has no "serve"
-    monkeypatch.setattr(omega_agent, "_running_model", lambda port: os.path.realpath(fast))
-    st = omega_agent.status()
+    put(os.path.join(omo_agent.PIDFILE_DIR, "omega-serve-8100.pid"), f"{os.getpid()} {fast}\n")
+    assert omo_agent.status()["running_model"] is None                     # pytest's cmdline has no "serve"
+    monkeypatch.setattr(omo_agent, "_running_model", lambda port: os.path.realpath(fast))
+    st = omo_agent.status()
     assert st["running_model"] == os.path.realpath(fast)
     assert [m["running"] for m in st["models"]] == [True]
 
@@ -216,36 +216,36 @@ def test_running_model_reads_a_real_serve_process(home, verb):
     while verb.encode() not in open(f"/proc/{p.pid}/cmdline", "rb").read() and time.time() < deadline:
         time.sleep(0.01)   # right after the fork the child's cmdline can still read empty
     try:
-        put(os.path.join(omega_agent.PIDFILE_DIR, "omega-serve-8100.pid"), f"{p.pid} m.omega\n")
-        assert omega_agent._running_model(8100) == os.path.realpath(fast)
-        assert omega_agent._running_model(8101) is None                       # no pidfile for that port
+        put(os.path.join(omo_agent.PIDFILE_DIR, "omega-serve-8100.pid"), f"{p.pid} m.omega\n")
+        assert omo_agent._running_model(8100) == os.path.realpath(fast)
+        assert omo_agent._running_model(8101) is None                       # no pidfile for that port
     finally:
         p.kill(); p.wait(); p.stdin.close()
-    assert omega_agent._running_model(8100) is None                           # the process is gone
+    assert omo_agent._running_model(8100) is None                           # the process is gone
 
 
 def test_set_default_model(home):
     tmp, _ = home
     fast = _model(tmp, "qwen4-uncensored-iq2xs.omega", "Fast", 1)
     quality = _model(tmp, "qwen4-uncensored.omega", "Quality", 2)
-    with pytest.raises(omega_agent.OmegaAgentError, match="no config"):
-        omega_agent.set_default_model(fast)
-    put(omega_agent.APP_CONFIG, json.dumps({"model": quality, "vram": 8, "models": {"x": {"ctx": 8192}}}))
-    st = omega_agent.set_default_model(fast)
-    cfg = json.load(open(omega_agent.APP_CONFIG))
+    with pytest.raises(omo_agent.OmoAgentError, match="no config"):
+        omo_agent.set_default_model(fast)
+    put(omo_agent.APP_CONFIG, json.dumps({"model": quality, "vram": 8, "models": {"x": {"ctx": 8192}}}))
+    st = omo_agent.set_default_model(fast)
+    cfg = json.load(open(omo_agent.APP_CONFIG))
     assert cfg == {"model": os.path.realpath(fast), "vram": 8, "models": {"x": {"ctx": 8192}}}   # other keys kept
     assert st["default_model"] == os.path.realpath(fast)
     for bad in (None, "", 5, str(tmp), "/etc", str(tmp / "omo-models/missing"), str(tmp / "omo-models")):
-        with pytest.raises(omega_agent.OmegaAgentError):
-            omega_agent.set_default_model(bad)
-    assert json.load(open(omega_agent.APP_CONFIG))["model"] == os.path.realpath(fast)       # unchanged by the refusals
-    assert not os.path.exists(omega_agent.APP_CONFIG + ".tmp")
+        with pytest.raises(omo_agent.OmoAgentError):
+            omo_agent.set_default_model(bad)
+    assert json.load(open(omo_agent.APP_CONFIG))["model"] == os.path.realpath(fast)       # unchanged by the refusals
+    assert not os.path.exists(omo_agent.APP_CONFIG + ".tmp")
 
 
 def test_default_route(client, home):
     tmp, _ = home
     fast = _model(tmp, "qwen4-uncensored-iq2xs.omega", "Fast", 1)
-    put(omega_agent.APP_CONFIG, json.dumps({"model": "/nowhere"}))
+    put(omo_agent.APP_CONFIG, json.dumps({"model": "/nowhere"}))
     assert client.post("/api/omega-agent/default", json={"path": "/etc"}).status_code == 400
     assert client.post("/api/omega-agent/default", json={}).status_code == 400
     r = client.post("/api/omega-agent/default", json={"path": fast})
@@ -261,13 +261,13 @@ class _Dead:
 
 
 def test_a_launcher_that_died_does_not_lock_the_page(home, monkeypatch):
-    omega_agent.start_setup("fast", False)
-    assert omega_agent.status()["setup"] == "running"
-    monkeypatch.setattr(omega_agent, "_setup_proc", _Dead())
-    assert omega_agent.status()["setup"] == "failed"
-    assert open(omega_agent.STATUS_FILE).read().strip() == "failed"
-    omega_agent.start_setup("fast", False)   # and the next attempt is allowed
-    assert omega_agent.status()["setup"] == "running"
+    omo_agent.start_setup("fast", False)
+    assert omo_agent.status()["setup"] == "running"
+    monkeypatch.setattr(omo_agent, "_setup_proc", _Dead())
+    assert omo_agent.status()["setup"] == "failed"
+    assert open(omo_agent.STATUS_FILE).read().strip() == "failed"
+    omo_agent.start_setup("fast", False)   # and the next attempt is allowed
+    assert omo_agent.status()["setup"] == "running"
 
 
 def _run_wrapper(tmp, exit_code, variant="none", cpu=False):
@@ -277,12 +277,12 @@ def _run_wrapper(tmp, exit_code, variant="none", cpu=False):
     stub.parent.mkdir(parents=True, exist_ok=True)
     stub.write_text(f'#!/bin/sh\necho "$@" > "{tmp}/args"\nexit {exit_code}\n')
     stub.chmod(0o755)
-    put(omega_agent.STATUS_FILE, "running\n")
-    wrapper = omega_agent._wrapper(variant, cpu)
+    put(omo_agent.STATUS_FILE, "running\n")
+    wrapper = omo_agent._wrapper(variant, cpu)
     subprocess.run(["/usr/bin/bash", "-n", "-c", wrapper], check=True)   # parses
     subprocess.run(["/usr/bin/bash", "-c", wrapper], env={"HOME": str(tmp), "PATH": "/usr/bin:/bin"},
                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
-    return open(omega_agent.STATUS_FILE).read().strip(), (tmp / "args").read_text().strip()
+    return open(omo_agent.STATUS_FILE).read().strip(), (tmp / "args").read_text().strip()
 
 
 def test_the_wrapper_reports_ok_and_failed_and_passes_the_flags(home):
@@ -296,14 +296,14 @@ def test_the_wrapper_reports_ok_and_failed_and_passes_the_flags(home):
 def test_set_default_model_reports_a_failed_write(home, monkeypatch):
     tmp, _ = home
     fast = _model(tmp, "qwen4-uncensored-iq2xs.omega", "Fast", 1)
-    put(omega_agent.APP_CONFIG, json.dumps({"model": "/nowhere"}))
+    put(omo_agent.APP_CONFIG, json.dumps({"model": "/nowhere"}))
     real_replace = os.replace
 
     def boom(src, dst):
         raise PermissionError(13, "Permission denied")
-    monkeypatch.setattr(omega_agent.os, "replace", boom)
-    with pytest.raises(omega_agent.OmegaAgentError, match="could not write"):
-        omega_agent.set_default_model(fast)
-    monkeypatch.setattr(omega_agent.os, "replace", real_replace)
-    assert json.load(open(omega_agent.APP_CONFIG))["model"] == "/nowhere"
-    assert not os.path.exists(omega_agent.APP_CONFIG + ".tmp")
+    monkeypatch.setattr(omo_agent.os, "replace", boom)
+    with pytest.raises(omo_agent.OmoAgentError, match="could not write"):
+        omo_agent.set_default_model(fast)
+    monkeypatch.setattr(omo_agent.os, "replace", real_replace)
+    assert json.load(open(omo_agent.APP_CONFIG))["model"] == "/nowhere"
+    assert not os.path.exists(omo_agent.APP_CONFIG + ".tmp")

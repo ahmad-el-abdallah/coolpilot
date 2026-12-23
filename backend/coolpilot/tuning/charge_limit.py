@@ -1,4 +1,5 @@
-"""'Charge to 100% once': lift the charge limit for one full charge, then put
+"""The battery charge limit: the user's own limit, put back at every boot, and
+'charge to 100% once', which lifts the charge limit for one full charge, then puts
 the normal limit back automatically.
 
 The override lives in config (`charge_full_once`) so every path that re-applies
@@ -11,26 +12,26 @@ from __future__ import annotations
 import threading
 import time
 
-from . import profiles
-from .hw import sysfs
+from ..hw import sysfs
+from . import config_store, profiles
 
 MAX_HOURS = 24
 CHECK_EVERY = 30.0
 
 
-class BatteryError(ValueError):
+class ChargeLimitError(ValueError):
     pass
 
 
-def active() -> dict | None:
-    o = profiles.config().get("charge_full_once")
+def full_once_active() -> dict | None:
+    o = config_store.config().get("charge_full_once")
     return o if isinstance(o, dict) else None
 
 
 def _limit_setting():
     s = sysfs.SETTINGS["charge_limit"]
     if not s.available():
-        raise BatteryError("this laptop doesn't support a battery charge limit")
+        raise ChargeLimitError("this laptop doesn't support a battery charge limit")
     return s
 
 
@@ -44,27 +45,27 @@ def _normal_limit(o: dict | None) -> int:
     return int((o or {}).get("restore") or 100)
 
 
-def start() -> dict:
+def start_full_once() -> dict:
     s = _limit_setting()
-    o = active()
+    o = full_once_active()
     if not o:
         o = {"since": time.time(), "until": time.time() + MAX_HOURS * 3600, "restore": s.get()}
     s.set(100)
-    profiles.update_config(charge_full_once=o)
-    return state()
+    config_store.update_config(charge_full_once=o)
+    return full_once_state()
 
 
-def stop(reason: str = "cancelled", restore: bool = True) -> dict:
-    o = active()
+def stop_full_once(reason: str = "cancelled", restore: bool = True) -> dict:
+    o = full_once_active()
     if not o:
-        return state()
-    profiles.update_config(charge_full_once=None, charge_full_once_last={"reason": reason, "at": time.time()})
+        return full_once_state()
+    config_store.update_config(charge_full_once=None, charge_full_once_last={"reason": reason, "at": time.time()})
     if restore:
         try:
             _limit_setting().set(_normal_limit(o))
-        except (BatteryError, sysfs.SettingError):
+        except (ChargeLimitError, sysfs.SettingError):
             pass
-    return state()
+    return full_once_state()
 
 
 def enforce_boot_limit() -> dict:
@@ -76,13 +77,13 @@ def enforce_boot_limit() -> dict:
     from . import stability
     try:
         s = _limit_setting()
-    except BatteryError:
+    except ChargeLimitError:
         return {}
-    if active():
+    if full_once_active():
         return {}
     if stability.is_on() and stability.settings_config()["items"]["charge_limit"]["enabled"]:
         return {}
-    stored = profiles.config().get("charge_limit_boot")
+    stored = config_store.config().get("charge_limit_boot")
     if stored is None:
         return {}
     try:
@@ -98,7 +99,7 @@ def enforce_boot_limit() -> dict:
 
 def tick(now: float | None = None) -> str | None:
     """End the override when the battery is full or the time is up."""
-    o = active()
+    o = full_once_active()
     if not o:
         return None
     now = now or time.time()
@@ -106,20 +107,20 @@ def tick(now: float | None = None) -> str | None:
     pct = sysfs.read_int(f"{bat}/capacity") if bat else None
     status = sysfs.read(f"{bat}/status") if bat else None
     if pct is not None and (pct >= 100 or (pct >= 99 and status in ("Full", "Not charging"))):
-        stop("full")
+        stop_full_once("full")
         return "full"
     if now >= o.get("until", 0):
-        stop("timeout")
+        stop_full_once("timeout")
         return "timeout"
     return None
 
 
-def state() -> dict:
-    o = active()
+def full_once_state() -> dict:
+    o = full_once_active()
     bat = sysfs.battery()
     try:
         available = _limit_setting() is not None
-    except BatteryError:
+    except ChargeLimitError:
         available = False
     return {
         "available": available,
@@ -128,7 +129,7 @@ def state() -> dict:
         "until": o.get("until") if o else None,
         "back_to": _normal_limit(o) if o else None,
         "percent": sysfs.read_int(f"{bat}/capacity") if bat else None,
-        "last": profiles.config().get("charge_full_once_last"),
+        "last": config_store.config().get("charge_full_once_last"),
     }
 
 

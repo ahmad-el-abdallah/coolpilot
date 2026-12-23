@@ -7,7 +7,7 @@ read back (the attribute is 0600/-w------- by design - confirmed on this machine
 `cat` fails with EACCES even as root). So unlike every other setting here, CoolPilot
 itself is the only source of truth for "what's currently set" - we persist the last
 value we wrote and replay it on every boot/resume, the same way fan curves "stick"
-via fanmode.enforce().
+via fan_mode.enforce().
 
 The mode numbers below are community-reverse-engineered (this attribute has never
 been officially documented) and come from the original asus-wmi RGB patch series -
@@ -16,6 +16,7 @@ model/firmware revision.
 """
 from __future__ import annotations
 
+from ..tuning import config_store
 from . import sysfs
 
 MODES = {"static": 0, "breathing": 1, "color_cycle": 2, "strobe": 3}
@@ -53,13 +54,11 @@ def set(mode: str, rgb: tuple[int, int, int], speed: int, *, _save: bool = True)
     except OSError as e:
         raise KeyboardError(f"kbd_rgb_mode: write failed ({e.strerror or e})")
     if _save:
-        from .. import profiles
-        profiles.update_config(keyboard_rgb={"mode": mode, "rgb": list(rgb), "speed": speed})
+        config_store.update_config(keyboard_rgb={"mode": mode, "rgb": list(rgb), "speed": speed})
 
 
 def state() -> dict:
-    from .. import profiles
-    saved = profiles.config().get("keyboard_rgb") or {"mode": "static", "rgb": [255, 255, 255], "speed": 0}
+    saved = config_store.config().get("keyboard_rgb") or {"mode": "static", "rgb": [255, 255, 255], "speed": 0}
     return {"available": available(), **saved}
 
 
@@ -68,8 +67,7 @@ def enforce() -> dict:
     case the firmware doesn't keep it across a reboot on its own."""
     if not available():
         return {}
-    from .. import profiles
-    saved = profiles.config().get("keyboard_rgb")
+    saved = config_store.config().get("keyboard_rgb")
     if not saved:
         return {}
     try:

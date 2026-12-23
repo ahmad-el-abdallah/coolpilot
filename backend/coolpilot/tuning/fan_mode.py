@@ -8,14 +8,14 @@ while Stability mode is on.
 """
 from __future__ import annotations
 
-from . import profiles
-from .hw import fans
+from ..hw import fans
+from . import config_store, profiles
 
 MODES = ("default", "stability", "performance", "custom")
 
 
 def mode() -> str:
-    m = profiles.config().get("fan_mode", "default")
+    m = config_store.config().get("fan_mode", "default")
     return m if m in MODES else "default"
 
 
@@ -36,7 +36,7 @@ def desired() -> tuple[dict, str]:
     if m == "performance":
         return _all(True, fans.PRESETS["performance"]), "performance"
     if m == "custom":
-        custom = profiles.config().get("fan_custom") or {}
+        custom = config_store.config().get("fan_custom") or {}
         if custom:
             return custom, "custom"
     return _all(False), "default"
@@ -52,7 +52,7 @@ def enforce() -> dict:
 def set_mode(m: str) -> dict:
     if m not in ("default", "stability", "performance"):
         raise ValueError("mode must be 'default', 'stability' or 'performance' (edit a curve for custom)")
-    profiles.update_config(fan_mode=m)
+    config_store.update_config(fan_mode=m)
     return enforce()
 
 
@@ -61,9 +61,9 @@ def remember_custom() -> None:
     now = fans.read_all()["fans"]
     spec = {str(f["fan"]): {"custom": f["custom"], "points": f["points"]} for f in now}
     if any(f["custom"] for f in now):
-        profiles.update_config(fan_mode="custom", fan_custom=spec)
+        config_store.update_config(fan_mode="custom", fan_custom=spec)
     else:
-        profiles.update_config(fan_mode="default", fan_custom=None)
+        config_store.update_config(fan_mode="default", fan_custom=None)
 
 
 def state() -> dict:

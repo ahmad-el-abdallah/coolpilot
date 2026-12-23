@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import time
 
-from . import alerts, fanmode, profiles, stability
-from .hw import fans, sysfs
-from .hw.device import device_name
+from ..hw import fans, sysfs
+from ..hw.device import device_name
+from ..monitoring import alerts
+from . import config_store, fan_mode, profiles, stability
 
 FORMAT = "coolpilot-backup"
 VERSION = 1
@@ -29,11 +30,11 @@ class BackupError(ValueError):
 
 
 def export() -> dict:
-    cfg = profiles.config()
+    cfg = config_store.config()
     return {
         "format": FORMAT, "version": VERSION, "exported": time.time(), "device": device_name(),
         "profiles": {k: v for k, v in profiles.user_profiles().items() if not k.startswith("_")},
-        "stability": stability._stored(),
+        "stability": stability.stored_config(),
         "preferences": {k: cfg[k] for k in PREFERENCE_KEYS if k in cfg},
     }
 
@@ -151,7 +152,7 @@ def _preferences(data, warn: list[str]) -> dict:
     for k in ("stability_on", "blackbox"):
         if isinstance(data.get(k), bool):
             out[k] = data[k]
-    if data.get("fan_mode") in fanmode.MODES:
+    if data.get("fan_mode") in fan_mode.MODES:
         out["fan_mode"] = data["fan_mode"]
     if data.get("fan_custom") is not None:
         out["fan_custom"] = _fan_spec(data["fan_custom"], "custom fan curves", warn)
@@ -224,9 +225,9 @@ def restore(data, parts=PARTS) -> dict:
     if "profiles" in parts:
         mine = profiles.user_profiles()
         mine.update(clean["profiles"])
-        profiles._save("profiles.json", mine)
+        config_store.save("profiles.json", mine)
     if "stability" in parts:
-        profiles._save(stability.FILE, clean["stability"])
+        config_store.save(stability.FILE, clean["stability"])
     if pref:
         keep = {k: v for k, v in pref.items() if k not in ("stability_on", "active_profile", "boot_profile")}
         for k in ("boot_profile", "active_profile"):
@@ -236,7 +237,7 @@ def restore(data, parts=PARTS) -> dict:
             else:
                 keep[k] = name
         if keep:
-            profiles.update_config(**keep)
+            config_store.update_config(**keep)
 
     # put the laptop into the state the backup describes
     if touches_modes:
@@ -247,5 +248,5 @@ def restore(data, parts=PARTS) -> dict:
         elif name and name != "Stability" and profiles.get(name) is not None:
             results.update(profiles.apply(name))
         else:
-            results.update(fanmode.enforce())
+            results.update(fan_mode.enforce())
     return {"restored": parts, "warnings": c["warnings"], "results": results}

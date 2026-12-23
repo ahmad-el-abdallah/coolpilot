@@ -12,7 +12,7 @@ import secrets
 
 from flask import abort, request
 
-from .profiles import CONFIG_DIR
+from .tuning.config_store import CONFIG_DIR
 
 PORT = int(os.environ.get("COOLPILOT_PORT", "8787"))
 TOKEN_FILE = os.path.join(CONFIG_DIR, "token")

@@ -24,9 +24,11 @@ PORT = int(os.environ.get("COOLPILOT_DEMO_PORT", "8790"))
 os.environ["COOLPILOT_PORT"] = str(PORT)
 os.environ["COOLPILOT_DIST"] = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist")
 
-from coolpilot import alerts, blackbox, diag, profiles, stability, wipe_files  # noqa: E402
+from coolpilot import wipe_files  # noqa: E402
 from coolpilot.desktop import monitors, pointer, workspaces  # noqa: E402
 from coolpilot.hw import gpu  # noqa: E402
+from coolpilot.monitoring import alerts, blackbox, crash_diagnostics  # noqa: E402
+from coolpilot.tuning import config_store, profiles, stability  # noqa: E402
 
 NOW = time.time()
 DAY = 86400
@@ -253,13 +255,13 @@ def fake_settings() -> None:
     profiles.save_current("Uni lectures", "Silent and cool for long days on battery")
     stability.turn_on()
     profiles.set_boot("Stability")
-    profiles.update_config(keyboard_rgb={"mode": "breathing", "rgb": [255, 140, 0], "speed": 1})
-    profiles.update_config(warranty={"start": "2025-06-01", "end": "2027-06-01", "territory": "International", "note": None},
+    config_store.update_config(keyboard_rgb={"mode": "breathing", "rgb": [255, 140, 0], "speed": 1})
+    config_store.update_config(warranty={"start": "2025-06-01", "end": "2027-06-01", "territory": "International", "note": None},
                            crash_seen=BOOTS[1]["boot_id"],
                            report_symptoms="Freezes or restarts when the laptop is lifted or moved while busy. "
                                            "No error message; the screen stops and it reboots after a few seconds.")
     now = time.time()
-    profiles.update_config(alerts_recent=[
+    config_store.update_config(alerts_recent=[
         {"id": "a2", "kind": "cpu_hot", "ts": now - 3 * DAY, "title": "CPU is very hot: 92°C",
          "body": "Put the laptop on a hard, flat surface and let it cool down.", "critical": True, "sent": now},
         {"id": "a3", "kind": "crash", "ts": STAB_FROM - DAY * 1.4, "title": "The laptop froze or restarted",
@@ -406,7 +408,7 @@ def live() -> None:
 
 def main() -> None:
     fake_hardware()
-    diag.crash_history = lambda limit=30: BOOTS[:limit]
+    crash_diagnostics.crash_history = lambda limit=30: BOOTS[:limit]
     gpu.snapshot = lambda: {"present": True, "state": "active", "name": "NVIDIA GeForce RTX 4060 Laptop GPU",
                             "temp": 47.0, "watts": 11.8, "mhz": 210.0, "mem_mhz": 405.0, "usage": 3.0,
                             "vram_used": 412.0, "vram_total": 8188.0, "pstate": "P8", "driver": "580.95"}

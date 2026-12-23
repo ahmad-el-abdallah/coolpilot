@@ -15,10 +15,11 @@ import threading
 import time
 import urllib.request
 
-from . import diag
+from .desktop import target_user
+from .monitoring import crash_diagnostics
 
 # COOLPILOT_OMEGA_HOME replaces the user's home for every path here (tests).
-HOME = os.environ.get("COOLPILOT_OMEGA_HOME") or diag.HOME
+HOME = os.environ.get("COOLPILOT_OMEGA_HOME") or target_user.HOME
 DATA = os.path.join(HOME, ".local/share/omo-agent")
 STATUS_FILE = os.path.join(DATA, "setup.status")
 LOG_FILE = os.path.join(DATA, "install.log")
@@ -40,7 +41,7 @@ _lock = threading.Lock()
 _setup_proc: subprocess.Popen | None = None   # the terminal launcher, to notice one that failed to start
 
 
-class OmegaAgentError(RuntimeError):
+class OmoAgentError(RuntimeError):
     pass
 
 
@@ -195,7 +196,7 @@ def status() -> dict:
     running = _running_model(port) if service else None
     default = cfg.get("model") or DEFAULT_MODEL
     return {
-        "nvidia": diag.nvidia_present(),
+        "nvidia": crash_diagnostics.nvidia_present(),
         "cuda": os.path.isfile(NVCC),
         "installer": installer,
         "engine": _engine(cfg, installer),
@@ -213,27 +214,27 @@ def status() -> dict:
 def set_default_model(path) -> dict:
     """Point the Omo Agent window at another installed model (its config's `model`); applies on its next start."""
     if not isinstance(path, str) or not path:
-        raise OmegaAgentError("no model given")
+        raise OmoAgentError("no model given")
     cfg = _config()
     real = _real(path)
     if real not in {m["path"] for m in _models(cfg, None)}:
-        raise OmegaAgentError("not one of the installed models")
+        raise OmoAgentError("not one of the installed models")
     if not os.path.isfile(APP_CONFIG):
-        raise OmegaAgentError("the Omo Agent app has no config yet: run Set up first")
+        raise OmoAgentError("the Omo Agent app has no config yet: run Set up first")
     cfg["model"] = real
     tmp = APP_CONFIG + ".tmp"
     try:
         with open(tmp, "w") as f:
             json.dump(cfg, f, indent=2)
         if os.getuid() == 0:   # the app runs as the user and rewrites its own config
-            os.chown(tmp, diag._pw.pw_uid, diag._pw.pw_gid)
+            os.chown(tmp, target_user.ACCOUNT.pw_uid, target_user.ACCOUNT.pw_gid)
         os.replace(tmp, APP_CONFIG)
     except OSError as e:
         try:
             os.remove(tmp)
         except OSError:
             pass
-        raise OmegaAgentError(f"could not write the Omo Agent app's config: {e.strerror or e}") from e
+        raise OmoAgentError(f"could not write the Omo Agent app's config: {e.strerror or e}") from e
     return status()
 
 
@@ -241,7 +242,7 @@ def _wrapper(variant: str, cpu: bool) -> str:
     """The shell run in the terminal. Always leaves ok/failed in the status file: pipefail makes a
     failed `curl | bash` count, and a trap makes closing the terminal mid-run count too."""
     if variant not in VARIANTS:
-        raise OmegaAgentError(f"unknown model choice: {variant}")
+        raise OmoAgentError(f"unknown model choice: {variant}")
     model = ["--no-model"] if variant == "none" else ["--yes", "--model", variant]
     flags = " ".join([*model, *(["--cpu"] if cpu else [])])
     st = shlex.quote(STATUS_FILE)
@@ -260,46 +261,46 @@ def _write_status(state: str) -> None:
     with open(STATUS_FILE, "w") as f:
         f.write(state + "\n")
     if os.getuid() == 0:   # the installer runs as the user and must be able to overwrite it
-        pw = diag._pw
+        pw = target_user.ACCOUNT
         for p in (DATA, STATUS_FILE):
             os.chown(p, pw.pw_uid, pw.pw_gid)
 
 
 def _launch(cmd: list[str]) -> subprocess.Popen:
-    return subprocess.Popen(diag._as_user(cmd), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    return subprocess.Popen(target_user.as_user(cmd), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, start_new_session=True)
 
 
 def _has_session() -> bool:
-    env = diag.session_env()
+    env = target_user.session_env()
     return bool(env.get("WAYLAND_DISPLAY") or env.get("DISPLAY"))
 
 
 def start_setup(variant: str, cpu: bool) -> dict:
     global _setup_proc
     if variant not in VARIANTS:
-        raise OmegaAgentError(f"unknown model choice: {variant}")
+        raise OmoAgentError(f"unknown model choice: {variant}")
     with _lock:
         if _setup_state() == "running":
-            raise OmegaAgentError("a setup is already running")
+            raise OmoAgentError("a setup is already running")
         if not _has_session():
-            raise OmegaAgentError("no logged-in desktop session to open a terminal in")
+            raise OmoAgentError("no logged-in desktop session to open a terminal in")
         _write_status("running")
         try:
             _setup_proc = _launch(["xdg-terminal-exec", "bash", "-lc", _wrapper(variant, bool(cpu))])
         except OSError as e:
             _write_status("failed")
-            raise OmegaAgentError(f"could not open a terminal: {e}") from e
+            raise OmoAgentError(f"could not open a terminal: {e}") from e
     return status()
 
 
-def open_omega_agent() -> dict:
+def open_app() -> dict:
     if not os.path.isfile(APP_BIN):
-        raise OmegaAgentError("the Omo Agent app is not installed: run Set up first")
+        raise OmoAgentError("the Omo Agent app is not installed: run Set up first")
     if not _has_session():
-        raise OmegaAgentError("no logged-in desktop session")
+        raise OmoAgentError("no logged-in desktop session")
     try:
         _launch([APP_BIN])
     except OSError as e:
-        raise OmegaAgentError(f"could not start Omo Agent: {e}") from e
+        raise OmoAgentError(f"could not start Omo Agent: {e}") from e
     return {"ok": True}
