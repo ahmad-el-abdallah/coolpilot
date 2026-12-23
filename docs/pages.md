@@ -202,7 +202,7 @@ Sets up Omo Agent (a local LLM engine) with the public installer
   this laptop, default; **Quality** IQ3_S 31 GB, about 11 tok/s; **Both** 44 GB, one 11.5 GB file shared; **No model**), shown with
   a table of the differences, and CPU only.
   Progress comes from `~/.local/share/omo-agent/setup.status` (`running|ok|failed`) and `install.log`, polled every 2 s.
-  A `running` status older than 6 h counts as a leftover. Uses the local `~/omo-agent` (or `~/Documents/omo-agent`),
+  A `running` status older than 6 h counts as a leftover. Uses the local `~/omo-agent` (or `~/Vibe/omo-agent`, `~/Documents/omo-agent`),
   else downloads the installer from GitHub.
 - **Open Omo Agent**: starts `~/.local/bin/omo-agent` in your session
 - API: `GET /api/omega-agent`, `POST /api/omega-agent/setup` (`{variant, cpu}`: `variant` one of `none|fast|quality|both`, `cpu` a boolean;

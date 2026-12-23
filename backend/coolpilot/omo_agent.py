@@ -26,6 +26,7 @@ LOG_FILE = os.path.join(DATA, "install.log")
 APP_CONFIG = os.path.join(HOME, ".config/omo-agent/config.json")
 APP_BIN = os.path.join(HOME, ".local/bin/omo-agent")
 INSTALLERS = [os.path.join(HOME, "omo-agent/install.sh"),
+              os.path.join(HOME, "Vibe/omo-agent/install.sh"),
               os.path.join(HOME, "Documents/omo-agent/install.sh")]
 MODELS_ROOT = os.path.join(HOME, "omo-models")   # where the installer imports models and the app's picker looks
 DEFAULT_MODEL = os.path.join(MODELS_ROOT, "qwen4-uncensored-iq2xs.omega")   # what install.sh picks first (fast)
@@ -248,7 +249,7 @@ def _wrapper(variant: str, cpu: bool) -> str:
     st = shlex.quote(STATUS_FILE)
     return (
         f"trap 'echo failed > {st}' HUP TERM; set -o pipefail; "
-        "( for d in \"$HOME/omo-agent\" \"$HOME/Documents/omo-agent\"; do "
+        "( for d in \"$HOME/omo-agent\" \"$HOME/Vibe/omo-agent\" \"$HOME/Documents/omo-agent\"; do "
         f"if [ -x \"$d/install.sh\" ]; then exec \"$d/install.sh\" {flags}; fi; done; "
         f"curl -fsSL {SETUP_URL} | bash -s -- {flags} ); rc=$?; "
         f"[ \"$(cat {st} 2>/dev/null)\" = running ] && {{ [ $rc -eq 0 ] && echo ok > {st} || echo failed > {st}; }}; "
