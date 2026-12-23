@@ -14,6 +14,7 @@ data, synced, read back, truncated, renamed, unlinked, and the folder synced. It
 cmake -S wipe -B wipe/build && cmake --build wipe/build
 cd wipe/build && ctest          # temp files and a tiny tmpfs in a private namespace
 wipe/tests/disk-proof           # qemu: ext4, NTFS, exFAT, FAT32, XFS, btrfs disk images; no real drive is touched
+ONLY=find wipe/tests/disk-proof # also needs sleuthkit: what a read-only scan for deleted files can and can't tell
 ```
 
 `src/worker.cpp` documents the protocol. Run only against temporary files and disk images when testing.
