@@ -1,6 +1,6 @@
 """Whitelisted sysfs settings: the only things the web app can write.
 
-Every setting is described once in SETTINGS. Writes go through `write_setting`,
+Every setting is described once in SETTINGS. Writes go through `set_setting`,
 which validates against the setting's type and range; nothing accepts raw paths.
 `COOLPILOT_SYSFS_ROOT` lets tests point everything at a fake tree.
 """

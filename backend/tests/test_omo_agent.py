@@ -10,7 +10,7 @@ from coolpilot import omo_agent
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
-    """Point every omega_agent path at a temp home and capture what would be launched."""
+    """Point every omo_agent path at a temp home and capture what would be launched."""
     h = str(tmp_path)
     data = os.path.join(h, ".local/share/omo-agent")
     monkeypatch.setattr(omo_agent, "HOME", h)

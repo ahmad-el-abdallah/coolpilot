@@ -1,5 +1,6 @@
 """Fan mode that sticks: "default" (factory firmware curves), "stability" (the
-anti-freeze curve) or "custom" (the user's own curves).
+anti-freeze curve), "performance" (faster, for long heavy loads) or "custom"
+(the user's own curves).
 
 The firmware reloads its own curves after a reboot, after sleep and whenever the
 performance mode (Silent/Balanced/Turbo) changes, so `enforce()` is called after
