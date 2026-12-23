@@ -1,4 +1,8 @@
 <p align="center">
+  <img src="frontend/public/icon-512.png" width="128" height="128" alt="CoolPilot icon">
+</p>
+
+<p align="center">
   <img src="docs/banner.png" alt="CoolPilot: a web control panel that keeps your Linux laptop cool, quiet and stable" width="100%">
 </p>
 
