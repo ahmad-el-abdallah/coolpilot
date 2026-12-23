@@ -158,6 +158,17 @@ def test_setup_refuses_while_running_and_without_a_session(home, monkeypatch):
     assert len(launched) == 1
 
 
+def test_programs_belong_to_the_users_session_not_to_coolpilot(home, monkeypatch):
+    monkeypatch.setattr(vibe_app.target_user, "session_env", lambda: {"DISPLAY": ":7"})
+    monkeypatch.setattr(vibe_app.shutil, "which", lambda name, **_: f"/usr/bin/{name}")
+    monkeypatch.setattr(vibe_app.os.path, "exists", lambda p: p.endswith("/systemd/private"))
+    cmd = vibe_app._in_user_manager(["bash", "-c", "echo ${HOME}"])
+    assert cmd[:2] == ["systemd-run", "--user"] and "--setenv=DISPLAY=:7" in cmd
+    assert cmd[-4:] == ["--", "bash", "-c", "echo $${HOME}"]
+    monkeypatch.setattr(vibe_app.os.path, "exists", lambda p: False)   # OpenRC
+    assert vibe_app._in_user_manager(["vibe"]) == ["vibe"]
+
+
 def test_failed_launch_marks_the_setup_failed(home, monkeypatch):
     def boom(cmd):
         raise OSError("no terminal")

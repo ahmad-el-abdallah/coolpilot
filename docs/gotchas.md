@@ -163,6 +163,12 @@ omarchy restart shell
 - **A Wayland window can't raise itself**, so opening CoolPilot again asks Hyprland or Sway to focus it (`cli.py`).
 - **Dark mode comes from the desktop portal.** GTK 3 doesn't follow the desktop's light / dark choice by itself.
 
+## Opening desktop programs from the backend
+
+- **A program started by the backend belongs to `coolpilot.service`**: restarting CoolPilot closes it, and it doesn't know
+  the desktop (`XDG_CURRENT_DESKTOP`, Hyprland's socket). `vibe_app._in_user_manager` starts Vibe and its installer through
+  the user's own systemd instead, and falls back to a plain start without systemd.
+
 ## Known bugs
 
 None at the moment. List here what is found but not fixed yet.

@@ -201,9 +201,22 @@ def _wrapper(folder: str, folder_icon: bool, source: bool) -> str:
     )
 
 
+def _in_user_manager(cmd: list[str]) -> list[str]:
+    """`cmd`, started by the user's own systemd when there is one. Started from here it would belong to
+    coolpilot.service: restarting CoolPilot would close Vibe and everything opened from it, and it would not
+    know the desktop (XDG_CURRENT_DESKTOP, Hyprland's socket). KillMode: closing Vibe leaves what it opened."""
+    private = f"/run/user/{target_user.ACCOUNT.pw_uid}/systemd/private"
+    if not (shutil.which("systemd-run") and os.path.exists(private)):
+        return cmd
+    env = [f"--setenv={k}={v}" for k, v in target_user.session_env().items()]
+    # systemd fills in $NAME inside arguments; $$ is a plain $
+    return ["systemd-run", "--user", "--quiet", "--collect", "--wait", "--property=KillMode=process", *env, "--",
+            *(a.replace("$", "$$") for a in cmd)]
+
+
 def _launch(cmd: list[str]) -> subprocess.Popen:
-    return subprocess.Popen(target_user.as_user(cmd), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, start_new_session=True, cwd="/")
+    return subprocess.Popen(target_user.as_user(_in_user_manager(cmd)), stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True, cwd="/")
 
 
 def _has_session() -> bool:
