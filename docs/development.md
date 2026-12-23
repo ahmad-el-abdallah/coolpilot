@@ -33,7 +33,10 @@ cd frontend && npm run build && cd ../backend && uv run python tests/demo_server
 builds the UI (and checks the committed `frontend/dist` matches), runs shellcheck, and installs,
 uses and uninstalls CoolPilot in systemd containers of Ubuntu, Debian, Fedora, openSUSE and Arch,
 and in an Alpine/OpenRC container (`ci/distro-test.sh`, run against both `ci/Dockerfile` and
-`ci/Dockerfile.openrc`).
+`ci/Dockerfile.openrc`). The optional Wipe files helper (`wipe/`) is built and tested on **one** distro only,
+Arch (`ci/wipe-test.sh`, job `wipe-helper`): ctest plus the helper-backed pytest file, as a normal user in a
+`--privileged --tmpfs /tmp` container (the free-space tests need an unprivileged user namespace). It can be run locally
+with `podman run --rm --privileged --tmpfs /tmp -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/wipe-test.sh`.
 
 ## How it works
 
@@ -143,6 +146,6 @@ frontend/           React + TypeScript + Vite UI
 crashdiag/          standalone crash-test script
 systemd/            service units + udev rule (systemd distros)
 openrc/             init scripts + udev rule + elogind sleep hook (OpenRC distros)
-ci/                 install test on Ubuntu, Debian, Fedora, openSUSE, Arch and Alpine/OpenRC (GitHub Actions)
+ci/                 wipe-test.sh builds and tests the wipe helper on Arch; install test on Ubuntu, Debian, Fedora, openSUSE, Arch and Alpine/OpenRC (GitHub Actions)
 install.sh / uninstall.sh   detect systemd vs OpenRC and install the matching one
 ```
