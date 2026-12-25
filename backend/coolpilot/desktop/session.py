@@ -34,6 +34,25 @@ def sessions() -> list[tuple[int, str]]:
     return out
 
 
+def process_env(uid: int, names: tuple | None, having: str | None = None) -> dict | None:
+    """The environment of the first of uid's programs called one of `names` (None: any program) that has the
+    variable `having`. That's where a session keeps its DISPLAY and XAUTHORITY. None if there is no such program."""
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            if os.stat(f"/proc/{pid}").st_uid != uid:
+                continue
+            with open(f"/proc/{pid}/comm") as f:
+                if names is not None and f.read().strip() not in names:
+                    continue
+            with open(f"/proc/{pid}/environ", errors="replace") as f:
+                env = dict(v.split("=", 1) for v in f.read().split("\0") if "=" in v)
+        except OSError:
+            continue
+        if having is None or env.get(having):
+            return env
+    return None
+
+
 def run_as_user(uid: int, rundir: str, cmd: list[str], extra_env: dict | None = None,
                  timeout: float = 5, wait: bool = True) -> subprocess.CompletedProcess | None:
     """Run cmd inside uid's session (its XDG_RUNTIME_DIR/D-Bus bus), as that user

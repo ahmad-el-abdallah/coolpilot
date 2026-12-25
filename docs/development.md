@@ -71,17 +71,19 @@ session is logged in, so `coolpilot/desktop/session.py` reaches into that user's
 socket (the same way `monitoring/alerts.py` delivers a desktop notification) to read and set it. See
 `coolpilot/desktop/pointer.py`.
 
-Monitor arrangement (`coolpilot/desktop/monitors.py`) and the workspace switcher (`coolpilot/desktop/workspaces.py`)
-reach into the session the same way, Hyprland only (no Sway/GNOME/KDE/X11 branch, unlike pointer.py).
-Monitors persist into `~/.config/hypr/monitors.lua` (`hl.monitor({...})` calls - the same native-Lua
-mechanism `input.lua` already uses) with the same backup/reload/rollback safety net as
-`pointer.set_hypr_input_lua()`; workspace switching is pure live `hyprctl dispatch` with nothing to
-persist. Two things learned the hard way, from testing against a real session rather than the
-wiki: this Hyprland build's `dispatch` CLI takes a Lua expression (`hl.dsp.focus({workspace="3"})`,
-`hl.dsp.window.move({workspace="3", follow=false, window="address:0x..."})`), not the classic
-comma-separated form; and a monitor's enabled state needs an explicit `disabled = true`/`false` field
-every time (`mode = "disable"`, the classic `.conf` syntax, is rejected, and Hyprland remembers the
-disabled state across calls that don't mention the field at all).
+Monitor arrangement works on five kinds of desktop: `coolpilot/desktop/monitors.py` does what is the same everywhere (checks,
+keep or undo, the arrangement per set of monitors), `display_layout.py` the arithmetic, and `display_backends/` talks to each
+desktop. On Hyprland it persists into `~/.config/hypr/monitors.lua` (`hl.monitor({...})` calls - the same native-Lua mechanism
+`input.lua` already uses) and is rolled back if Hyprland reports a config error. The traps are in [gotchas](gotchas.md).
+
+The workspace switcher (`coolpilot/desktop/workspaces.py`) is Hyprland only: pure live `hyprctl dispatch` with nothing to
+persist. This Hyprland's `dispatch` takes a Lua expression (`hl.dsp.focus({workspace="3"})`,
+`hl.dsp.window.move({workspace="3", follow=false, window="address:0x..."})`), not the classic comma-separated form.
+
+**Trying the display code on other desktops** needs no second machine: in a container, `sway` (`WLR_BACKENDS=headless
+WLR_HEADLESS_OUTPUTS=2`), `kwin_wayland --virtual --output-count 2`, `mutter --headless --virtual-monitor 1920x1080` (twice) and
+`Xorg` with the `dummy` driver all run without a screen. Remove the file capabilities of `sway` and `kwin_wayland` first
+(`setcap -r`), or a rootless container refuses to start them.
 
 Night Light (`coolpilot/desktop/night_light.py`) drives Hyprland's `hyprsunset` daemon, a separate
 process from Hyprland itself with its own plain config format: `~/.config/hypr/hyprsunset.conf`
@@ -139,6 +141,7 @@ app.py                   builds the Flask app: security, one blueprint per area,
 security.py              Host header check and API token
 cli.py                   the `coolpilot` command (stdlib only, talks to the running server)
 app_window.py            the CoolPilot window (GTK 3 + WebKitGTK); runs on the system Python as the desktop user
+identify_window.py       the big number on each display ("Identify"); same rules as app_window.py
 apply_boot.py            run by coolpilot-boot and coolpilot-resume
 omo_agent.py             Omo Agent: status, models, opening its installer in the user's terminal
 vibe_app.py              Set up Vibe: status, folder check, opening its installer in the user's terminal, removing it
@@ -166,7 +169,9 @@ desktop/                 the logged-in user's session, reached from the root ser
   target_user.py         the user CoolPilot was installed for
   user_files.py          writes files in the user's home so they belong to the user, not root
   hyprland.py            finds the running Hyprland and calls hyprctl
-  monitors.py            monitor arrangement (Hyprland) -> monitors.lua
+  monitors.py            Displays page: checks, keep or undo, arrangement per set of monitors, plugging in and out
+  display_layout.py      its arithmetic: scaled sizes, clean scales, no holes or overlaps
+  display_backends/      hyprland, sway, gnome, kde and x11: read and apply an arrangement
   workspaces.py          switch workspaces, move windows (Hyprland)
   night_light.py         blue-light filter via hyprsunset -> hyprsunset.conf
   pointer.py             touchpad/mouse speed (Hyprland, Sway, GNOME, KDE, X11), input.lua

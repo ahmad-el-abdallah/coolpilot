@@ -16,7 +16,7 @@
 These features reach into the user's desktop session via D-Bus / compositor socket (`desktop/session.py`):
 
 - **Touchpad/mouse sensitivity** — `desktop/pointer.py` (Hyprland, Sway, GNOME, KDE, X11)
-- **Monitor arrangement** — `desktop/monitors.py` (Hyprland only, Lua config)
+- **Monitor arrangement** — `desktop/monitors.py` with one module per desktop in `desktop/display_backends/`: Hyprland (`hyprctl` + config block), Sway (`swaymsg` + config block), GNOME (`org.gnome.Mutter.DisplayConfig` over D-Bus), KDE Plasma (`kscreen-doctor`), X11 (`xrandr`)
 - **Workspaces** — `desktop/workspaces.py` (Hyprland only, live `hyprctl dispatch`)
 - **Night light** — `desktop/night_light.py` (hyprsunset daemon + config)
 

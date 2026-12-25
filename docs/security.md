@@ -15,7 +15,8 @@
 ## The CoolPilot window
 
 `app_window.py` runs as the desktop user, never root, and loads the same page with the same token as a browser. It only
-shows the panel's own address: any other link opens in the user's browser.
+shows the panel's own address: any other link opens in the user's browser. `identify_window.py` (the numbers of the Displays page)
+runs the same way.
 
 ## Host Header Check (DNS Rebinding Protection)
 

@@ -78,13 +78,21 @@ All pages accessible via sidebar navigation or `Ctrl+K` search.
 
 ---
 
-## 8. Displays (Hyprland only)
-**Monitor arrangement** via drag-and-drop canvas:
-- Position (x,y), resolution, scale, transform (0-3)
-- Primary, mirror, enable/disable
-- Persists to `~/.config/hypr/monitors.lua` (CoolPilot marked block)
-- Backup/reload/rollback on config error
-- `disabled = true/false` required (not `mode="disable"`)
+## 8. Displays
+**Like Windows' display settings**, on Hyprland, GNOME, KDE Plasma, Sway and X11 desktops:
+- **Numbered displays** on a canvas: click one to select it, drag it to where it stands, *Apply*. A display always lands against
+  another one, never apart or on top. **Identify** shows each number on its display.
+- **Multiple displays**: *Duplicate*, *Extend* or *Show only on N*. Extend goes back to the last extended arrangement.
+- **Selected display**: main display, scale (Windows' steps, moved to the nearest that divides the screen into whole pixels),
+  resolution, refresh rate, orientation. With 3 or more: duplicate or disconnect just this one.
+- **Keep these display settings?** The service undoes a change after 15 s unless it's kept, also when the page is on the display
+  that went dark. GNOME asks this itself. A change the desktop doesn't carry out is undone at once, with a message.
+- **Plugging in and out**: each set of monitors gets its own arrangement back, and if the only display that was on is unplugged,
+  the others are switched on. GNOME and Plasma do this themselves.
+- **Per desktop**: Sway duplicates with the package `wl-mirror`. X11 has no scale per display. GNOME and X11 duplicate at the
+  largest resolution both displays have. Not supported: other Wayland compositors (niri, COSMIC, labwc, ...).
+- API: `GET /api/monitors`, `POST /api/monitors/arrange` (`{monitors: [{name, ...only what changes}], confirm}`),
+  `/project` (`{mode: extend|duplicate|only, name, confirm}`), `/keep`, `/revert`, `/identify`. CLI: `coolpilot display`.
 
 ---
 

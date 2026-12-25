@@ -75,6 +75,20 @@ hl.monitor({ output = "HDMI-A-1", mode = "disable" })
 
 Hyprland remembers disabled state across calls that omit the field. Re-enabling needs explicit `disabled = false`.
 
+## 5b. Monitor arrangement: positions, mirrors, Omarchy
+
+- **Positions count scaled pixels.** A 1920-pixel screen at 125% is 1536 wide. Counting it as 1920 leaves a hole that the mouse
+  can't cross, so the second display looks unreachable. `display_layout.tidy()` closes holes and overlaps before every apply.
+- **`mirrorOf` in `hyprctl -j monitors all` is the other monitor's id** (`"1"`), but the config wants its name.
+- **Say the scale of a mirror too**, or Hyprland picks one by itself (2 on a 1080p screen).
+- **Scales have to divide the screen into whole pixels** (in steps of 1/120): 1.75 on 1080p silently becomes 1.6667.
+- **Omarchy's display panel and shortcuts load after `monitors.lua` and win.** Applying from CoolPilot drops their saved choice for
+  the connected monitors (`~/.local/state/omarchy/monitors/settings`, `toggles/hypr/internal-monitor-{disable,mirror}.lua`), so
+  the last one used counts.
+- **`kscreen-doctor` exits with 0 when Plasma refuses**: look for "failed" in what it prints.
+- **Sway counts rotation clockwise**, the others counterclockwise.
+- **Unverified**: the older `hyprland.conf` format. Hyprland 0.57 only reads Lua, so there was nothing to try it on.
+
 ## 6. Hyprland Workspace Dispatch Uses Lua Expressions
 
 ```python

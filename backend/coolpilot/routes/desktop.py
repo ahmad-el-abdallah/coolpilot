@@ -73,7 +73,25 @@ def list_monitors():
 def arrange_monitors():
     body = json_body()
     try:
-        return jsonify(monitors.arrange(body.get("monitors", [])))
+        return jsonify(monitors.arrange(body.get("monitors", []), confirm=bool(body.get("confirm"))))
+    except monitors.MonitorError as e:
+        return error(str(e))
+
+
+@bp.post("/api/monitors/project")
+def project_monitors():
+    """Extend, duplicate, or use one display only."""
+    body = json_body()
+    try:
+        return jsonify(monitors.project(str(body.get("mode", "")), body.get("name"), confirm=bool(body.get("confirm"))))
+    except monitors.MonitorError as e:
+        return error(str(e))
+
+
+@bp.post("/api/monitors/<any(keep, revert, identify):action>")
+def monitors_action(action):
+    try:
+        return jsonify(getattr(monitors, action)())
     except monitors.MonitorError as e:
         return error(str(e))
 

@@ -47,7 +47,7 @@ cool and steady to reduce freezes until it is repaired.
     <td><img src="docs/screenshots/alerts.png" alt="Alerts page: desktop alerts with a switch for each one"><br><sub><b>Alerts</b>: desktop notifications, each one can be switched off</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/displays.png" alt="Displays page: drag-and-drop monitor arrangement, resolution, primary and mirror, Hyprland only"><br><sub><b>Displays</b>: drag-and-drop monitor arrangement, like Windows' display settings</sub></td>
+    <td><img src="docs/screenshots/displays.png" alt="Displays page: drag-and-drop monitor arrangement, resolution, scale, duplicate and extend"><br><sub><b>Displays</b>: drag-and-drop monitor arrangement, like Windows' display settings</sub></td>
     <td><img src="docs/screenshots/workspaces.png" alt="Workspaces page: a grid of 10 Hyprland workspaces with window cards you can drag between them"><br><sub><b>Workspaces</b>: switch workspaces or drag windows between them, without leaving CoolPilot</sub></td>
   </tr>
   <tr>
@@ -70,7 +70,7 @@ cool and steady to reduce freezes until it is repaired.
 | **GPU** | NVIDIA Dynamic Boost and temperature target, live GPU stats (doesn't wake a sleeping GPU). |
 | **Battery & Display** | Charge limit (e.g. 80%, sticks across reboot like the Fans page mode), battery health, screen brightness, keyboard backlight, panel overdrive. |
 | **Input & Keyboard** | Touchpad and mouse sensitivity, applied straight to your desktop session (Hyprland, Sway, GNOME, KDE Plasma or X11 — whichever is running). On Hyprland, export your `input.lua` to share with other Omarchy users or apply one someone shared with you. Keyboard RGB: color (swatches or a picker), effect (static, breathing, color cycle, strobe) and speed, on ASUS keyboards that expose it. |
-| **Displays** *(Hyprland only)* | Drag-and-drop monitor arrangement, like Windows' display settings: reposition monitors (edges snap to each other), enable/disable one, pick its resolution, set which is primary, or mirror one onto another. Written straight into `~/.config/hypr/monitors.lua`, with an automatic backup and rollback if the new arrangement doesn't reload cleanly. |
+| **Displays** | Like Windows' display settings, on Hyprland, GNOME, KDE Plasma, Sway and X11: drag the numbered displays to where they stand, **duplicate**, **extend** or show only on one, choose the main display, scale, resolution, refresh rate and orientation. A change undoes itself after 15 seconds unless you keep it, and every set of monitors remembers its arrangement. |
 | **Workspaces** *(Hyprland only)* | See all 10 workspaces and their windows at a glance. Click one to switch to it, or drag a window card to move it to another workspace (including an empty one) without jumping your view away from what you're doing. |
 | **Night Light** *(Hyprland only)* | Off / Permanent / Schedule blue-light filter via Hyprland's own `hyprsunset` daemon: one fixed color temperature, or two time-of-day slots (day and night) that switch automatically. Starts `hyprsunset` for you if it isn't already running. Coexists with Omarchy's own night light toggle and keybind — both ultimately talk to the same daemon. |
 | **Processes** | See which programs use the most memory (sort and filter), swap use, and free cached memory with one button. |
@@ -142,8 +142,9 @@ X11 / Wayland / ES2 builds — any of them works.
 | CPU boost switch | AMD (`amd-pstate` / `acpi-cpufreq`) or Intel (`intel_pstate`) |
 | Keyboard RGB color/effect | `kbd_rgb_mode` (asus-wmi, most TUF/ROG models) — write-only, so CoolPilot remembers the last value it set |
 | Touchpad/mouse sensitivity | a supported desktop session: Hyprland and Sway are applied directly; GNOME and KDE Plasma persist on their own; X11 falls back to `xinput` |
-| Displays & Workspaces pages | a Hyprland session — not available on Sway, GNOME, KDE Plasma or X11 |
-| Night Light | a Hyprland session, same as Displays & Workspaces — plus the `hyprsunset` binary (ships with Omarchy) |
+| Displays | a Hyprland, GNOME, KDE Plasma, Sway or X11 session; on Sway, duplicating needs `wl-mirror` |
+| Workspaces | a Hyprland session — not available on Sway, GNOME, KDE Plasma or X11 |
+| Night Light | a Hyprland session, same as Workspaces — plus the `hyprsunset` binary (ships with Omarchy) |
 
 Not supported: distros whose init system is neither systemd nor OpenRC (e.g. Void/runit,
 s6, dinit), and NixOS through the installer (paths like `/opt` and `/etc/systemd/system` —
@@ -228,6 +229,7 @@ coolpilot fans default|stability|performance
 coolpilot profile [name]         # list profiles, or apply one
 coolpilot gaming                 # Gaming mode: best performance
 coolpilot charge full|cancel|80  # "charge to 100% once", or set the limit
+coolpilot display extend|duplicate|internal|external  # like Win+P
 coolpilot alerts [on|off|test]   # desktop alerts: show, switch on/off, send a test
 coolpilot export [file]          # save all settings to a file (or print them)
 coolpilot import <file>          # restore settings from an exported file

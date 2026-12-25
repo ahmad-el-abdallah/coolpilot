@@ -81,3 +81,11 @@ Used by: `monitoring/alerts.py`, `wipe_files.py`, and every module in `desktop/`
 
 ### 6. Crash Detection Without journald (OpenRC)
 `monitoring/blackbox.py` records `shutdowns` table via SIGTERM handler (every init system sends SIGTERM on real shutdown). Boot with no clean-shutdown marker = crash. `crash_diagnostics.crash_history()` falls back to this when no `journalctl`.
+
+### 7. Changes to the Displays Undo Themselves
+`desktop/monitors.py` holds the timer for "Keep these display settings?", not the page: the page may be on the screen that went
+dark. A watcher thread in the service looks every 3 s at `/sys/class/drm/*/status` and the desktops' sockets (small files, no
+programs started) and puts back the arrangement remembered for that set of monitors.
+
+`desktop/display_layout.py` is pure arithmetic on plain dicts. Each module in `desktop/display_backends/` only has `read()`,
+`apply()` and `TRAITS`, so a new desktop is one new file and one line in `find()`.

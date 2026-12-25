@@ -13,6 +13,7 @@ coolpilot fans default|stability|performance
 coolpilot profile [name]              # list or apply
 coolpilot gaming                       # max performance
 coolpilot charge full|cancel|NN        # charge to 100% once, or set limit
+coolpilot display extend|duplicate|internal|external
 coolpilot alerts [on|off|test]
 coolpilot export [file]               # dump all settings
 coolpilot import <file>
@@ -78,6 +79,14 @@ coolpilot charge full       # charge to 100% once, then restore limit
 coolpilot charge cancel     # cancel the 100% charge
 coolpilot charge 80         # set charge limit to 80%
 ```
+
+### `coolpilot display [extend|duplicate|internal|external]`
+```bash
+coolpilot display           # list the displays
+coolpilot display duplicate # the same picture on all of them
+coolpilot display external  # external display only
+```
+Like Win+P on Windows; handy as a keyboard shortcut. Applies at once, without the "keep these settings?" question.
 
 ### `coolpilot alerts [on|off|test]`
 ```bash

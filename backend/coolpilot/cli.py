@@ -12,6 +12,8 @@ the service's venv without importing the rest of the app.
     coolpilot profile [name]           list profiles, or apply one
     coolpilot gaming                   Gaming mode (best performance)
     coolpilot charge full|cancel|<20-100>
+    coolpilot display extend|duplicate|internal|external
+                                       what to show on which display, like Win+P
     coolpilot alerts [on|off|test]     desktop alerts (hot CPU, crashes, ...)
     coolpilot export [file]            save all settings to a file (default: print them)
     coolpilot import <file>            restore settings from an exported file
@@ -208,6 +210,21 @@ def cmd(argv: list[str]) -> int:
             _notify(f"Charge limit: {int(args[0])}%")
         else:
             raise CliError("usage: coolpilot charge full|cancel|<20-100>")
+        return 0
+
+    if what == "display":
+        texts = {"extend": "Displays extended", "duplicate": "Displays duplicated",
+                 "internal": "Laptop screen only", "external": "External display only"}
+        if not args:
+            for m in api("GET", "/monitors")["monitors"]:
+                state = "off" if m["disabled"] else f"same as {m['mirror_of']}" if m["mirror_of"] else m["mode"]
+                print(f"{m['number']} {m['name']} · {m['label']} · {state}{' · main' if m['primary'] else ''}")
+            return 0
+        if args[0] not in texts:
+            raise CliError("usage: coolpilot display [extend|duplicate|internal|external]")
+        only = args[0] in ("internal", "external")
+        api("POST", "/monitors/project", {"mode": "only", "name": args[0]} if only else {"mode": args[0]})
+        _notify(texts[args[0]])
         return 0
 
     if what == "alerts":

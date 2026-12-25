@@ -4,20 +4,27 @@ export type HyprInputLua = { available: boolean; content: string | null; path: s
 export type KeyboardRgbMode = 'static' | 'breathing' | 'color_cycle' | 'strobe'
 export type KeyboardRgbState = { available: boolean; mode: KeyboardRgbMode; rgb: [number, number, number]; speed: number }
 
+/** One connected display. x and y are in scaled pixels, except on X11 (`scaled` below). */
 export type MonitorInfo = {
-  name: string; description: string | null
+  name: string; number: number; label: string; description: string | null; internal: boolean
   width: number; height: number; refresh_rate: number | null
   x: number; y: number; scale: number; transform: number
-  focused: boolean; disabled: boolean; mirror_of: string | null
-  available_modes: string[]
+  primary: boolean; focused: boolean; disabled: boolean; mirror_of: string | null
+  mode: string | null; available_modes: string[]
+  /** the scales that divide each resolution into whole pixels, by "1920x1080" */
+  scales: Record<string, number[]>
 }
 
-export type MonitorsState = { available: boolean; monitors: MonitorInfo[] }
-
-export type MonitorArrangeItem = {
-  name: string; enabled: boolean; x: number; y: number; mode: string
-  scale: number; transform: number; primary: boolean; mirror_of: string | null
+export type MonitorsState = {
+  available: boolean; monitors: MonitorInfo[]
+  desktop?: string; scaled?: boolean
+  /** seconds left before the last change is undone, unless it's kept */
+  confirm_seconds?: number | null
 }
+
+/** What /monitors/arrange takes: anything left out stays as it is. */
+export type MonitorChange = { name: string } & Partial<Pick<MonitorInfo, 'x' | 'y' | 'scale' | 'transform' | 'primary' | 'mirror_of'>
+  & { enabled: boolean; mode: string }>
 
 export type WorkspaceWindow = { address: string; title: string; class: string; floating: boolean }
 export type WorkspaceSlot = { id: number; monitor: string | null; active: boolean; windows: WorkspaceWindow[] }

@@ -21,7 +21,8 @@
   "nightlight": {"mode": "schedule", "day_temp": 6500, ...},
   "keyboard_rgb": {"mode": "static", "rgb": [255,255,255], "speed": 0},
   "warranty": {"start": "2024-01-15", "end": "2027-01-15", ...},
-  "blackbox": true
+  "blackbox": true,
+  "displays": {"main": "eDP-1", "layouts": {"<connected monitors>": [...]}, "extended": {"<connected monitors>": [...]}}
 }
 ```
 
