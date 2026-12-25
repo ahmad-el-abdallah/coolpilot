@@ -38,7 +38,7 @@ export function buildSearchItems({ settings, go, toast, refresh }: {
   items.push({ id: 'pointer-mouse', title: 'Mouse speed', hint: 'Input & Keyboard', keywords: 'mouse pointer sensitivity slow fast', run: () => go('input', 'pointer-mouse') })
   items.push({ id: 'keyboard-rgb', title: 'Keyboard lighting color & effect', hint: 'Input & Keyboard', keywords: 'rgb color effect static breathing strobe aura', run: () => go('input', 'keyboard-rgb') })
   items.push({ id: 'hypr-input-lua', title: 'Download Hyprland input.lua', hint: 'Input & Keyboard', keywords: 'hyprland lua export share omarchy config download', run: () => go('input', 'hypr-input-lua') })
-  items.push({ id: 'display-canvas', title: 'Arrange displays', hint: 'Displays', keywords: 'monitor screen resolution drag position mirror primary', run: () => go('displays', 'display-canvas') })
+  items.push({ id: 'display-canvas', title: 'Arrange displays', hint: 'Displays', keywords: 'monitor screen resolution refresh rate scale orientation drag position mirror duplicate extend second main primary project', run: () => go('displays', 'display-canvas') })
   items.push({ id: 'workspace-grid', title: 'Switch or move windows between workspaces', hint: 'Workspaces', keywords: 'workspace window move switch desktop', run: () => go('workspaces', 'workspace-grid') })
   items.push({ id: 'nightlight-page', title: 'Night Light (blue light filter)', hint: 'Night Light', keywords: 'blue light filter hyprsunset warm temperature schedule night', run: () => go('nightlight') })
   action('a-full-once', 'Charge to 100% once', 'battery full trip charge limit 100', () => api.post('/battery/full-once', { enabled: true }), 'Charging to 100% once')

@@ -44,7 +44,7 @@ export const PAGES = [
   },
   {
     id: 'displays', label: 'Displays', icon: <DisplaysIcon />,
-    keywords: 'monitor screen resolution arrangement position primary mirror extend hyprland',
+    keywords: 'monitor screen resolution scale refresh rate arrangement position primary main mirror duplicate extend project external hdmi',
     Page: lazy(() => import('../features/devices/DisplaysPage').then((m) => ({ default: m.DisplaysPage }))),
   },
   {

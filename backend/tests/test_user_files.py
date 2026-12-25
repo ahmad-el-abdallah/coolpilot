@@ -2,7 +2,8 @@
 import os
 import pwd
 
-from coolpilot.desktop import monitors, night_light, pointer, user_files
+from coolpilot.desktop import night_light, pointer, user_files
+from coolpilot.desktop.display_backends import DesktopSession, hyprland_displays, sway_displays
 
 
 def _as_root(monkeypatch):
@@ -32,12 +33,12 @@ def test_every_feature_hands_its_files_over(monkeypatch, tmp_path):
     night_light._write_conf(uid, {**night_light.DEFAULTS, "mode": "permanent"})
     night_light._write_autostart(uid, True)
     pointer._rewrite_block(str(tmp_path / "input.lua"), "B", "E", "x\n", uid)
-    monkeypatch.setattr(monitors, "_path", lambda u: str(tmp_path / "monitors.lua"))
-    monkeypatch.setattr(monitors.hyprland, "find_session", lambda: (uid, "/run"))
-    monkeypatch.setattr(monitors, "_live", lambda u, r: [{"name": "DP-1"}])
-    monkeypatch.setattr(monitors, "_monitor_line", lambda m, known: "line")
-    monkeypatch.setattr(monitors, "describe", lambda: {})
-    monkeypatch.setattr(monitors.hyprland, "hyprctl",
-                        lambda *a: type("R", (), {"returncode": 0, "stdout": ""})())
-    monitors.arrange([{"name": "DP-1"}])
-    assert {os.path.basename(g[0]) for g in given} == {"hyprsunset.conf", "autostart.lua", "input.lua", "monitors.lua"}
+    monkeypatch.setattr(hyprland_displays, "config_file", lambda s: (str(tmp_path / "monitors.lua"), True))
+    monkeypatch.setattr(hyprland_displays, "_home", lambda s: str(tmp_path))
+    monkeypatch.setattr(hyprland_displays, "_hyprctl", lambda *a: "")
+    hyprland_displays.apply(DesktopSession(uid, "/run"), [{"name": "DP-1", "enabled": False}])
+    monkeypatch.setattr(sway_displays.pwd, "getpwuid", lambda u: type("P", (), {"pw_dir": str(tmp_path), "pw_gid": os.getgid()})())
+    monkeypatch.setattr(DesktopSession, "run", lambda *a, **k: type("R", (), {"returncode": 0, "stdout": ""})())
+    sway_displays.apply(DesktopSession(uid, "/run"), [{"name": "DP-1", "enabled": False, "mirror_of": None, "primary": False}])
+    assert {os.path.basename(g[0]) for g in given} == {"hyprsunset.conf", "autostart.lua", "input.lua", "monitors.lua",
+                                                        ".config", "sway", "config"}

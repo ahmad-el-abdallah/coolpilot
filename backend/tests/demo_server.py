@@ -14,6 +14,7 @@ import random
 import sys
 import threading
 import time
+import types
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -25,7 +26,7 @@ os.environ["COOLPILOT_PORT"] = str(PORT)
 os.environ["COOLPILOT_DIST"] = os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist")
 
 from coolpilot import vibe_app, wipe_files  # noqa: E402
-from coolpilot.desktop import monitors, pointer, workspaces  # noqa: E402
+from coolpilot.desktop import display_backends, display_layout, monitors, pointer, workspaces  # noqa: E402
 from coolpilot.hw import gpu  # noqa: E402
 from coolpilot.monitoring import alerts, blackbox, crash_diagnostics  # noqa: E402
 from coolpilot.tuning import config_store, profiles, stability  # noqa: E402
@@ -182,33 +183,28 @@ def fake_pointer() -> None:
 
 
 def fake_monitors() -> None:
-    """Monitor arrangement comes from the logged-in Hyprland session, not sysfs
-    (see desktop/monitors.py) - fake it too, same reason as fake_pointer()."""
+    """Two made-up displays instead of the logged-in desktop's; everything above that is the real code."""
     state = {
-        "eDP-1": {"name": "eDP-1", "description": "Built-in display", "width": 1920, "height": 1080,
-                  "refresh_rate": 144.0, "x": 0, "y": 0, "scale": 1.0, "transform": 0, "focused": True,
-                  "disabled": False, "mirror_of": None, "available_modes": ["1920x1080@144.00", "1920x1080@60.00"]},
-        "HDMI-A-1": {"name": "HDMI-A-1", "description": "External monitor", "width": 1920, "height": 1080,
-                     "refresh_rate": 60.0, "x": 1920, "y": 0, "scale": 1.0, "transform": 0, "focused": False,
-                     "disabled": False, "mirror_of": None, "available_modes": ["1920x1080@60.00"]},
+        "eDP-1": {"name": "eDP-1", "description": "Built-in display", "make": "AU Optronics", "model": "B156HAN15.H",
+                  "width": 1920, "height": 1080, "refresh_rate": 144.0, "x": 0, "y": 0, "scale": 1.25, "transform": 0,
+                  "focused": True, "disabled": False, "mirror_of": None,
+                  "available_modes": ["1920x1080@144.00Hz", "1920x1080@60.00Hz"]},
+        "HDMI-A-1": {"name": "HDMI-A-1", "description": "Dell Inc. DELL U2723QE", "make": "Dell Inc.", "model": "DELL U2723QE",
+                     "width": 2560, "height": 1440, "refresh_rate": 60.0, "x": 1536, "y": -200, "scale": 1.0, "transform": 0,
+                     "focused": False, "disabled": False, "mirror_of": None,
+                     "available_modes": ["2560x1440@60.00Hz", "1920x1080@60.00Hz", "1920x1080@50.00Hz", "1280x720@60.00Hz"]},
     }
 
-    def describe():
-        return {"available": True, "monitors": list(state.values())}
+    def apply(_session, layout):
+        for m in layout:
+            w, h, rate = display_layout.parse_mode(m["mode"])
+            state[m["name"]].update(disabled=not m["enabled"], mirror_of=m["mirror_of"], x=m["x"], y=m["y"], width=w, height=h,
+                                    refresh_rate=rate, scale=m["scale"], transform=m["transform"])
 
-    def arrange(layout):
-        for item in layout:
-            cur = state.setdefault(item["name"], {"name": item["name"], "description": None,
-                                                   "width": 1920, "height": 1080, "available_modes": []})
-            cur.update({"x": item.get("x", cur.get("x", 0)), "y": item.get("y", cur.get("y", 0)),
-                       "scale": item.get("scale", cur.get("scale", 1.0)),
-                       "transform": item.get("transform", cur.get("transform", 0)),
-                       "disabled": not item.get("enabled", True),
-                       "mirror_of": item.get("mirror_of")})
-        return describe()
-
-    monitors.describe = describe
-    monitors.arrange = arrange
+    backend = types.SimpleNamespace(TRAITS=display_backends.Traits("Demo"), apply=apply,
+                                    read=lambda _session: [dict(m) for m in state.values()])
+    display_backends.find = lambda: (backend, None)
+    monitors.identify = lambda: {"shown": 2}
 
 
 def fake_workspaces() -> None:
