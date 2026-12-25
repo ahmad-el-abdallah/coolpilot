@@ -15,9 +15,9 @@ Measured on the FA507NVR, 2026-12-26. CPU is in percent of **one** core.
 | `coolpilot bar` (status bar, every 5 s) | always | 1.2% CPU: each run starts Python, 62 ms of CPU. **Now 0.16%** (7.8 ms, measured through the `coolpilot` wrapper the bar calls), done in phase 0 | 0.2% |
 | Service, CPU | always | 0.9% | under 0.4% |
 | Service, memory | always | 54 MB (RSS) | under 20 MB (RSS) |
-| Window, memory | while open | 230 MB (PSS, 3 processes) | under 100 MB |
-| Window, CPU on the Dashboard | while open | 2% | under 1% |
-| Service, extra CPU for the Dashboard | while open | 1.9%: 28 ms per `/api/sensors`, every 1.5 s | under 0.5% |
+| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 74 MB** (57 MB with `QT_QUICK_BACKEND=software`), Dashboard open, phase 1a | under 100 MB |
+| Window, CPU on the Dashboard | while open | 2%. **Now 0.3%**, and 0 while hidden | under 1% |
+| Service, extra CPU for the Dashboard | while open | 1.9%: 28 ms per `/api/sensors`, every 1.5 s. Measured again with the new window: 2.1%, back to idle when the window is hidden | under 0.5% (phase 2) |
 | Installed size | on disk | 27 MB, plus WebKitGTK (137 MB) | under 10 MB, plus Qt |
 
 What the targets rest on:
@@ -77,15 +77,17 @@ coolpilot-wipe    as the user              exists already, stays as it is
 
 ### Source layout
 
+One top-level folder per program, each with its own `CMakeLists.txt`, as `wipe/` and `bar/` already are. The service joins
+them in phase 2, and the folders may merge into one CMake project at the end.
+
 ```
-src/
-  common/        JSON lines, running programs, paths           (from Vibe: proc, util)
-  service/       hw/ desktop/ tuning/ monitoring/ docker/ calls/   the folders of backend/coolpilot, one to one
-  window/        backend, models, theme                        (from Vibe: models, theme)
-  cli/           the terminal commands
-  qml/           Main, one file per page, our own components   (from Vibe: AppButton, AppField, Tabs, Toggle, Sheet, Dropdown, …)
-tests/           contract/ (against a running service), unit tests, window tests
+window/          the window (phase 1)
+  src/           main.cpp, client.* (all HTTP), dashboard.* (a page's data and actions), theme.* and icons.*
+  src/qml/       Main, SideBar, one file per page, our own components (copied from Vibe: AppButton, Sheet, Toggle, ...)
+  tests/         smoke.py: offscreen, against a fake service
+bar/             coolpilot bar for status bars (phase 0)
 wipe/            unchanged
+service/         the root service (phase 2): hw/ desktop/ tuning/ monitoring/ docker/, the calls, SQLite for the history
 ```
 
 Vibe's files are copied, not shared as a library: two apps with their own release dates shouldn't break each other.
@@ -114,8 +116,12 @@ Every phase ends with something that works, installed and used on this laptop be
 ### Phase 1: the window, on today's service
 Talks to `127.0.0.1:8787` through one class (`Client`), which later switches to the socket without touching a page.
 
-- [ ] **1a. Frame and Dashboard.** Sidebar, page switching, `Ctrl+K`, messages, light and dark, the "service isn't running" state, sparklines.
-      **Then measure. If the open Dashboard isn't under 100 MB and 1%, find out why before building more pages.**
+- [x] **1a. Frame and Dashboard.** Sidebar with all 21 pages (the ones not built yet open the web page), light and dark with the
+      Omarchy theme, messages, the "service isn't running" state, sparklines drawn as one path, the same data, intervals and words as
+      the web Dashboard. Nothing is asked while the window is hidden or another page is open.
+      **Measured: 74 MB and 0.3% of a core with the Dashboard open (57 MB with the software renderer), 0 CPU hidden, no NVIDIA file
+      opened. Under 100 MB and 1%: carry on.** `Ctrl+K` moved to 1b, where there are settings to search.
+      The window runs from its build folder (`cmake -S window -B window/build`); `install.sh` and `coolpilot open` are not touched until phase 1 ends.
 - [ ] **1b. Power:** Stability, Power & CPU, Fans (curve editor), GPU, Battery & Display.
 - [ ] **1c. Desktop:** Displays (canvas), Workspaces (drag and drop), Input & Keyboard (color picker), Night Light.
 - [ ] **1d. Records:** History (charts), Alerts, Profiles & backup, Repair report (PDF), Crash diagnostics, System.
