@@ -12,7 +12,7 @@ Measured on the FA507NVR, 2026-12-26. CPU is in percent of **one** core.
 
 | Part | When it runs | Today | Target |
 |---|---|---|---|
-| `coolpilot bar` (status bar, every 5 s) | always | 1.2% CPU: each run starts Python, 62 ms of CPU. **Now 0.11%** (5.5 ms), done in phase 0 | 0.2% |
+| `coolpilot bar` (status bar, every 5 s) | always | 1.2% CPU: each run starts Python, 62 ms of CPU. **Now 0.16%** (7.8 ms, measured through the `coolpilot` wrapper the bar calls), done in phase 0 | 0.2% |
 | Service, CPU | always | 0.9% | under 0.4% |
 | Service, memory | always | 54 MB (RSS) | under 20 MB (RSS) |
 | Window, memory | while open | 230 MB (PSS, 3 processes) | under 100 MB |
@@ -177,6 +177,4 @@ Each phase ends with a short list of these.
 - **The browser version goes.** No web server and no `http://127.0.0.1:8787` after phase 3.
 - **The look is Vibe's**, following the Omarchy theme.
 
-## Open question
-
-- **Which accounts may control CoolPilot?** The plan assumes only the one it was installed for (and root).
+- **Only the account CoolPilot was installed for (and root) may control it.** This laptop has just one personal account.
