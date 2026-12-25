@@ -251,6 +251,25 @@ else
   warn "cmake or g++ not found: the Wipe files page stays off (install cmake, a C++ compiler and Qt 6 base, then run this again)"
 fi
 
+# `coolpilot bar` runs every few seconds in a status bar. In C++ it costs a few milliseconds instead of
+# starting Python each time. Built under the same condition as the wipe helper; without it the
+# `coolpilot` command below falls back to the Python one, which prints the same.
+echo "==> Status bar command (optional)"
+rm -f "$DEST/libexec/coolpilot-bar"
+if command -v cmake >/dev/null && command -v g++ >/dev/null && [[ -d $SRC/bar ]]; then
+  BAR_BUILD=$(as_user mktemp -d)
+  if as_user bash -c "cmake -S '$SRC/bar' -B '$BAR_BUILD' -DCMAKE_BUILD_TYPE=Release >'$BAR_BUILD/log' 2>&1 && cmake --build '$BAR_BUILD' -j\"\$(nproc)\" >>'$BAR_BUILD/log' 2>&1"; then
+    install -D -m 755 "$BAR_BUILD/coolpilot-bar" "$DEST/libexec/coolpilot-bar"
+    ok "built coolpilot-bar"
+  else
+    warn "could not build the status bar command (needs cmake, g++ and Qt 6 base); the Python one is used. Log: $BAR_BUILD/log"
+    BAR_BUILD=""
+  fi
+  [[ -n ${BAR_BUILD:-} ]] && rm -rf "$BAR_BUILD"
+else
+  warn "cmake or g++ not found: the status bar command uses Python, which costs more CPU every few seconds"
+fi
+
 if $WANT_WINDOW && ((${#WINDOW_PKGS[@]})) && ! window_ok; then
   echo "==> Installing WebKitGTK for the CoolPilot window (${WINDOW_PKGS[*]})"
   PKG_LOG=$(mktemp)
@@ -270,6 +289,8 @@ echo "==> coolpilot command (/usr/local/bin/coolpilot)"
 cat > /usr/local/bin/coolpilot <<'CLI'
 #!/bin/sh
 # CoolPilot from the terminal, scripts and status bars - see: coolpilot help
+# `bar` runs every few seconds: use the small C++ program when it was built.
+if [ "$1" = bar ] && [ -x /opt/coolpilot/libexec/coolpilot-bar ]; then exec /opt/coolpilot/libexec/coolpilot-bar; fi
 PYTHONPATH=/opt/coolpilot/backend exec /opt/coolpilot/venv/bin/python -m coolpilot.cli "$@"
 CLI
 chmod 755 /usr/local/bin/coolpilot

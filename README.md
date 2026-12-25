@@ -102,7 +102,7 @@ with any desktop (GNOME, KDE, Hyprland, Sway, X11 or Wayland).
 | **A laptop** — ideally ASUS TUF / ROG | the ASUS-specific features use the kernel's `asus-wmi` / `asus-armoury` drivers; AMD or Intel CPU, NVIDIA or no dGPU |
 | WebKitGTK 4.1 for GTK 3, and PyGObject *(optional)* | CoolPilot's own window. The installer adds them on Arch, Debian / Ubuntu, Fedora, openSUSE and Alpine; without them CoolPilot opens in your browser |
 | Node.js 20.19+ / 22.12+ *(optional)* | only to rebuild the UI — a prebuilt UI is included |
-| CMake, a C++ compiler and Qt 6 base *(optional)* | builds the helper of the **Wipe files** page (`wipe/`); without them that page says it isn't installed |
+| CMake, a C++ compiler and Qt 6 base *(optional)* | builds the helper of the **Wipe files** page (`wipe/`) and the light status bar command (`bar/`); without them that page says it isn't installed and the bar uses Python |
 
 Optional tools (crash tests and extra readings): `stress-ng`, `glmark2`,
 `nvidia-smi` (comes with the NVIDIA driver), `power-profiles-daemon`.
@@ -321,6 +321,7 @@ frontend/                React + TypeScript UI
     styles.css           all styles
   dist/                  the built UI, committed so installing needs no Node
 wipe/                    C++ helper for the Wipe files page
+bar/                     C++ `coolpilot bar` for status bars (a few ms per run)
 crashdiag/               stand-alone crash-test script
 systemd/  openrc/        services and udev rules for each init system
 ci/                      install tests on several distros
@@ -360,6 +361,7 @@ To follow an API call, find its URL in `backend/coolpilot/routes/`, which names 
 - [Troubleshooting](docs/troubleshooting.md): fixes for common problems
 - [Dual boot with Windows](docs/windows.md): the same Stability settings in G-Helper
 - [Development](docs/development.md): how it works, project layout, tests, demo server and CI
+- [Native rewrite plan](docs/native-rewrite-plan.md): the planned move from React and Flask to C++ and Qt Quick
 
 ---
 

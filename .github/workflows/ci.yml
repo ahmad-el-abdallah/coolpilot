@@ -57,9 +57,9 @@ jobs:
       - run: shellcheck -S warning install.sh uninstall.sh crashdiag/*.sh ci/*.sh
 
   wipe-helper:
-    # The Wipe files helper (wipe/, C++ with Qt 6) is optional, so it is built and tested on one
+    # The C++ helpers (wipe/ for Wipe files, bar/ for the status bar; Qt 6) are optional, so it is built and tested on one
     # distro only: Arch has a current Qt 6. The other distros' installs are unchanged.
-    name: Wipe files helper (Arch, Qt 6)
+    name: C++ helpers (Arch, Qt 6)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
