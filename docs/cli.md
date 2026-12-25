@@ -122,7 +122,7 @@ With `--browser`, or when the window can't be shown (no WebKitGTK), it opens `ht
 
 `coolpilot bar` runs every few seconds in a status bar, so `/usr/local/bin/coolpilot` runs the small C++ program
 `/opt/coolpilot/libexec/coolpilot-bar` (`bar/`) for it when `install.sh` could build it (CMake, g++, Qt 6 base), and the Python
-command otherwise. One run costs about 5 ms of CPU instead of 62 ms. Both print the same JSON: `bar/tests/compare.py` checks it
+command otherwise. One run costs about 8 ms of CPU instead of 62 ms (measured through the wrapper). Both print the same JSON: `bar/tests/compare.py` checks it
 on fixed answers, so change `bar_json` and `describe` in `cli.py` and `bar/src/main.cpp` together.
 
 `cli.py` uses stdlib only (`urllib`, `json`, `subprocess`) — runs from service venv without importing the app.
