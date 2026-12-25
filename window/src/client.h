@@ -24,6 +24,9 @@ public:
     QString base() const { return QStringLiteral("http://127.0.0.1:%1").arg(m_port); }
     // The same page in the browser, for what the window doesn't have yet.
     Q_INVOKABLE QString pageUrl(const QString &id) const { return base() + QStringLiteral("/#/") + id; }
+    // Opens a link in the user's browser. main.cpp takes the graphics settings it gave this window away
+    // after the first frame, so the browser gets the user's own environment.
+    Q_INVOKABLE static void openInBrowser(const QString &url);
 
     // `context` ends the wait: nothing is called once it is gone.
     void get(const QString &path, QObject *context, Done done, int timeoutMs = 5000);

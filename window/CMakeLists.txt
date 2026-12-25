@@ -24,7 +24,7 @@ target_compile_definitions(coolpilot-window PRIVATE WINDOW_VERSION="${PROJECT_VE
 # The QML goes in as source, never as compiled caches: those only match the one Qt version they
 # were built with, and the same binary should run on several.
 file(GLOB window_qml CONFIGURE_DEPENDS RELATIVE ${CMAKE_SOURCE_DIR} src/qml/*.qml src/qml/*.js)
-file(GLOB window_assets CONFIGURE_DEPENDS RELATIVE ${CMAKE_SOURCE_DIR} src/icons/*.svg src/fonts/*.ttf)
+file(GLOB window_assets CONFIGURE_DEPENDS RELATIVE ${CMAKE_SOURCE_DIR} src/icons/*.svg src/fonts/*.ttf src/coolpilot.svg)
 foreach(file ${window_qml})
   get_filename_component(name ${file} NAME)
   set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS qml/${name})
@@ -33,8 +33,7 @@ foreach(file ${window_assets})
   string(REGEX REPLACE "^src/" "" name ${file})
   set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS ${name})
 endforeach()
-set_source_files_properties(../frontend/public/icon.svg PROPERTIES QT_RESOURCE_ALIAS coolpilot.svg)
-qt_add_resources(coolpilot-window "window_files" PREFIX "/" FILES ${window_qml} ${window_assets} ../frontend/public/icon.svg)
+qt_add_resources(coolpilot-window "window_files" PREFIX "/" FILES ${window_qml} ${window_assets})
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
   target_link_options(coolpilot-window PRIVATE -s)
 endif()

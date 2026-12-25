@@ -119,10 +119,12 @@ Talks to `127.0.0.1:8787` through one class (`Client`), which later switches to 
 - [x] **1a. Frame and Dashboard.** Sidebar with all 21 pages (the ones not built yet open the web page), light and dark with the
       Omarchy theme, messages, the "service isn't running" state, sparklines drawn as one path, the same data, intervals and words as
       the web Dashboard. Nothing is asked while the window is hidden or another page is open.
-      **Measured: 74 MB and 0.3% of a core with the Dashboard open (57 MB with the software renderer), 0 CPU hidden, no NVIDIA file
-      opened. Under 100 MB and 1%: carry on.** `Ctrl+K` moved to 1b, where there are settings to search.
+      **Measured on a hidden Sway session: 74 MB and 0.3% of a core with the Dashboard open (57 MB with the software renderer);
+      0 CPU while the window is on another workspace, and it picks up again when it comes back; no NVIDIA device or library
+      opened by the window (the card was already awake for other reasons, so "stays asleep" is not proved). Under 100 MB and 1%:
+      carry on. Not yet seen on Hyprland.** Programs the window starts don't inherit the Mesa variables it sets for itself.
       The window runs from its build folder (`cmake -S window -B window/build`); `install.sh` and `coolpilot open` are not touched until phase 1 ends.
-- [ ] **1b. Power:** Stability, Power & CPU, Fans (curve editor), GPU, Battery & Display.
+- [ ] **1b. Power:** Stability, Power & CPU, Fans (curve editor), GPU, Battery & Display. Also `Ctrl+K` search, and measure again with every built page visited (pages stay loaded once opened: unload hidden ones if memory climbs).
 - [ ] **1c. Desktop:** Displays (canvas), Workspaces (drag and drop), Input & Keyboard (color picker), Night Light.
 - [ ] **1d. Records:** History (charts), Alerts, Profiles & backup, Repair report (PDF), Crash diagnostics, System.
 - [ ] **1e. Tools:** Processes, Docker (6 tabs and the detail drawer), Wipe files, Set up Vibe, Omo Agent.

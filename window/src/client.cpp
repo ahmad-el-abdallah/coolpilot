@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QProcess>
 #include <QRegularExpression>
 
 Client::Client(int port, QObject *parent) : QObject(parent), m_port(port) {}
@@ -90,4 +91,8 @@ void Client::send(const QByteArray &method, const QString &path, const QByteArra
             done(data, {});
         });
     });
+}
+
+void Client::openInBrowser(const QString &url) {
+    QProcess::startDetached(QStringLiteral("xdg-open"), {url});
 }

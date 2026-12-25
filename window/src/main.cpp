@@ -28,6 +28,13 @@ namespace {
 
 // On a laptop with two graphics chips the window is drawn on the integrated one, so opening it never
 // wakes an NVIDIA card. Only for this window: the programs it starts keep the user's own settings.
+// The variables this program set itself. Graphics libraries read them while the first frame is drawn;
+// after that they are taken away again, so a browser the window starts doesn't inherit them.
+QStringList &addedEnvironment() {
+    static QStringList added;
+    return added;
+}
+
 void useIntegratedGraphics() {
     bool nvidia = false, other = false;
     for (const QString &card : QDir(QStringLiteral("/sys/class/drm")).entryList({QStringLiteral("card?")}, QDir::Dirs)) {
@@ -41,10 +48,14 @@ void useIntegratedGraphics() {
     const QByteArray mesa = "/usr/share/glvnd/egl_vendor.d/50_mesa.json";
     if (!nvidia || !other || !QFile::exists(QString::fromUtf8(mesa)) || qEnvironmentVariableIsSet("DRI_PRIME"))
         return;
-    if (!qEnvironmentVariableIsSet("__EGL_VENDOR_LIBRARY_FILENAMES"))
+    if (!qEnvironmentVariableIsSet("__EGL_VENDOR_LIBRARY_FILENAMES")) {
         qputenv("__EGL_VENDOR_LIBRARY_FILENAMES", mesa);
-    if (!qEnvironmentVariableIsSet("__GLX_VENDOR_LIBRARY_NAME"))
+        addedEnvironment() << QStringLiteral("__EGL_VENDOR_LIBRARY_FILENAMES");
+    }
+    if (!qEnvironmentVariableIsSet("__GLX_VENDOR_LIBRARY_NAME")) {
         qputenv("__GLX_VENDOR_LIBRARY_NAME", "mesa");
+        addedEnvironment() << QStringLiteral("__GLX_VENDOR_LIBRARY_NAME");
+    }
 }
 
 // Numbers are only kept fresh while the window can be seen.
@@ -71,6 +82,9 @@ void lookHook(QQuickWindow *window) {
     if (size.size() == 2)
         window->resize(size[0].toInt(), size[1].toInt());
     const int delay = qEnvironmentVariableIsSet("OMARCHY_LOOK_DELAY_MS") ? qEnvironmentVariableIntValue("OMARCHY_LOOK_DELAY_MS") : 1800;
+    // The tests set this to see what environment a program started from the window gets.
+    if (const QString url = qEnvironmentVariable("OMARCHY_LOOK_OPEN"); !url.isEmpty())
+        QTimer::singleShot(delay / 2, window, [url] { Client::openInBrowser(url); });
     QTimer::singleShot(delay, window, [window, shot] {
         window->grabWindow().save(shot);
         QCoreApplication::exit(0);
@@ -140,6 +154,10 @@ int main(int argc, char *argv[]) {
         return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
 
+    QObject::connect(window, &QQuickWindow::frameSwapped, &app, [] {
+        for (const QString &name : addedEnvironment())
+            qunsetenv(name.toLocal8Bit().constData());
+    }, Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
     WindowWatcher watcher(&dashboard);
     window->installEventFilter(&watcher);
     lookHook(window);

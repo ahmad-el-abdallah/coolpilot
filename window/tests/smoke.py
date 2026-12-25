@@ -55,12 +55,13 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-def run(binary, port, *extra):
+def run(binary, port, *extra, env_more=None):
     shot = os.path.join(tempfile.mkdtemp(prefix="coolpilot-window-"), "shot.png")
-    env = {k: v for k, v in os.environ.items() if k not in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY")}
+    env = {k: v for k, v in os.environ.items() if k not in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY", "__EGL_VENDOR_LIBRARY_FILENAMES", "__GLX_VENDOR_LIBRARY_NAME")}
     # No desktop is touched: no session bus, no compositor, and the CPU draws (a CI container has no GPU).
     env.update(DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", QT_QUICK_BACKEND="software", QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1", OMARCHY_LOOK_SCREENSHOT=shot,
                OMARCHY_LOOK_SIZE="1280x900", OMARCHY_LOOK_DELAY_MS="2500", XDG_CONFIG_HOME=tempfile.mkdtemp())
+    env.update(env_more or {})
     r = subprocess.run([binary, "--port", str(port), *extra], env=env, capture_output=True, text=True, timeout=60)
     return r, shot
 
@@ -93,6 +94,20 @@ def main(binary):
     r, shot = run(binary, port, "--page", "fans")
     failed += check("page that isn't built yet", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-300:])
     failed += check("a page that isn't open asks for nothing", not [p for p, c in seen if p.startswith("/api")], str(seen))
+
+    # A program the window starts must not get the variables that keep the window itself off the NVIDIA card.
+    folder = tempfile.mkdtemp(prefix="coolpilot-open-")
+    dump = os.path.join(folder, "env")
+    opener = os.path.join(folder, "xdg-open")
+    with open(opener, "w") as f:
+        f.write(f'#!/bin/sh\nenv > "{dump}"\n')
+    os.chmod(opener, 0o755)
+    r, shot = run(binary, port, env_more={"PATH": folder + ":" + os.environ["PATH"], "OMARCHY_LOOK_OPEN": "http://example.invalid/"})
+    time.sleep(0.5)
+    got = open(dump).read() if os.path.exists(dump) else None
+    failed += check("a link opens in the user's browser", got is not None, "xdg-open was not started")
+    leaked = [v for v in ("__EGL_VENDOR_LIBRARY_FILENAMES", "__GLX_VENDOR_LIBRARY_NAME") if got and (v + "=") in got]
+    failed += check("what it starts doesn't inherit the graphics variables", got is not None and not leaked, str(leaked))
 
     server.shutdown()
     server.server_close()
