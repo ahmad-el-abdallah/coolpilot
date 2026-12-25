@@ -244,9 +244,10 @@ There are two dialogs on purpose: `EscapeModal` closes with Esc, `Modal` does no
 
 ```
 wipe/               C++ (Qt Core) helper for the Wipe files page, with its own README
+bar/                C++ (Qt Core) `coolpilot bar` for status bars: src/main.cpp, tests/compare.py (same output as the Python one)
 crashdiag/          standalone crash-test script
 systemd/            3 service units + udev rules (systemd distros)
 openrc/             3 init scripts + udev rules + elogind sleep hook (OpenRC distros)
-ci/                 wipe-test.sh builds and tests the wipe helper on Arch; install test on Ubuntu, Debian, Fedora, openSUSE, Arch and Alpine/OpenRC (GitHub Actions)
+ci/                 wipe-test.sh builds and tests the wipe helper and the bar command on Arch; install test on Ubuntu, Debian, Fedora, openSUSE, Arch and Alpine/OpenRC (GitHub Actions)
 install.sh / uninstall.sh   detect systemd vs OpenRC and install the matching one
 ```
