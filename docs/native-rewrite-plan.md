@@ -348,9 +348,12 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       (gdbus prints a byte as `0x0f`), `'a' 'b'`, `1_000`, a backslash before a line end, and that a line end outside brackets ends the expression; all are in the reader now.
       **Known differences:** a character named with `\N{...}`, sets, bytes, complex numbers, dictionaries whose keys aren't text, numbers beyond 2^53 and brackets nested more than 100 deep are refused
       (Python reads the first five, and raises RecursionError on the last, which the service would have answered with a 500). The C++ service passes **280** contract tests.
-      **Displays is done on all five desktops.**
+      **Displays is done on all five desktops.** More known differences: on KDE and GNOME a mode with no matching id is a 400 "doesn't offer" in C++ and an uncaught `KeyError` (500) in Python;
+      `change` and `revert` block the service's one thread for up to `SETTLE_SECONDS` (4 s) while a desktop switches, so the dashboard stalls during an apply (as the night light's 2 s).
+      **CI does not look for leaks in the service:** `ci/wipe-test.sh` sets `detect_leaks=0`, so a leak like the watcher's (found locally with LeakSanitizer) would not have failed it.
+      A flaky test was fixed on the way: the night light's fake `hyprsunset` says it runs a moment after it is started, and a second request could come first (it failed once in CI on Python).
       **Left:** desktop GPU, alert
-      delivery and `/api/alerts/test`; `/api/monitors/identify` starts a GTK window today: decide whether the service starts it or the window does (phase 3).
+      delivery and `/api/alerts/test`. Identify is decided: the window draws it (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.
 - [ ] Spend less: remember where the sensors are instead of searching every 2 s, and wait for kernel events (udev, inotify) instead of
       looking at the monitors every 3 s.

@@ -96,6 +96,9 @@ def test_a_change_while_it_runs_restarts_it_and_the_same_again_does_not(client):
     sunset(running=True)
     d = client.post("/api/nightlight", json={"mode": "permanent", "permanent_temp": 3500}).get_json()
     assert d["restarted"] is True and tool_calls("pkill") == ["-u %d -x hyprsunset" % os.getuid()] and tool_calls("setsid") == ["uwsm-app -- hyprsunset"]
+    deadline = time.time() + 5   # the daemon is started on its own: the fake one says it runs a moment later (slow machines: longer)
+    while time.time() < deadline and open(RUNNING).read().strip() != "1":
+        time.sleep(0.05)
     d = client.post("/api/nightlight", json={"mode": "permanent", "permanent_temp": 3500}).get_json()
     assert d["restarted"] is False and len(tool_calls("pkill")) == 1 and len(tool_calls("setsid")) == 1
     d = client.post("/api/nightlight", json={"mode": "permanent", "permanent_temp": 2500}).get_json()

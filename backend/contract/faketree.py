@@ -207,7 +207,7 @@ def add_session(hypr=True, wayland=True):
     uid = os.getuid()
     rundir = os.path.join(RUN_USER, str(uid))
     os.makedirs(rundir, exist_ok=True)
-    open(os.path.join(rundir, "bus"), "w").close()
+    socket_file(os.path.join(rundir, "bus"))   # the session bus: a real socket, as in a real /run/user
     sig = "sig1_1700000000"
     if wayland:
         socket_file(os.path.join(rundir, "wayland-1"))   # the compositor's socket: a real one, as a listing that skips sockets would miss it
