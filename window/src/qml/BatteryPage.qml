@@ -16,7 +16,7 @@ ScrollPage {
     Poller { id: alertsState; path: "/alerts"; interval: 15000; active: page.shown }
 
     function setFull(enabled) {
-        client.call("POST", "/battery/full-once", { enabled: enabled }, (r, error) => {
+        client.call(page, "POST", "/battery/full-once", { enabled: enabled }, (r, error) => {
             if (error !== "") { window.toast(error, "bad"); fullOnce.refresh(); return }
             fullOnce.put(r)
             window.toast(enabled ? "Charging to 100% — goes back to " + r.back_to + "% when full" : "Back to the normal charge limit", "good")
@@ -24,7 +24,7 @@ ScrollPage {
         })
     }
     function saveAlert(patch, message, done) {
-        client.call("POST", "/alerts", { items: { battery_low: patch } }, (r, error) => {
+        client.call(page, "POST", "/alerts", { items: { battery_low: patch } }, (r, error) => {
             if (error !== "") { window.toast(error, "bad"); alertsState.refresh(); if (done) done(false); return }
             alertsState.put(r)
             window.toast(message, "good")
@@ -81,7 +81,7 @@ ScrollPage {
                         marks: [10, 20, 30]
                         format: v => v + "%"
                         locked: !page.alerts.enabled || !(page.low && page.low.enabled)
-                        onCommitted: (v) => page.saveAlert({ threshold: v }, "Warn me when the battery drops to " + v + "%", ok => { if (!ok) lowSlider.snapBack() })
+                        onCommitted: (v) => page.saveAlert({ threshold: v }, "Warn me when the battery drops to " + v + "%", ok => { if (ok) lowSlider.settled(); else lowSlider.snapBack() })
                     }
                     Toggle {
                         on: page.low !== undefined && page.low.enabled

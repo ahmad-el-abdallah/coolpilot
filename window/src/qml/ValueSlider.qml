@@ -4,8 +4,9 @@ import QtQuick.Layouts
 
 // A slider that only asks when you let go (so sysfs isn't written to while dragging), with the
 // value written next to it and optional quick marks that ask at once.
-// `value` is what the laptop has now; `committed(v)` says what to change it to. When the change
-// fails, call snapBack() to put the handle where the laptop is.
+// `value` is what the laptop has now; `committed(v)` says what to change it to. Until the answer comes
+// the handle stays where it was put. Then call settled() if the laptop took it, or snapBack() if not:
+// both put the handle where the laptop is.
 ColumnLayout {
     id: root
     property real value: 0
@@ -17,8 +18,10 @@ ColumnLayout {
     property bool locked: false
     signal committed(real value)
 
-    property real sent: NaN
+    readonly property real shown: slider.value   // where the handle is (not always `value`: it moves first)
+    property real sent: NaN   // asked for, not answered yet
     onValueChanged: sent = NaN
+    function settled() { sent = NaN }
     function snapBack() { slider.value = root.value; sent = NaN }
     function commit() {
         if (slider.value === root.value || slider.value === sent) return
@@ -39,7 +42,7 @@ ColumnLayout {
             from: root.from; to: root.to; stepSize: root.stepSize
             snapMode: Slider.SnapAlways
             enabled: !root.locked
-            Binding { target: slider; property: "value"; value: root.value; when: !slider.pressed; restoreMode: Binding.RestoreNone }
+            Binding { target: slider; property: "value"; value: root.value; when: !slider.pressed && isNaN(root.sent); restoreMode: Binding.RestoreNone }
             onPressedChanged: if (!pressed) root.commit()
             Keys.onReleased: (event) => { if (!event.isAutoRepeat) root.commit() }
             onActiveFocusChanged: if (!activeFocus) root.commit()
@@ -72,14 +75,15 @@ ColumnLayout {
         Layout.fillWidth: true
         spacing: 4
         Repeater {
-            model: root.marks
+            model: root.marks.length
             delegate: AppButton {
-                required property var modelData
-                text: root.format(modelData)
+                required property int index
+                readonly property var mark: root.marks[index]
+                text: root.format(mark)
                 flat: true; implicitHeight: 22; font.pixelSize: 12; font.weight: Font.Normal
                 ink: theme.dim
                 enabled: !root.locked
-                onClicked: { slider.value = modelData; root.sent = NaN; root.commit() }
+                onClicked: { slider.value = mark; root.sent = NaN; root.commit() }
             }
         }
     }

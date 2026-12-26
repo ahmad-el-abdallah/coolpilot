@@ -19,7 +19,7 @@ ScrollPage {
 
     function dropDraft(fan) { const n = Object.assign({}, draft); delete n[fan]; draft = n }
     function send(fan, body, message) {
-        client.call("POST", "/fans/" + fan, body, (r, error) => {
+        client.call(page, "POST", "/fans/" + fan, body, (r, error) => {
             if (error !== "") { window.toast(error, "bad"); fans.refresh(); return }
             fans.put(r)
             dropDraft(fan)
@@ -28,7 +28,7 @@ ScrollPage {
     }
     function setMode(m) {
         busy = true
-        client.call("POST", "/fans/mode", { mode: m }, (r, error) => {
+        client.call(page, "POST", "/fans/mode", { mode: m }, (r, error) => {
             busy = false
             if (error !== "") { window.toast(error, "bad"); fans.refresh(); return }
             fans.put(r)
@@ -100,24 +100,25 @@ ScrollPage {
         }
 
         Repeater {
-            model: page.d && page.d.available ? page.d.fans : []
+            model: page.d && page.d.available ? page.d.fans.length : 0   // a count: a new list every poll would rebuild the cards
             delegate: Card {
                 id: fanCard
-                required property var modelData
-                readonly property int fan: modelData.fan
-                readonly property var pts: page.draft[fan] !== undefined ? page.draft[fan] : modelData.points
+                required property int index
+                readonly property var fanData: page.d.fans[index]
+                readonly property int fan: fanData.fan
+                readonly property var pts: page.draft[fan] !== undefined ? page.draft[fan] : fanData.points
                 objectName: "fan-" + fan
-                title: modelData.label
+                title: fanData.label
                 subtitle: "Now " + Fmt.rpm((page.s.fans || [])[fan - 1]) + " · " + Fmt.temp(page.tempOf(fan))
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
-                    Badge { text: fanCard.modelData.custom ? "custom curve" : "firmware auto"; tone: fanCard.modelData.custom ? "info" : "" }
+                    Badge { text: fanCard.fanData.custom ? "custom curve" : "firmware auto"; tone: fanCard.fanData.custom ? "info" : "" }
                     Item { Layout.fillWidth: true }
                     Words { text: "Custom"; color: theme.body }
                     Toggle {
-                        on: fanCard.modelData.custom
-                        text: "Custom curve for " + fanCard.modelData.label
+                        on: fanCard.fanData.custom
+                        text: "Custom curve for " + fanCard.fanData.label
                         onClicked: page.send(fanCard.fan, { custom: !on }, !on ? "Custom curve on" : "Back to firmware curve")
                     }
                 }
@@ -132,11 +133,12 @@ ScrollPage {
                     spacing: 8
                     Words { text: "Start from:"; color: theme.dim; height: 28 }
                     Repeater {
-                        model: page.d && page.d.presets ? Object.keys(page.d.presets) : []
+                        model: page.d && page.d.presets ? Object.keys(page.d.presets).length : 0
                         delegate: AppButton {
-                            required property string modelData
-                            text: modelData; flat: true
-                            onClicked: { const n = Object.assign({}, page.draft); n[fanCard.fan] = page.d.presets[modelData]; page.draft = n }
+                            required property int index
+                            readonly property string presetName: Object.keys(page.d.presets)[index]
+                            text: presetName; flat: true
+                            onClicked: { const n = Object.assign({}, page.draft); n[fanCard.fan] = page.d.presets[presetName]; page.draft = n }
                         }
                     }
                     AppButton { text: "Reset"; onClicked: page.send(fanCard.fan, { reset: true }, "Fan curve reset to factory") }

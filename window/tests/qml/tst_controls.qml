@@ -39,7 +39,13 @@ Item {
             compare(committed.count, 0, "nothing is asked while dragging")
             mouseRelease(slider, 250, 20)
             compare(committed.count, 1)
-            verify(committed.signalArguments[0][0] > 20)
+            const asked = committed.signalArguments[0][0]
+            verify(asked > 20)
+            // until the laptop answers, the handle stays where it was put
+            wait(20)
+            compare(slider.shown, asked)
+            slider.settled()
+            compare(slider.shown, 20, "then it shows what the laptop has")
         }
         function test_markAsksAtOnce() {
             committed.clear()

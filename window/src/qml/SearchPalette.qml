@@ -27,7 +27,7 @@ Sheet {
         if (!it) return
         close()
         if (it.page) { window.go(it.page, it.anchor); return }
-        client.call(it.action.method, it.action.path, it.action.body, (r, error) => {
+        client.call(palette, it.action.method, it.action.path, it.action.body, (r, error) => {
             if (error !== "") { window.toast(error, "bad"); return }
             window.toast(it.action.done, "good")
             store.refresh()

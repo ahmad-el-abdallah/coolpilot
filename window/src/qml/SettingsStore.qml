@@ -23,7 +23,7 @@ Item {
 
     // done(ok) is told whether the laptop took it, so a slider can go back where it was.
     function set(key, value, done) {
-        client.call("POST", "/settings/" + key, { value: value }, (updated, error) => {
+        client.call(store, "POST", "/settings/" + key, { value: value }, (updated, error) => {
             if (error !== "") {
                 window.toast(error, "bad")
                 refresh()

@@ -134,7 +134,7 @@ Item {
                 stepSize: row.setting.unit === "MHz" ? 100 : 1
                 format: row.unitFormat()
                 marks: row.item.key === "cpu_max_mhz" ? [2000, 2500, 3000, 3500].filter(m => m >= from && m <= to) : row.item.key === "charge_limit" ? [60, 80, 100] : []
-                onCommitted: (v) => row.patch({ value: v }, ok => { if (!ok) slider.snapBack() })
+                onCommitted: (v) => row.patch({ value: v }, ok => { if (ok) slider.settled(); else slider.snapBack() })
             }
         }
     }

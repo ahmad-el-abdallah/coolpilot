@@ -13,13 +13,14 @@ Flow {
     Layout.fillWidth: true
     Accessible.role: Accessible.RadioButton
     Repeater {
-        model: seg.options
+        model: seg.options.length   // not the array itself: every poll gives a new one, and that would rebuild the buttons
         delegate: AppButton {
-            required property var modelData
-            text: seg.labels[modelData] !== undefined ? seg.labels[modelData] : String(modelData).replace(/_/g, " ")
-            primary: seg.current === modelData
+            required property int index
+            readonly property var opt: seg.options[index]
+            text: seg.labels[opt] !== undefined ? seg.labels[opt] : String(opt).replace(/_/g, " ")
+            primary: seg.current === opt
             enabled: !seg.locked
-            onClicked: if (seg.current !== modelData) seg.picked(modelData)
+            onClicked: if (seg.current !== opt) seg.picked(opt)
         }
     }
 }

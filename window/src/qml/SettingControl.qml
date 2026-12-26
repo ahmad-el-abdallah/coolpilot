@@ -62,6 +62,6 @@ SettingRow {
         stepSize: row.real && row.s.unit === "MHz" ? 100 : 1
         format: row.real ? row.unitFormat(row.s) : String
         marks: row.real && row.s.kind === "int" ? row.marksFor(row.s) : []
-        onCommitted: (v) => store.set(row.key, v, ok => { if (!ok) slider.snapBack() })
+        onCommitted: (v) => store.set(row.key, v, ok => { if (ok) slider.settled(); else slider.snapBack() })
     }
 }

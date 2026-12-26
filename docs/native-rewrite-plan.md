@@ -15,7 +15,7 @@ Measured on the FA507NVR, 2026-12-26. CPU is in percent of **one** core.
 | `coolpilot bar` (status bar, every 5 s) | always | 1.2% CPU: each run starts Python, 62 ms of CPU. **Now 0.16%** (7.8 ms, measured through the `coolpilot` wrapper the bar calls), done in phase 0 | 0.2% |
 | Service, CPU | always | 0.9% | under 0.4% |
 | Service, memory | always | 54 MB (RSS) | under 20 MB (RSS) |
-| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 93 MB** after opening every page of phases 1a and 1b (74 MB with only the Dashboard; 57 MB with `QT_QUICK_BACKEND=software`) | under 100 MB |
+| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 91 MB** after opening every page of phases 1a and 1b (74 MB with only the Dashboard; 57 MB with `QT_QUICK_BACKEND=software`) | under 100 MB |
 | Window, CPU on the Dashboard | while open | 2%. **Now 0.3%**, and 0 while hidden | under 1% |
 | Service, extra CPU for the Dashboard | while open | 1.9%: 28 ms per `/api/sensors`, every 1.5 s. Measured again with the new window: 2.1%, back to idle when the window is hidden | under 0.5% (phase 2) |
 | Installed size | on disk | 27 MB, plus WebKitGTK (137 MB) | under 10 MB, plus Qt |
@@ -130,8 +130,9 @@ Talks to `127.0.0.1:8787` through one class (`Client`), which later switches to 
       scrolls to the setting and lets it glow. The same words as the web pages, except that emoji became plain words and icons.
       One `Poller` type asks the service for the pages (only while its page is open and the window can be seen, never twice at once),
       and one settings store does what `App.tsx` does for the web page.
-      **Measured with every 1a/1b page opened one after another (hidden Sway, real service): 93 MB and 0.1% of a core with Battery open;
-      0 CPU on another workspace. With hidden pages kept loaded it was 106 MB, so only the open page is loaded now.**
+      **Measured with every 1a/1b page opened one after another (hidden Sway, real service): 91 MB and 0.25% of a core with Stability open (the
+      heaviest page), 90 MB and 0.15% with Fans; 0 CPU on another workspace. With hidden pages kept loaded it was 106 MB, so only the open
+      page is loaded now. The live readings on these pages come every 2 s (the web page asks every 1.5 s): the service is the costly part.**
       Tests: each page loads without a warning and asks for exactly its own endpoints (fixtures copied from the demo server), `/` finds
       a setting and opens its page, an action posts what it says, pages come and go, and `window/tests/run-qml.sh` drags the slider and
       the fan curve with the mouse and the keyboard (QtQuickTest). Not yet checked with the real laptop's buttons, on Hyprland, or on Qt 6.4.

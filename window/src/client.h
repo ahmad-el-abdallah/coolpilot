@@ -31,7 +31,8 @@ public:
     // Where the answers for QML are turned into JavaScript values.
     void setEngine(QJSEngine *engine) { m_engine = engine; }
     // For QML: GET or POST `path`; done(data, error) gets the answer, error is "" when it worked.
-    Q_INVOKABLE void call(const QString &method, const QString &path, const QVariant &body, const QJSValue &done);
+    // `owner` is the item asking: when it is gone (a page that was closed) nobody is called.
+    Q_INVOKABLE void call(QObject *owner, const QString &method, const QString &path, const QVariant &body, const QJSValue &done);
     // The same page in the browser, for what the window doesn't have yet.
     Q_INVOKABLE QString pageUrl(const QString &id) const { return base() + QStringLiteral("/#/") + id; }
     // Opens a link in the user's browser. main.cpp takes the graphics settings it gave this window away

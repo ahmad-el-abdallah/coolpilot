@@ -20,7 +20,7 @@ ScrollPage {
     function choose(mode) {
         if (busy || mode === dm.configured) return
         busy = true
-        client.call("POST", "/gpu/desktop-mode", { mode: mode }, (next, error) => {
+        client.call(page, "POST", "/gpu/desktop-mode", { mode: mode }, (next, error) => {
             busy = false
             if (error !== "") { window.toast(error, "bad"); desktop.refresh(); return }
             desktop.put(next)
@@ -30,7 +30,7 @@ ScrollPage {
     function restartSession() {
         restart.close()
         busy = true
-        client.call("POST", "/gpu/desktop-mode/restart", {}, (r, error) => {
+        client.call(page, "POST", "/gpu/desktop-mode/restart", {}, (r, error) => {
             if (error !== "") { window.toast(error, "bad"); busy = false; return }
             window.toast("Restarting Hyprland session…", "good")
         })

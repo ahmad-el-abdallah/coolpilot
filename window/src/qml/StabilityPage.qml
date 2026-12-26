@@ -26,7 +26,7 @@ ScrollPage {
     // Asks the service and shows what it says. `only`: the settings this is about, so notes about the others stay out.
     function run(path, body, message, only, after) {
         busy = true
-        client.call("POST", path, body, (r, error) => {
+        client.call(page, "POST", path, body, (r, error) => {
             busy = false
             if (error !== "") { window.toast(error, "bad"); poll.refresh(); if (after) after(false); return }
             if (r.state !== undefined) {
@@ -155,41 +155,43 @@ ScrollPage {
         }
 
         Repeater {
-            model: page.st ? page.st.sections : []
+            model: page.st ? page.st.sections.length : 0   // a count: every poll gives new data, and a new list would rebuild every row
             delegate: Card {
                 id: section
-                required property var modelData
-                readonly property var items: page.st.items.filter(i => modelData.keys.indexOf(i.key) >= 0)
+                required property int index
+                readonly property var sec: page.st.sections[index]
+                readonly property var items: page.st.items.filter(i => sec.keys.indexOf(i.key) >= 0)
                 readonly property var avail: items.filter(i => i.setting.available)
-                readonly property string heading: Stab.SECTION_TITLES[modelData.id] || modelData.id
+                readonly property string heading: Stab.SECTION_TITLES[sec.id] || sec.id
                 visible: avail.length > 0
                 title: heading
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
                     ModeTile {
-                        heading: "Default"; glyph: "settings"; active: section.modelData.mode === "default"; activeLabel: "selected"; enabled: !page.busy
+                        heading: "Default"; glyph: "settings"; active: section.sec.mode === "default"; activeLabel: "selected"; enabled: !page.busy
                         body: "Factory settings, like the first boot"
                         values: page.summary(section.avail, i => i.setting.default)
-                        onClicked: if (!active) page.pickSection(section.modelData.id, section.heading, "default")
+                        onClicked: if (!active) page.pickSection(section.sec.id, section.heading, "default")
                     }
                     ModeTile {
-                        heading: "Stability"; glyph: "shield"; active: section.modelData.mode === "stability"; activeLabel: "selected"; enabled: !page.busy
+                        heading: "Stability"; glyph: "shield"; active: section.sec.mode === "stability"; activeLabel: "selected"; enabled: !page.busy
                         body: page.st.on ? "Protective settings, active now" : "Protective settings, applied when Stability mode is on"
                         values: page.summary(section.avail, i => i.value)
-                        onClicked: if (!active) page.pickSection(section.modelData.id, section.heading, "stability")
+                        onClicked: if (!active) page.pickSection(section.sec.id, section.heading, "stability")
                     }
                 }
-                Words { visible: section.modelData.mode === "mixed"; text: "Mixed — some items below are in Stability mode and some aren't."; color: theme.dim; font.pixelSize: 12 }
+                Words { visible: section.sec.mode === "mixed"; text: "Mixed — some items below are in Stability mode and some aren't."; color: theme.dim; font.pixelSize: 12 }
                 Repeater {
-                    model: section.items
+                    model: section.items.length
                     delegate: StabilityRow {
-                        required property var modelData
-                        item: modelData
+                        required property int index
+                        readonly property var entry: section.items[index]
+                        item: entry
                         on: page.st.on
                         busy: page.busy
-                        onPatch: (change, done) => page.patch(modelData.key, change, done)
-                        onReset: page.run("/stability/reset", { key: modelData.key }, Stab.INFO[modelData.key].title + " reset", [modelData.key])
+                        onPatch: (change, done) => page.patch(entry.key, change, done)
+                        onReset: page.run("/stability/reset", { key: entry.key }, Stab.INFO[entry.key].title + " reset", [entry.key])
                     }
                 }
             }

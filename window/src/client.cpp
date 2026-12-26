@@ -93,16 +93,16 @@ void Client::send(const QByteArray &method, const QString &path, const QByteArra
     });
 }
 
-void Client::call(const QString &method, const QString &path, const QVariant &body, const QJSValue &done) {
+void Client::call(QObject *owner, const QString &method, const QString &path, const QVariant &body, const QJSValue &done) {
     auto finish = [this, done](const QJsonValue &data, const QString &error) mutable {
         if (!done.isCallable() || !m_engine)
             return;
         done.call({m_engine->toScriptValue(data.toVariant()), QJSValue(error)});
     };
     if (method == QLatin1String("POST"))
-        post(path, QJsonObject::fromVariantMap(body.toMap()), this, finish);
+        post(path, QJsonObject::fromVariantMap(body.toMap()), owner, finish);
     else
-        get(path, this, finish);
+        get(path, owner, finish);
 }
 
 void Client::openInBrowser(const QString &url) {
