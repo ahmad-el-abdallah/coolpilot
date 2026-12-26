@@ -93,6 +93,18 @@ void Client::send(const QByteArray &method, const QString &path, const QByteArra
     });
 }
 
+void Client::call(const QString &method, const QString &path, const QVariant &body, const QJSValue &done) {
+    auto finish = [this, done](const QJsonValue &data, const QString &error) mutable {
+        if (!done.isCallable() || !m_engine)
+            return;
+        done.call({m_engine->toScriptValue(data.toVariant()), QJSValue(error)});
+    };
+    if (method == QLatin1String("POST"))
+        post(path, QJsonObject::fromVariantMap(body.toMap()), this, finish);
+    else
+        get(path, this, finish);
+}
+
 void Client::openInBrowser(const QString &url) {
     QProcess::startDetached(QStringLiteral("xdg-open"), {url});
 }

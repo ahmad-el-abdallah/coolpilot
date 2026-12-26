@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import CoolPilot
 
 ApplicationWindow {
     id: window
@@ -32,7 +33,23 @@ ApplicationWindow {
     ]
     readonly property var pageList: sections.reduce((all, s) => all.concat(s.pages), [])
 
-    function go(name) { page = name; body.forceActiveFocus() }
+    // Which pages are written in this window; the others open their web page for now.
+    readonly property var nativePages: ({ dashboard: "DashboardPage.qml", stability: "StabilityPage.qml", power: "PowerPage.qml",
+                                          fans: "FansPage.qml", gpu: "GpuPage.qml", battery: "BatteryPage.qml" })
+    // Pages that show the live sensors, and pages that show the laptop's settings: only these ask for them.
+    readonly property var sensorPages: ["stability", "power", "fans", "gpu", "battery"]
+    readonly property var settingPages: ["power", "gpu", "battery"]
+    property string anchor
+    property int anchorTries: 0
+
+    // `anchor`: the part of the page to scroll to (a setting or a fan), looked for until the page has its data.
+    function go(name, anchorName) {
+        page = name
+        body.forceActiveFocus()
+        if (anchorName) { anchor = anchorName; anchorTries = 0; anchorTimer.restart() } else anchorTimer.stop()
+    }
+    function toast(text, kind) { toasts.show(text, kind) }
+    function openSearch() { search.open() }
 
     width: 1280
     height: 860
@@ -43,15 +60,29 @@ ApplicationWindow {
     color: theme.background
 
     Binding { target: dash; property: "pageShown"; value: window.page === "dashboard" }
+    SettingsStore { id: store; active: window.settingPages.indexOf(window.page) >= 0 }
+    Poller { id: sensors; path: "/sensors"; interval: 2000; active: window.sensorPages.indexOf(window.page) >= 0 }
+    Timer {
+        id: anchorTimer
+        interval: 150; repeat: true
+        onTriggered: {
+            const loader = pagesRepeater.itemAt(window.pageList.findIndex(p => p.id === window.page))
+            const item = loader ? loader.item : null
+            if ((item && item.revealNamed && item.revealNamed(window.anchor)) || ++window.anchorTries > 25) stop()
+        }
+    }
     Connections { target: dash; function onNotify(text, kind) { toasts.show(text, kind) } }
 
     Shortcut { sequence: "Ctrl+Q"; onActivated: window.close() }
     Shortcut { sequence: "Ctrl+W"; onActivated: window.close() }
+    Shortcut { sequence: "Ctrl+K"; onActivated: window.openSearch() }
 
     Item {
         id: body
         anchors.fill: parent
         focus: true
+        // "/" opens the search too, unless it is being typed into something (those keep it).
+        Keys.onPressed: (event) => { if (event.text === "/" && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) { window.openSearch(); event.accepted = true } }
         LayoutMirroring.enabled: window.mirrored
         LayoutMirroring.childrenInherit: true
 
@@ -60,6 +91,7 @@ ApplicationWindow {
             id: pages
             anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom }
             Repeater {
+                id: pagesRepeater
                 // A page stays once it was opened, so it keeps its place.
                 model: window.pageList
                 delegate: Loader {
@@ -70,14 +102,15 @@ ApplicationWindow {
                     visible: shown
                     enabled: shown
                     active: false
-                    source: modelData.id === "dashboard" ? "DashboardPage.qml" : "PlaceholderPage.qml"
+                    source: window.nativePages[modelData.id] || "PlaceholderPage.qml"
                     onShownChanged: if (shown) active = true
                     Component.onCompleted: if (shown) active = true
-                    onLoaded: if (modelData.id !== "dashboard") { item.pageId = modelData.id; item.title = modelData.label }
+                    onLoaded: if (window.nativePages[modelData.id] === undefined) { item.pageId = modelData.id; item.title = modelData.label }
                 }
             }
         }
     }
 
     Toasts { id: toasts }
+    SearchPalette { id: search }
 }

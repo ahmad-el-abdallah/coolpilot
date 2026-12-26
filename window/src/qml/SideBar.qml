@@ -36,6 +36,7 @@ Rectangle {
             spacing: 2
             Accessible.role: Accessible.List
             Accessible.name: "Pages"
+            NavRow { width: list.width; glyph: "search"; text: "Search"; count: window.narrow ? "" : "Ctrl K"; onClicked: window.openSearch() }
             Repeater {
                 model: window.sections
                 delegate: Column {

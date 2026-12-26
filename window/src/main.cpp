@@ -11,6 +11,7 @@
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QtQml>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTextStream>
@@ -21,6 +22,7 @@
 
 #include "client.h"
 #include "dashboard.h"
+#include "poller.h"
 #include "icons.h"
 #include "theme.h"
 
@@ -61,15 +63,19 @@ void useIntegratedGraphics() {
 // Numbers are only kept fresh while the window can be seen.
 class WindowWatcher : public QObject {
 public:
-    explicit WindowWatcher(Dashboard *dashboard) : m_dashboard(dashboard) {}
+    WindowWatcher(Dashboard *dashboard, Client *client) : m_dashboard(dashboard), m_client(client) {}
     bool eventFilter(QObject *object, QEvent *event) override {
-        if (event->type() == QEvent::Expose)
-            m_dashboard->setSeen(static_cast<QQuickWindow *>(object)->isExposed());
+        if (event->type() == QEvent::Expose) {
+            const bool seen = static_cast<QQuickWindow *>(object)->isExposed();
+            m_dashboard->setSeen(seen);
+            m_client->setSeen(seen);
+        }
         return false;
     }
 
 private:
     Dashboard *m_dashboard;
+    Client *m_client;
 };
 
 // For tests and pictures: with OMARCHY_LOOK_SCREENSHOT set the window saves a picture once it has
@@ -142,6 +148,9 @@ int main(int argc, char *argv[]) {
     Dashboard dashboard(&client);
 
     QQmlApplicationEngine engine;
+    client.setEngine(&engine);
+    Poller::client = &client;
+    qmlRegisterType<Poller>("CoolPilot", 1, 0, "Poller");
     engine.addImageProvider(QStringLiteral("icon"), new IconProvider);
     QQmlContext *context = engine.rootContext();
     context->setContextProperty(QStringLiteral("theme"), &theme);
@@ -158,7 +167,7 @@ int main(int argc, char *argv[]) {
         for (const QString &name : addedEnvironment())
             qunsetenv(name.toLocal8Bit().constData());
     }, Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
-    WindowWatcher watcher(&dashboard);
+    WindowWatcher watcher(&dashboard, &client);
     window->installEventFilter(&watcher);
     lookHook(window);
 #ifdef __GLIBC__

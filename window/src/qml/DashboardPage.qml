@@ -203,6 +203,7 @@ ScrollPage {
             }
 
             Card {
+                objectName: "factory-reset"
                 title: "Reset everything to default"
                 subtitle: "Put the laptop back exactly how it was on first boot — undo everything this app changed."
                 Words { text: "Useful if something feels wrong or before handing the laptop to the service center."; color: theme.dim; wrapMode: Text.Wrap; Layout.fillWidth: true }
