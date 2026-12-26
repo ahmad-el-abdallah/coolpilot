@@ -25,3 +25,4 @@ CLAUDE.md
 /wipe/build/
 /bar/build/
 /window/build/
+!window/tests/fixtures/*.json
