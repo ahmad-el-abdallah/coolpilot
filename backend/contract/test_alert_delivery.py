@@ -170,3 +170,17 @@ def test_an_alert_nobody_could_see_is_shown_when_a_desktop_turns_up(client):
     assert _sent(client, "stability_off")
     time.sleep(1.2)
     assert len(tool_calls("notify-send")) == 1
+
+
+def test_a_notification_tool_that_hangs_does_not_stop_the_service_answering(client):
+    add_session()
+    fake_script("notify-send", "while :; do :; done")          # never ends: killed after 5 s
+    _stability_off(client)
+    assert _wait(lambda: [a for a in _alerts(client)["recent"] if a["kind"] == "stability_off"])
+    slowest = 0
+    for _ in range(10):
+        t = time.time()
+        client.get("/api/alerts")
+        slowest = max(slowest, time.time() - t)
+        time.sleep(0.1)
+    assert slowest < 1.5

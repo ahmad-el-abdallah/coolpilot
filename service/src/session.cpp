@@ -8,6 +8,7 @@
 
 #include <QDateTime>
 #include <QTimer>
+#include <memory>
 #include <cmath>
 #include <QDir>
 #include <QFile>
@@ -201,6 +202,36 @@ std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList 
     return Run{p.exitStatus() == QProcess::NormalExit ? p.exitCode() : -1, QString::fromUtf8(out), QString::fromUtf8(err)};
 }
 
+void runAsUserAsync(uint uid, const QString &rundir, const QStringList &cmd, int timeoutMs, std::function<void(bool ok)> done) {
+    const passwd *pw = ::getpwuid(uid);
+    const QString homeDir = home(uid);
+    const QString program = cmd.isEmpty() ? QString() : QStandardPaths::findExecutable(cmd.first());
+    if (!pw || homeDir.isEmpty() || program.isEmpty()) {
+        QTimer::singleShot(0, [done] { done(false); });
+        return;
+    }
+    auto *p = new QProcess(QCoreApplication::instance());   // the app owns it: stopping the service while a tool runs frees (and kills) it
+    auto finished = std::make_shared<bool>(false);
+    auto finish = [p, finished, done](bool ok) {
+        if (*finished) return;
+        *finished = true;
+        p->deleteLater();
+        done(ok);
+    };
+    p->setProcessEnvironment(sessionEnvironment(homeDir, rundir, {}));
+    p->setStandardInputFile(QProcess::nullDevice());
+    p->setProcessChannelMode(QProcess::MergedChannels);
+    if (const auto drop = dropToUser(uid, pw->pw_gid)) p->setChildProcessModifier(drop);
+    QObject::connect(p, &QProcess::readyRead, p, [p] { p->readAll(); });   // never let a full pipe hold it up
+    QObject::connect(p, &QProcess::finished, p, [p, finish](int code, QProcess::ExitStatus st) { finish(st == QProcess::NormalExit && code == 0); });
+    QObject::connect(p, &QProcess::errorOccurred, p, [finish](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) finish(false); });
+    QTimer::singleShot(timeoutMs, p, [p, finish] {
+        if (p->state() != QProcess::NotRunning) p->kill();
+        finish(false);
+    });
+    p->start(program, cmd.mid(1));
+}
+
 std::optional<Run> hyprctl(uint uid, const QString &rundir, const QStringList &args) {
     const auto sig = hyprSignature(rundir);
     if (!sig) return std::nullopt;
@@ -388,16 +419,40 @@ static void remember(const QJsonObject &alert) {
     config::update({{"alerts_recent", recent}});
 }
 
-// Python shows an alert from a thread of its own; this runs it from the event loop right after the request that raised it is answered
+// Try the tools one after another on one desktop without holding the service up (Python does it from a thread of its own)
+static void sendOneAsync(uint uid, const QString &rundir, QList<QStringList> cmds, std::function<void(QString tool)> done) {
+    if (cmds.isEmpty()) {
+        done({});
+        return;
+    }
+    const QStringList cmd = cmds.takeFirst();
+    session::runAsUserAsync(uid, rundir, cmd, 5000, [=](bool ok) {
+        if (ok) done(cmd.first());
+        else sendOneAsync(uid, rundir, cmds, done);
+    });
+}
+
+// Every desktop in turn; `done(sent)` when the last one answered
+static void deliverAsync(QList<QPair<uint, QString>> sessionsLeft, QJsonObject alert, int sent, std::function<void(int)> done) {
+    if (sessionsLeft.isEmpty()) {
+        done(sent);
+        return;
+    }
+    const auto s = sessionsLeft.takeFirst();
+    sendOneAsync(s.first, s.second, commands(alert["title"].toString(), alert["body"].toString(), alert["critical"].toBool(), alert["kind"].toString() == QLatin1String("battery_low")),
+                 [=](QString tool) { deliverAsync(sessionsLeft, alert, sent + (tool.isEmpty() ? 0 : 1), done); });
+}
+
 static void deliverLater(QJsonObject alert) {
     QTimer::singleShot(0, [alert]() mutable {
-        const QJsonObject r = deliver(alert["title"].toString(), alert["body"].toString(), alert["critical"].toBool(), alert["kind"].toString() == QLatin1String("battery_low"));
-        if (r["sent"].toInt() > 0) {
-            alert["sent"] = nowSeconds();
-            remember(alert);
-        } else if (nowSeconds() - alert["ts"].toDouble() < PENDING_MAX_AGE) {
-            pending().append(alert);
-        }
+        deliverAsync(session::sessions(), alert, 0, [alert](int sent) mutable {
+            if (sent > 0) {
+                alert["sent"] = nowSeconds();
+                remember(alert);
+            } else if (nowSeconds() - alert["ts"].toDouble() < PENDING_MAX_AGE) {
+                pending().append(alert);
+            }
+        });
     });
 }
 

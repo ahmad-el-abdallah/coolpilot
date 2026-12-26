@@ -240,10 +240,9 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       `golden/*_exact.json` holds every word and value of `/api/stability`, `/api/profiles`, `/api/battery/full-once` and `/api/alerts`
       on the fake machine. The fake machine is rebuilt from nothing for each test now (leftovers of one test showed up in the next).
       **Pulled in from later phases, because backup needs them:** the alert *settings* (`/api/alerts` GET, POST and DELETE `recent`; no
-      watching or showing yet: 2d), the night light's saved setup (checked and saved; **switching it on a desktop is 2e**, the service
-      answers `error: this service can't switch the night light yet` when a Hyprland session exists), `device_name()`.
-      **Left out, and where it goes:** `/api/alerts/test` and alert delivery (2d, 2e); `/api/system`, `/api/status` (2d); the night light
-      at boot (2e); the warranty route (2d). The charge watcher wakes every `COOLPILOT_CHARGE_CHECK_INTERVAL` (30 s) and reads `config.json`
+      watching or showing yet: 2d), the night light's saved setup (checked and saved; switching it on a desktop was done in 2e), `device_name()`.
+      **Left out, and where it goes:** `/api/alerts/test` and alert delivery (done in 2e); `/api/system`, `/api/status` (2d); the night light
+      at boot (done in 2e); the warranty route (2d). The charge watcher wakes every `COOLPILOT_CHARGE_CHECK_INTERVAL` (30 s) and reads `config.json`
       even when nothing is active: "spend less" replaces it with a timer that exists only while "100% once" is on.
       **Known differences:** `40.0` as a fan-curve point is accepted (see 2b); `results` objects list their keys in alphabetical order, not in
       the order things were applied (checked: the window never lists them by key). User profiles are listed in the order they were made, as before: the service sorts them by `created`, because a JSON object in C++ keeps its keys sorted.
@@ -270,8 +269,7 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       unplugging; wait for a reading of the finished machine). No test was changed to make C++ pass.
       **Not tested:** pruning and retention (3 days of readings, a year of minutes) run once an hour in both services, which no contract test can wait for; the SQL is
       the same text as Python's. A C++ unit test of `prune()` would need the database split from the recorder: left for "spend less".
-      **Left for 2e:** showing an alert on the desktop and retrying the ones nobody saw (the service records it with `sent: null`),
-      `/api/alerts/test` (404 here), the session variables of the crash test (the script doesn't use them), the night light.
+      **Was left for 2e, and is done there:** showing an alert, retrying the ones nobody saw, `/api/alerts/test`, the night light. Still open: the session variables of the crash test (the script doesn't use them).
       **Known differences:** `journalctl` and `dmesg` are asked on the one thread (up to 15 s, 60 s for the report), so the service
       waits meanwhile; the answer for each finished boot is remembered, so only the first History visit is slow. The recorder writes with
       `synchronous=FULL` on the same thread (milliseconds). Both go to a worker with "spend less". A bad date line in a crash test log
@@ -357,9 +355,10 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       The C++ service passes **300** contract tests.
       **Alert delivery is done** (`session.cpp`, in the `alerts` namespace): notify-send, then gdbus, then busctl, as the user, for every logged-in session; the same command lines as Python
       (critical = stays until dismissed, `-t 0`; normal = 15 s; a low battery goes out as the app `notify-send` on Omarchy to get past quiet mode); `sent` is set when one worked; an alert that found
-      no desktop is tried again for an hour, once a minute; `POST /api/alerts/test`. 13 contract tests (`test_alert_delivery.py`), Python first. Two variables are for tests only:
-      `COOLPILOT_OMARCHY_SHELL` (the folder that says it is Omarchy) and `COOLPILOT_ALERT_RETRY_SECONDS` (60). Python shows an alert from a thread of its own; the service has one, so it shows it from the
-      event loop right after the request that raised it is answered, and a tool that hangs holds the service for up to 5 s (the same wait as the night light's).
+      no desktop is tried again for an hour, once a minute; `POST /api/alerts/test`. 14 contract tests (`test_alert_delivery.py`), Python first. Two variables are for tests only:
+      `COOLPILOT_OMARCHY_SHELL` (the folder that says it is Omarchy) and `COOLPILOT_ALERT_RETRY_SECONDS` (60). Python shows an alert from a thread of its own; the service has one, so it starts the tools without waiting (`runAsUserAsync`, 5 s each, then the next tool, then the next desktop) and a tool that
+      hangs does not stop it answering (a contract test with a notification tool that never ends). **Known difference:** the test button (`/api/alerts/test`) waits inside the request, so on a desktop whose tools all hang it
+      holds the service for up to 5 s per tool.
       **Identify is decided:** the window draws it (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.
 - [ ] Spend less: remember where the sensors are instead of searching every 2 s, and wait for kernel events (udev, inotify) instead of

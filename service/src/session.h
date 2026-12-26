@@ -1,5 +1,6 @@
 #pragma once
 // The user's desktop, as far as the service needs to find it. (Talking to it, the night light itself, displays: phase 2e.)
+#include <functional>
 #include <QJsonObject>
 #include <QList>
 #include <QPair>
@@ -28,6 +29,8 @@ struct Run {
 // The same, but the program is left running by itself (nothing to wait for or read); false when it can't be started
 bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv = {});
 std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv = {}, int timeoutMs = 5000);
+// The same without waiting: `done(true)` when it ended with 0, `done(false)` when it failed, could not start or ran past the timeout (killed then)
+void runAsUserAsync(uint uid, const QString &rundir, const QStringList &cmd, int timeoutMs, std::function<void(bool ok)> done);
 // hyprctl inside the user's Hyprland session; None when there is no Hyprland instance in `rundir` or hyprctl can't run
 std::optional<Run> hyprctl(uint uid, const QString &rundir, const QStringList &args);
 
