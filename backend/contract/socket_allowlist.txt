@@ -34,3 +34,6 @@ test_alerts.py::test_clear_recent_alerts
 test_blackbox_schema.py
 test_blackbox.py::test_the_recorder_reads_the_machine
 test_blackbox.py::test_switching_the_recorder_off_stops_the_samples
+test_crash_history.py
+test_blackbox.py::test_crash_pages_ask_for_a_real_boot_id
+test_blackbox.py::test_history_ranges

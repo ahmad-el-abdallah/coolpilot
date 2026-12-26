@@ -1,6 +1,7 @@
 #include "blackbox.h"
 
 #include "config.h"
+#include "crashdiag.h"
 #include "hardware.h"
 #include "pyformat.h"
 #include "session.h"
@@ -12,7 +13,9 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QObject>
+#include <QSet>
 #include <QTimer>
 #include <cmath>
 #include <memory>
@@ -24,6 +27,7 @@ namespace {
 constexpr double GPU_EVERY = 30.0;
 constexpr int SAMPLE_DAYS = 3;
 constexpr int MINUTE_DAYS = 365;
+constexpr int CRASH_WINDOW = 120;  // seconds of readings kept per crash
 
 // The order is the order of the columns in `samples`. Whole numbers are stored as integers, the rest as REAL or TEXT, as Python did.
 const QStringList COLS{"ts", "boot", "cpu_temp", "cpu_mhz", "cpu_usage", "load1", "gpu_temp", "gpu_w", "gpu_state",
@@ -186,9 +190,26 @@ void prune() {
     db().exec(QStringLiteral("DELETE FROM minutes WHERE ts < ?"), {t - MINUTE_DAYS * 86400.0});
 }
 
+// Keep the last CRASH_WINDOW seconds of every session that ended in a crash
+void captureCrashes() {
+    QSet<QString> known;
+    for (const QJsonObject &r : db().rows(QStringLiteral("SELECT boot FROM crashes"))) known.insert(r["boot"].toString());
+    for (const QJsonValue &v : crashdiag::crashHistory(60)) {
+        const QJsonObject b = v.toObject();
+        const QString boot = b["boot_id"].toString();
+        if (b["ending"].toString() != QLatin1String("crash") || known.contains(boot)) continue;
+        const QList<QJsonObject> rows = db().rows(
+            QStringLiteral("SELECT * FROM samples WHERE boot = ? AND ts >= (SELECT MAX(ts) FROM samples WHERE boot = ?) - ? ORDER BY ts"), {boot, boot, CRASH_WINDOW});
+        QJsonArray samples;
+        for (const QJsonObject &r : rows) samples.append(r);
+        db().exec(QStringLiteral("INSERT OR REPLACE INTO crashes (boot, start, end, samples) VALUES (?, ?, ?, ?)"),
+                  {boot, b["start"].toDouble(), b["end"].toDouble(), rows.isEmpty() ? QVariant() : QVariant(QString::fromUtf8(QJsonDocument(samples).toJson(QJsonDocument::Compact)))});
+    }
+}
+
 struct Loop : QObject {
     Sampler sampler;
-    double lastMinute = now(), lastPrune = now();
+    double lastMinute = now(), lastPrune = now(), lastCrashCheck = now();
 
     void tick() {
         const bool recordIt = recording();
@@ -206,6 +227,10 @@ struct Loop : QObject {
             if (std::floor(t / 60) != std::floor(lastMinute / 60)) {
                 rollup();
                 lastMinute = t;
+            }
+            if (t - lastCrashCheck > 600) {
+                captureCrashes();
+                lastCrashCheck = t;
             }
             if (t - lastPrune > 3600) {
                 prune();
@@ -235,7 +260,8 @@ void start() {
     if (g_timer) return;
     try {
         db().exec(QStringLiteral("DELETE FROM shutdowns WHERE boot = ?"), {bootId()});  // running again in a session that was marked as stopped
-        rollup();  // the previous session's last minutes
+        rollup();  // the previous session's last minutes, incl. a crash
+        captureCrashes();
     } catch (const sqlite::Error &e) {
         g_error = e.message;
         return;
@@ -263,6 +289,167 @@ QJsonObject status() {
         }
     }
     return out;
+}
+
+
+// Boot list built from the black box's own data, for a system with no journald: a boot with no clean-shutdown marker, that isn't the one
+// running, ended in a freeze, reset or power loss.
+QJsonArray bootsFromSamples(int limit) {
+    if (!QFileInfo::exists(dbPath())) return {};
+    const QString current = bootId();
+    struct Span { double start = 0, last = 0; };
+    QHash<QString, Span> boots;
+    QSet<QString> clean;
+    try {
+        rollup();  // catch up the current boot's last finished minute
+        for (const QJsonObject &r : db().rows(QStringLiteral("SELECT boot, MIN(ts) AS start, MAX(ts) AS last FROM minutes GROUP BY boot ORDER BY start DESC LIMIT ?"), {limit}))
+            boots[r["boot"].toString()] = {r["start"].toDouble(), r["last"].toDouble()};
+        if (!boots.contains(current)) {
+            // too new for a rolled-up minute yet: the raw samples
+            const auto r = db().rows(QStringLiteral("SELECT MIN(ts) AS start, MAX(ts) AS last FROM samples WHERE boot = ?"), {current});
+            if (!r.isEmpty() && !r.first()["start"].isNull()) boots[current] = {r.first()["start"].toDouble(), r.first()["last"].toDouble()};
+        }
+        for (const QJsonObject &r : db().rows(QStringLiteral("SELECT boot FROM shutdowns"))) clean.insert(r["boot"].toString());
+    } catch (const sqlite::Error &) {
+        return {};
+    }
+    QList<QPair<QString, Span>> ordered;
+    for (auto it = boots.begin(); it != boots.end(); ++it) ordered.append({it.key(), it.value()});
+    std::sort(ordered.begin(), ordered.end(), [](const auto &a, const auto &b) { return a.second.start > b.second.start; });
+    QJsonArray out;
+    int rank = 0;
+    for (int i = 0; i < ordered.size() && i < limit; ++i) {
+        const auto &[boot, span] = ordered[i];
+        const bool running = boot == current;
+        const int index = running ? 0 : -(++rank);
+        const double end = running ? now() : span.last + 60;
+        out.append(QJsonObject{{"index", index}, {"boot_id", boot}, {"start", span.start}, {"end", end},
+                               {"ending", running ? QStringLiteral("running") : clean.contains(boot) ? QStringLiteral("clean") : QStringLiteral("crash")},
+                               {"minutes", py::round((end - span.start) / 60, 1)}});
+    }
+    return out;
+}
+
+namespace {
+
+// What the laptop was doing in the recorded window before a crash
+QJsonObject summary(const QJsonArray &samples, double end) {
+    if (samples.isEmpty()) return {};
+    const auto peak = [&](const char *k) -> QJsonValue {
+        bool any = false;
+        double best = 0;
+        for (const QJsonValue &v : samples) {
+            const QJsonValue x = v.toObject()[QLatin1String(k)];
+            if (x.isNull() || x.isUndefined()) continue;
+            best = any ? std::max(best, x.toDouble()) : x.toDouble();
+            any = true;
+        }
+        return any ? QJsonValue(best) : QJsonValue(QJsonValue::Null);
+    };
+    const auto mean = [&](const char *k) -> QJsonValue {
+        double sum = 0;
+        int n = 0;
+        for (const QJsonValue &v : samples) {
+            const QJsonValue x = v.toObject()[QLatin1String(k)];
+            if (x.isNull() || x.isUndefined()) continue;
+            sum += x.toDouble();
+            ++n;
+        }
+        return n ? QJsonValue(py::round(sum / n, 1)) : QJsonValue(QJsonValue::Null);
+    };
+    const QJsonObject first = samples.first().toObject(), last = samples.last().toObject();
+    const auto orNull = [&](const QJsonObject &o, const char *k) { const QJsonValue v = o[QLatin1String(k)]; return v.isUndefined() ? QJsonValue(QJsonValue::Null) : v; };
+    const double lastTs = last["ts"].toDouble();
+    return {{"seconds", std::nearbyint(lastTs - first["ts"].toDouble())}, {"last_ts", lastTs},
+            {"gap_to_end", end != 0 ? QJsonValue(py::round(end - lastTs, 1)) : QJsonValue(QJsonValue::Null)},
+            {"cpu_temp_last", orNull(last, "cpu_temp")}, {"cpu_temp_max", peak("cpu_temp")},
+            {"cpu_usage_avg", mean("cpu_usage")}, {"cpu_mhz_last", orNull(last, "cpu_mhz")},
+            {"gpu_temp_max", peak("gpu_temp")}, {"gpu_state", orNull(last, "gpu_state")},
+            {"ssd_temp_max", peak("ssd_temp")}, {"ram_temp_max", peak("ram_temp")},
+            {"bat_w_last", orNull(last, "bat_w")}, {"ac", py::truthy(last["ac"])},
+            {"profile", orNull(last, "profile")}, {"stability", py::truthy(last["stability"])}};
+}
+
+QJsonArray parseSamples(const QJsonValue &text) {
+    if (!text.isString()) return {};
+    return QJsonDocument::fromJson(text.toString().toUtf8()).array();
+}
+
+}  // namespace
+
+QJsonArray crashEvents(int limit) {
+    QHash<QString, QJsonArray> kept;
+    if (QFileInfo::exists(dbPath())) {
+        try {
+            for (const QJsonObject &r : db().rows(QStringLiteral("SELECT boot, samples FROM crashes"))) kept[r["boot"].toString()] = parseSamples(r["samples"]);
+        } catch (const sqlite::Error &) {
+        }
+    }
+    QJsonArray out;
+    for (const QJsonValue &v : crashdiag::crashHistory(limit)) {
+        const QJsonObject b = v.toObject();
+        if (b["ending"].toString() != QLatin1String("crash")) continue;
+        const QJsonArray samples = kept.value(b["boot_id"].toString());
+        out.append(QJsonObject{{"boot", b["boot_id"]}, {"start", b["start"]}, {"end", b["end"]}, {"minutes", b["minutes"]},
+                               {"recorded", !samples.isEmpty()}, {"summary", summary(samples, b["end"].toDouble())}});
+    }
+    return out;
+}
+
+std::optional<QJsonObject> crashDetail(const QString &boot) {
+    if (!QFileInfo::exists(dbPath())) return std::nullopt;
+    QList<QJsonObject> rows;
+    try {
+        rows = db().rows(QStringLiteral("SELECT * FROM crashes WHERE boot = ?"), {boot});
+    } catch (const sqlite::Error &) {
+        return std::nullopt;
+    }
+    if (rows.isEmpty()) return std::nullopt;
+    const QJsonObject r = rows.first();
+    const QJsonArray samples = parseSamples(r["samples"]);
+    return QJsonObject{{"boot", boot}, {"start", r["start"]}, {"end", r["end"]}, {"samples", samples}, {"summary", summary(samples, r["end"].toDouble())}};
+}
+
+QJsonObject history(const QString &range) {
+    static const QList<std::tuple<QString, double, int>> RANGES{{"6h", 6 * 3600.0, 60}, {"24h", 86400.0, 240}, {"7d", 7 * 86400.0, 1800},
+                                                                  {"30d", 30 * 86400.0, 7200}, {"90d", 90 * 86400.0, 21600}};
+    double span = 0;
+    int bucket = 0;
+    for (const auto &[name, s, b] : RANGES)
+        if (name == range) { span = s; bucket = b; }
+    if (bucket == 0) {
+        QStringList names;
+        for (const auto &r : RANGES) names << std::get<0>(r);
+        throw Failure{QStringLiteral("range must be one of %1").arg(py::repr(names))};
+    }
+    const double t = now();
+    QJsonArray points;
+    QJsonValue oldest = QJsonValue::Null;
+    if (QFileInfo::exists(dbPath())) {
+        try {
+            rollup();  // include the minutes finished since the recorder last rolled up
+            const QVariant o = db().scalar(QStringLiteral("SELECT MIN(ts) FROM minutes"));
+            if (o.isValid()) oldest = o.toDouble();
+            const auto rows = db().rows(QStringLiteral(
+                                            "SELECT CAST(ts / ? AS INTEGER) * ? AS t, AVG(cpu_temp) AS cpu, MAX(cpu_temp_max) AS cpu_max, AVG(gpu_temp) AS gpu, MAX(gpu_temp_max) AS gpu_max, "
+                                            "AVG(cpu_usage) AS usage, AVG(bat_w) AS bat_w, AVG(fan) AS fan, AVG(ac) AS ac, AVG(stability) AS stab, SUM(n) AS n "
+                                            "FROM minutes WHERE ts >= ? GROUP BY t ORDER BY t"),
+                                        {bucket, bucket, t - span});
+            for (QJsonObject r : rows) {
+                for (auto it = r.begin(); it != r.end(); ++it)
+                    if (it.value().isDouble()) it.value() = py::round(it.value().toDouble(), 1);
+                points.append(r);
+            }
+        } catch (const sqlite::Error &) {
+        }
+    }
+    QJsonArray crashes;
+    for (const QJsonValue &v : crashdiag::crashHistory(200)) {
+        const QJsonObject b = v.toObject();
+        if (b["ending"].toString() == QLatin1String("crash") && b["end"].toDouble() >= t - span)
+            crashes.append(QJsonObject{{"t", b["end"]}, {"boot", b["boot_id"]}, {"minutes", b["minutes"]}});
+    }
+    return {{"range", range}, {"bucket", bucket}, {"from", t - span}, {"to", t}, {"oldest", oldest}, {"points", points}, {"crashes", crashes}};
 }
 
 }  // namespace blackbox

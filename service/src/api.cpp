@@ -2,6 +2,7 @@
 
 #include "blackbox.h"
 #include "config.h"
+#include "crashdiag.h"
 #include "hardware.h"
 #include "pyformat.h"
 #include "session.h"
@@ -9,8 +10,11 @@
 #include "sysfs.h"
 #include "tuning.h"
 
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QRegularExpression>
+#include <QUrlQuery>
 
 namespace {
 
@@ -251,6 +255,37 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
             if (!is("POST")) return wrong();
             config::update({{"blackbox", py::truthy(objectBody(rawBody)["enabled"])}});
             return ok(blackbox::status());
+        }
+
+        if (area == QLatin1String("blackbox") && seg.size() >= 4) {
+            static const QRegularExpression bootId(QStringLiteral("^[0-9a-f]{32}$"));
+            if (seg[3] == QLatin1String("crashes") && seg.size() == 4) {
+                if (!is("GET")) return wrong();
+                const QJsonValue seen = config::get()["crash_seen"];
+                return ok(QJsonObject{{"crashes", blackbox::crashEvents()}, {"seen", seen.isUndefined() ? QJsonValue(QJsonValue::Null) : seen}});
+            }
+            if (seg[3] == QLatin1String("crashes") && seg.size() == 5) {
+                if (!is("GET")) return wrong();
+                const auto detail = bootId.match(seg[4]).hasMatch() ? blackbox::crashDetail(seg[4]) : std::nullopt;
+                return detail ? ok(*detail) : error(QStringLiteral("no recording for that session"), 404);
+            }
+            if (seg[3] == QLatin1String("seen") && seg.size() == 4) {
+                if (!is("POST")) return wrong();
+                const QJsonObject body = objectBody(rawBody);
+                const QString boot = body.contains(QStringLiteral("boot")) ? py::str(body["boot"]) : QString();
+                if (!bootId.match(boot).hasMatch()) return error(QStringLiteral("bad session id"));
+                config::update({{"crash_seen", boot}});
+                return ok(QJsonObject{{"seen", boot}});
+            }
+        }
+        if (seg.size() == 3 && area == QLatin1String("history")) {
+            if (!is("GET")) return wrong();
+            const QUrlQuery q(pathAndQuery.section(QLatin1Char('?'), 1));
+            return ok(blackbox::history(q.hasQueryItem(QStringLiteral("range")) ? q.queryItemValue(QStringLiteral("range"), QUrl::FullyDecoded) : QStringLiteral("24h")));
+        }
+        if (seg.size() == 4 && area == QLatin1String("diag") && seg[3] == QLatin1String("crashes")) {
+            if (!is("GET")) return wrong();
+            return ok(QJsonObject{{"boots", crashdiag::crashHistory()}, {"now", static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0}});
         }
 
         // ---- alerts (the settings; the watching and showing come with the black box)
