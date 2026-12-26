@@ -61,7 +61,7 @@ QString confPath(uint uid) { return QDir(session::home(uid)).filePath(QStringLit
 QString autostartPath(uint uid) { return QDir(session::home(uid)).filePath(QStringLiteral(".config/hypr/autostart.lua")); }
 
 QString waylandDisplay(const QString &rundir) {
-    QStringList names = QDir(rundir).entryList({QStringLiteral("wayland-*")}, QDir::AllEntries | QDir::NoDotAndDotDot, QDir::Name);
+    QStringList names = QDir(rundir).entryList({QStringLiteral("wayland-*")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
     std::sort(names.begin(), names.end());
     for (const QString &n : names)
         if (!n.endsWith(QStringLiteral(".lock"))) return n;

@@ -630,12 +630,12 @@ QStringList connected() {
     }
     QStringList desktops;
     for (const auto &s : session::sessions()) {
-        QStringList hypr = QDir(s.second + QStringLiteral("/hypr")).entryList(QDir::AllEntries | QDir::NoDotAndDotDot, QDir::Name);
+        QStringList hypr = QDir(s.second + QStringLiteral("/hypr")).entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
         for (const QString &n : hypr) desktops.append(s.second + QStringLiteral("/hypr/") + n);
-        QStringList sway = QDir(s.second).entryList({QStringLiteral("sway-ipc.*.sock")}, QDir::AllEntries | QDir::NoDotAndDotDot, QDir::Name);
+        QStringList sway = QDir(s.second).entryList({QStringLiteral("sway-ipc.*.sock")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
         for (const QString &n : sway) desktops.append(s.second + QLatin1Char('/') + n);
     }
-    QStringList x11 = QDir(QStringLiteral("/tmp/.X11-unix")).entryList({QStringLiteral("X*")}, QDir::AllEntries | QDir::NoDotAndDotDot, QDir::Name);
+    QStringList x11 = QDir(QStringLiteral("/tmp/.X11-unix")).entryList({QStringLiteral("X*")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
     for (const QString &n : x11) desktops.append(QStringLiteral("/tmp/.X11-unix/") + n);
     return QStringList{plugged.join(QLatin1Char('\n')), QStringLiteral("--"), desktops.join(QLatin1Char('\n'))};
 }

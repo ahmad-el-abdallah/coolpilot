@@ -21,6 +21,7 @@ std::optional<QString> hyprSignaturePublic(const QString &rundir);
 struct Run {
     int exitCode = -1;
     QString out;
+    QString err;   // what the program wrote to its error output
 };
 // Runs `cmd` (program and arguments, no shell) inside uid's session: its runtime dir and D-Bus bus, `extraEnv` ("NAME=value") added, with
 // the user's own rights when this runs as root (no extra groups). None when it can't start or takes longer than the timeout (killed then).

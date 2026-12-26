@@ -1,6 +1,6 @@
 # Plan: CoolPilot in C++ and Qt Quick
 
-**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is under way (PR #3, draft, branch `qt-window`): workspaces, pointer speed, night light, the display arithmetic and the Displays core with Hyprland and the plug watcher are done; next are Sway/KDE/X11, GNOME, desktop GPU, alert delivery, then 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py`, `processes.py` and the `desktop/` files, and it **does** change the running Python service: every file it writes in the user's home is now written with the user's own rights (`user_files.as_user`), which only fails on a file root owns (checked on this laptop, read-only: the only ones are 20 old `*.bak.*` copies and an unrelated Raspberry Pi Imager config, none of which is rewritten); `CLAUDE.md` is git-ignored, so its edits live on this machine only.** Update the status of each phase here as it is done, and delete this file
+**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is under way (PR #3, draft, branch `qt-window`): workspaces, pointer speed, night light, the display arithmetic and the Displays core with Hyprland, Sway, KDE, X11 and the plug watcher are done; next are GNOME, desktop GPU, alert delivery, then 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py`, `processes.py` and the `desktop/` files, and it **does** change the running Python service: every file it writes in the user's home is now written with the user's own rights (`user_files.as_user`), which only fails on a file root owns (checked on this laptop, read-only: the only ones are 20 old `*.bak.*` copies and an unrelated Raspberry Pi Imager config, none of which is rewritten); `CLAUDE.md` is git-ignored, so its edits live on this machine only.** Update the status of each phase here as it is done, and delete this file
 when the last one is: by then the other docs describe the result.
 
 **Goal:** the same CoolPilot, using as little of the laptop as possible. React, Flask, Python and WebKitGTK go; C++20 and Qt 6
@@ -276,7 +276,7 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       waits meanwhile; the answer for each finished boot is remembered, so only the first History visit is slow. The recorder writes with
       `synchronous=FULL` on the same thread (milliseconds). Both go to a worker with "spend less". A bad date line in a crash test log
       is skipped by the report (Python answered 400).
-- [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU, alert delivery. **In progress (4 of 6 done).**
+- [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU, alert delivery. **In progress (4 of 6 done; Displays: 3 of 4 steps).**
       **Done:** the fake desktop session in the contract suite (`faketree.add_session()` makes a logged-in user and, with `hypr=True`, a running Hyprland;
       `fake_script(name, shell)` is a fake program that decides its answer from its arguments; `test_session_isolation.py` fails if the service's
       environment holds `WAYLAND_DISPLAY`, `HYPRLAND_INSTANCE_SIGNATURE`, `DISPLAY`, `SWAYSOCK`, `DBUS_SESSION_BUS_ADDRESS`, `XDG_RUNTIME_DIR` and the like),
@@ -329,7 +329,17 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       `test_monitors_plug.py`. The C++ service passes **242** contract tests. Until step 3 the C++ `find()` knows Hyprland only: a Sway, KDE, GNOME or X11 session answers "not available".
       **Known differences:** a position beyond 1,000,000 is refused in C++ ("invalid position/scale"; Python took any whole number); with more than 20 remembered sets the oldest *by key
       order* go in C++ (Qt sorts the keys) and the new one always stays; `/api/monitors/identify` answers an error until the window draws the numbers (phase 3). `test_a_config_that_never_loads_monitors_lua` only checks where the block lands: the fake `reload` never reads `hyprland.lua`, so applying through it is not covered.
-      **Left:** Displays (steps 3 and 4) (Sway, KDE, X11, GNOME), desktop GPU, alert
+      **Displays, step 3 of 4 is done: Sway, KDE Plasma and X11** (`swaydisplays.cpp`, `kdedisplays.cpp`, `x11displays.cpp`, and `find()` in `displaybackends.cpp`, which picks the
+      desktop the way `display_backends/__init__.py` does). 23 contract tests (`test_monitors_sway.py`, `_kde.py`, `_x11.py`), Python first, then C++ without changing one,
+      against fakes that keep their state in a file: `faketree.fake_sway()` (`swaymsg`, a real socket file, `wl-mirror` and `pkill` as logging scripts), `fake_kde()`
+      (`kscreen-doctor`, `plasmashell` in the fake `/proc`) and `fake_x11()` (`xrandr`, a program with `DISPLAY` in the fake `/proc`, no Wayland socket). KDE, GNOME and X11 are found through
+      `/proc`, which both services now read under `COOLPILOT_SYSFS_ROOT` (`session.process_env`). `session::Run` has the program's error output (`err`): Sway and X11 say why they refused in it.
+      **Found on the way: `QDir` hides sockets** unless it is given `QDir::System`, so the C++ service would not have found a real `wayland-1` (the night light's daemon start) or
+      `sway-ipc.*.sock`: the fakes' sockets were plain files, so no test noticed. `add_session` now binds real Unix sockets (`faketree.socket_file`); with the flag taken out of the night
+      light's listing 6 of its 11 tests fail. The C++ service passes **265** contract tests. Until step 4 a GNOME session answers "not available".
+      **Not tested:** the system's `/etc/sway/config` as a starting point (the tests give Sway a config of its own, so the real file on the machine is never read); X11's `xrandr` printing a rate
+      without a decimal point.
+      **Left:** Displays (step 4) (GNOME), desktop GPU, alert
       delivery and `/api/alerts/test`; `/api/monitors/identify` starts a GTK window today: decide whether the service starts it or the window does (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.
 - [ ] Spend less: remember where the sensors are instead of searching every 2 s, and wait for kernel events (udev, inotify) instead of

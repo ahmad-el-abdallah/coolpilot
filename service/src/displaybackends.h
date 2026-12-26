@@ -2,6 +2,7 @@
 // One backend per kind of desktop, all with the same two things: read() says what is connected and how it is set, apply() makes a layout so
 // (and, where the desktop doesn't do it itself, saves it for the next login). A port of backend/coolpilot/desktop/display_backends/.
 #include "displaylayout.h"
+#include "session.h"
 
 #include <QJsonObject>
 #include <QList>
@@ -42,7 +43,18 @@ struct Backend {
     void (*apply)(const Desktop &, const displayLayout::Layout &);   // throws DisplayError
 };
 
-extern const Backend hyprland;
+extern const Backend hyprland, sway, kde, x11;
+
+// Programs in the user's session (a DesktopSession's run / output): none when it can't be started or takes longer than the timeout
+std::optional<session::Run> run(const Desktop &s, const QStringList &cmd, int timeoutMs = 10000);
+// What the program printed, or none if it failed
+std::optional<QString> output(const Desktop &s, const QStringList &cmd);
+// Starts a program that is left running by itself (a daemon, a mirror window)
+void start(const Desktop &s, const QStringList &cmd);
+bool onPath(const QString &program);
+// round(scale, 6) as Python writes it, and "%.2f"
+QString scaleText(double scale);
+QString fixed2(double v);
 
 struct Found {
     const Backend *backend;

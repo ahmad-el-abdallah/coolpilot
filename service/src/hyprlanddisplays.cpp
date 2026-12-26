@@ -85,13 +85,6 @@ ConfigFile configFile(const Desktop &s) {
 
 QString hz(const QString &mode) { return mode.endsWith(QStringLiteral("Hz")) ? mode.chopped(2) : mode; }
 
-// round(scale, 6) as Python writes it
-QString scaleText(double scale) {
-    char buf[64];
-    std::snprintf(buf, sizeof buf, "%.6f", scale);
-    return py::floatRepr(std::strtod(buf, nullptr));
-}
-
 QString luaLines(const displayLayout::Layout &layout) {
     QString out;
     for (const auto &m : layout) {

@@ -180,7 +180,7 @@ std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList 
     if (const auto drop = dropToUser(uid, gid)) p.setChildProcessModifier(drop);
     p.start(program, cmd.mid(1));
     if (!p.waitForStarted(timeoutMs)) return std::nullopt;
-    QByteArray out;
+    QByteArray out, err;
     QElapsedTimer clock;
     clock.start();
     while (p.state() != QProcess::NotRunning) {
@@ -192,9 +192,11 @@ std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList 
         }
         p.waitForReadyRead(std::min(left, 100));
         out += p.readAllStandardOutput();
+        err += p.readAllStandardError();
     }
     out += p.readAllStandardOutput();
-    return Run{p.exitStatus() == QProcess::NormalExit ? p.exitCode() : -1, QString::fromUtf8(out)};
+    err += p.readAllStandardError();
+    return Run{p.exitStatus() == QProcess::NormalExit ? p.exitCode() : -1, QString::fromUtf8(out), QString::fromUtf8(err)};
 }
 
 std::optional<Run> hyprctl(uint uid, const QString &rundir, const QStringList &args) {

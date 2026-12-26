@@ -192,7 +192,16 @@ def fake_script(name, body):
     return log
 
 
-def add_session(hypr=True):
+def socket_file(path):
+    """A real Unix socket file (nothing listens on it): QDir hides sockets unless it is told not to, and only a real one shows that."""
+    import socket
+    if os.path.exists(path):
+        os.remove(path)
+    with socket.socket(socket.AF_UNIX) as s:
+        s.bind(path)
+
+
+def add_session(hypr=True, wayland=True):
     """A logged-in user with a session bus (the test's own user: the service isn't root here). With hypr: a running Hyprland
     (the lock file names a process that is alive, this one). Returns (uid, runtime dir, signature)."""
     uid = os.getuid()
@@ -200,7 +209,8 @@ def add_session(hypr=True):
     os.makedirs(rundir, exist_ok=True)
     open(os.path.join(rundir, "bus"), "w").close()
     sig = "sig1_1700000000"
-    open(os.path.join(rundir, "wayland-1"), "w").close()   # the compositor's socket (a plain file here: only its name is looked at)
+    if wayland:
+        socket_file(os.path.join(rundir, "wayland-1"))   # the compositor's socket: a real one, as a listing that skips sockets would miss it
     if hypr:
         d = os.path.join(rundir, "hypr", sig)
         os.makedirs(d, exist_ok=True)
@@ -330,3 +340,218 @@ def hypr_plug(name, plugged):
 
 def hypr_monitor(name):
     return next(m for m in hypr_read()["monitors"] if m["name"] == name)
+
+
+def fake_process(comm, env, pid=4242):
+    """A program of the test's user in the fake /proc: its name and its environment (how KDE, GNOME and X11 sessions are told apart and found)."""
+    d = os.path.join(ROOT, "proc", str(pid))
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "comm"), "w") as f:
+        f.write(comm + "\n")
+    with open(os.path.join(d, "environ"), "w") as f:
+        f.write("".join(f"{k}={v}\0" for k, v in env.items()))
+
+
+def _install(name, template, **fields):
+    path = os.path.join(BIN, name)
+    with open(path, "w") as f:
+        f.write(template.format(python=sys.executable, log=os.path.join(LOGS, name + ".log"), **fields))
+    os.chmod(path, 0o755)
+
+
+def _state(name):
+    return os.path.join(LOGS, name + "-state.json")
+
+
+def fake_state_write(name, state):
+    tmp = _state(name) + ".part"
+    with open(tmp, "w") as f:
+        json.dump(state, f)
+    os.replace(tmp, _state(name))
+
+
+def fake_state_read(name):
+    with open(_state(name)) as f:
+        return json.load(f)
+
+
+# ------------------------------------------------------------------ Sway: swaymsg keeps its outputs in a file
+_SWAYMSG = '''#!{python} -I
+import json, re, sys
+STATE = {state!r}
+args = sys.argv[1:]
+with open({log!r}, "a") as f:
+    f.write(" ".join(args) + "\\n")
+with open(STATE) as f:
+    st = json.load(f)
+if args[:3] == ["-t", "get_outputs", "-r"]:
+    print(json.dumps(st["outputs"]))
+    sys.exit(0)
+if st.get("refuse"):
+    print(st["refuse"])
+    sys.exit(1)
+words = args[0].split() if args else []
+if words[:1] == ["output"] and len(words) >= 3:
+    o = next(o for o in st["outputs"] if o["name"] == words[1])
+    if words[2] == "disable":
+        o["active"] = False
+    elif words[2] == "enable":
+        o["active"] = True
+        m = re.match(r"output \\S+ enable mode (\\d+)x(\\d+)@([\\d.]+)Hz position (-?\\d+) (-?\\d+) scale ([\\d.]+) transform (\\S+)$", args[0])
+        o["current_mode"] = {{"width": int(m.group(1)), "height": int(m.group(2)), "refresh": round(float(m.group(3)) * 1000)}}
+        o["rect"].update(x=int(m.group(4)), y=int(m.group(5)))
+        o["scale"], o["transform"] = float(m.group(6)), m.group(7)
+    with open(STATE, "w") as f:
+        json.dump(st, f)
+'''
+
+
+def _sway_output(name, make, model, serial, x):
+    modes = [{"width": 1920, "height": 1080, "refresh": 60050}, {"width": 1920, "height": 1080, "refresh": 74973}, {"width": 1280, "height": 720, "refresh": 60000}]
+    return {"name": name, "make": make, "model": model, "serial": serial, "active": True, "focused": name == "eDP-1", "scale": 1.0, "transform": "normal",
+            "rect": {"x": x, "y": 0, "width": 1920, "height": 1080}, "current_mode": modes[0], "modes": modes, "non_desktop": False}
+
+
+def fake_sway():
+    """A Sway on a laptop screen (eDP-1) and an external one (HDMI-A-1): its socket, and a swaymsg that keeps its outputs (`fake_state_read("swaymsg")`)."""
+    uid, rundir, _ = add_session(hypr=False)
+    socket_file(os.path.join(rundir, "sway-ipc.1000.4242.sock"))
+    state = {"outputs": [_sway_output("eDP-1", "AU Optronics", "B156", "0x0", 0), _sway_output("HDMI-A-1", "WBT", "GOB24FHD75IPS", "SN1", 1920)], "refuse": ""}
+    fake_state_write("swaymsg", state)
+    _install("swaymsg", _SWAYMSG, state=_state("swaymsg"))
+    return state
+
+
+# ------------------------------------------------------------------ KDE Plasma: kscreen-doctor keeps its outputs in a file
+_KSCREEN = '''#!{python} -I
+import json, sys
+STATE = {state!r}
+args = sys.argv[1:]
+with open({log!r}, "a") as f:
+    f.write(" ".join(args) + "\\n")
+with open(STATE) as f:
+    st = json.load(f)
+if args == ["-j"]:
+    print(json.dumps({{"outputs": st["outputs"]}}))
+    sys.exit(0)
+if st.get("refuse"):
+    print(st["refuse"])
+    sys.exit(0)   # Plasma exits with 0 when it says no
+ROT = {{"none": 1, "left": 2, "inverted": 4, "right": 8}}
+for a in args:
+    _, name, what, *rest = a.split(".", 3) if a.count(".") >= 2 else (None, None, None)
+    o = next(o for o in st["outputs"] if o["name"] == name)
+    value = rest[0] if rest else ""
+    if what == "disable":
+        o["enabled"] = False
+    elif what == "enable":
+        o["enabled"] = True
+    elif what == "mode":
+        o["currentModeId"] = value
+    elif what == "position":
+        o["pos"] = dict(zip(("x", "y"), map(int, value.split(","))))
+    elif what == "scale":
+        o["scale"] = float(value)
+    elif what == "rotation":
+        o["rotation"] = ROT[value]
+    elif what == "priority":
+        o["priority"] = int(value)
+    elif what == "mirror":
+        o["replicationSource"] = 0 if value == "none" else next(p["id"] for p in st["outputs"] if p["name"] == value)
+with open(STATE, "w") as f:
+    json.dump(st, f)
+'''
+
+
+def _kde_output(number, name, vendor, model, x, priority):
+    modes = [{"id": "1", "size": {"width": 1920, "height": 1080}, "refreshRate": 60.05}, {"id": "2", "size": {"width": 1920, "height": 1080}, "refreshRate": 74.97},
+             {"id": "3", "size": {"width": 1280, "height": 720}, "refreshRate": 60.0}]
+    return {"id": number, "name": name, "vendor": vendor, "model": model, "connected": True, "enabled": True, "currentModeId": "1", "modes": modes,
+            "pos": {"x": x, "y": 0}, "scale": 1.0, "rotation": 1, "priority": priority, "replicationSource": 0}
+
+
+def fake_kde():
+    """A Plasma session (plasmashell in the fake /proc) with kscreen-doctor on a laptop screen and an external one."""
+    uid, rundir, _ = add_session(hypr=False)
+    fake_process("plasmashell", {"WAYLAND_DISPLAY": "wayland-1"})
+    state = {"outputs": [_kde_output(1, "eDP-1", "AUO", "B156", 0, 1), _kde_output(2, "HDMI-A-1", "WBT", "GOB24FHD75IPS", 1920, 2)], "refuse": ""}
+    fake_state_write("kscreen-doctor", state)
+    _install("kscreen-doctor", _KSCREEN, state=_state("kscreen-doctor"))
+    return state
+
+
+# ------------------------------------------------------------------ X11: xrandr keeps its outputs in a file
+_XRANDR = '''#!{python} -I
+import json, sys
+STATE = {state!r}
+args = sys.argv[1:]
+with open({log!r}, "a") as f:
+    f.write(" ".join(args) + "\\n")
+with open(STATE) as f:
+    st = json.load(f)
+if args == ["--query"]:
+    print("Screen 0: minimum 320 x 200, current 3840 x 1080, maximum 16384 x 16384")
+    for o in st["outputs"]:
+        if not o["connected"]:
+            print(o["name"] + " disconnected (normal left inverted right x axis y axis)")
+            continue
+        head = o["name"] + " connected" + (" primary" if o["primary"] else "")
+        if o["on"]:
+            w, h = o["mode"].split("@")[0].split("x")
+            if o["rotate"] in ("left", "right"):
+                w, h = h, w
+            head += f" {{w}}x{{h}}+{{o['x']}}+{{o['y']}}" + (f" {{o['rotate']}}" if o["rotate"] != "normal" else "")
+        print(head + " (normal left inverted right x axis y axis) 344mm x 194mm")
+        for size, rates in o["modes"]:
+            print("   " + size.ljust(13) + " ".join(r + ("*" if o["on"] and o["mode"] == size + "@" + r.rstrip("+") else "") + ("+" if i == 0 else "") for i, r in enumerate(rates)))
+    sys.exit(0)
+if st.get("refuse"):
+    print(st["refuse"], file=sys.stderr)
+    sys.exit(1)
+current = None
+i = 0
+while i < len(args):
+    a = args[i]
+    if a == "--output":
+        current = next(o for o in st["outputs"] if o["name"] == args[i + 1])
+        current["primary"] = False
+        i += 2
+    elif a == "--off":
+        current["on"] = False
+        i += 1
+    elif a == "--primary":
+        current["primary"] = True
+        i += 1
+    else:
+        v = args[i + 1]
+        current["on"] = True
+        if a == "--mode":
+            current["size"] = v
+        elif a == "--rate":
+            current["mode"] = current["size"] + "@" + v
+        elif a == "--pos":
+            current["x"], current["y"] = map(int, v.split("x"))
+        elif a == "--rotate":
+            current["rotate"] = v
+        i += 2
+with open(STATE, "w") as f:
+    json.dump(st, f)
+'''
+
+
+def _x_output(name, x, rates):
+    return {"name": name, "connected": True, "on": True, "primary": False, "x": x, "y": 0, "rotate": "normal", "mode": "1920x1080@" + rates[0], "size": "1920x1080",
+            "modes": [["1920x1080", rates], ["1280x720", ["60.00"]]]}
+
+
+def fake_x11():
+    """An X11 desktop (a program with DISPLAY in the fake /proc, no Wayland) with an xrandr that keeps its outputs: eDP-1 and HDMI-1, and a DP-1 that isn't connected."""
+    uid, rundir, _ = add_session(hypr=False, wayland=False)
+    fake_process("xfce4-session", {"DISPLAY": ":0", "XAUTHORITY": "/tmp/nowhere"})
+    laptop, hdmi = _x_output("eDP-1", 0, ["60.05", "144.00"]), _x_output("HDMI-1", 1920, ["74.97", "60.00", "50.00"])
+    laptop["primary"] = True
+    hdmi["mode"] = "1920x1080@60.00"
+    state = {"outputs": [laptop, hdmi, {"name": "DP-1", "connected": False}], "refuse": ""}
+    fake_state_write("xrandr", state)
+    _install("xrandr", _XRANDR, state=_state("xrandr"))
+    return state

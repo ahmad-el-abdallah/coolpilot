@@ -48,14 +48,15 @@ def sessions() -> list[tuple[int, str]]:
 def process_env(uid: int, names: tuple | None, having: str | None = None) -> dict | None:
     """The environment of the first of uid's programs called one of `names` (None: any program) that has the
     variable `having`. That's where a session keeps its DISPLAY and XAUTHORITY. None if there is no such program."""
-    for pid in filter(str.isdigit, os.listdir("/proc")):
+    proc = os.path.join(os.environ.get("COOLPILOT_SYSFS_ROOT", "/"), "proc")   # the tests' fake tree has its own
+    for pid in sorted(filter(str.isdigit, os.listdir(proc)), key=int):
         try:
-            if os.stat(f"/proc/{pid}").st_uid != uid:
+            if os.stat(f"{proc}/{pid}").st_uid != uid:
                 continue
-            with open(f"/proc/{pid}/comm") as f:
+            with open(f"{proc}/{pid}/comm") as f:
                 if names is not None and f.read().strip() not in names:
                     continue
-            with open(f"/proc/{pid}/environ", errors="replace") as f:
+            with open(f"{proc}/{pid}/environ", errors="replace") as f:
                 env = dict(v.split("=", 1) for v in f.read().split("\0") if "=" in v)
         except OSError:
             continue
