@@ -591,6 +591,178 @@ void systemDf(Done done) {
     });
 }
 
+// ------------------------------------------------------------------ pulling, removing and pruning
+
+// docker.utils.convert_filters: {"dangling": false, "label": ["a"], "n": 3} -> {"dangling": ["false"], "label": ["a"], "n": ["3"]}
+QByteArray convertFilters(const QJsonObject &filters) {
+    QJsonObject out;
+    for (auto it = filters.begin(); it != filters.end(); ++it) {
+        QJsonValue v = it.value();
+        if (v.isBool()) v = v.toBool() ? QStringLiteral("true") : QStringLiteral("false");
+        const QJsonArray items = v.isArray() ? v.toArray() : QJsonArray{v};
+        QJsonArray strings;
+        for (const QJsonValue &item : items) strings.append(item.isString() ? item.toString() : py::str(item));
+        out[it.key()] = strings;
+    }
+    return QJsonDocument(out).toJson(QJsonDocument::Compact);
+}
+
+QString flag(bool on) { return on ? QStringLiteral("True") : QStringLiteral("False"); }
+
+void pullImage(const QString &image, const Done &done) {
+    auto problem = [done](const Response &r) { fail(done, QStringLiteral("Docker pull failed: ") + r.failure()); };
+    // docker.utils.parse_repository_tag: name@digest, name:tag (a colon before a slash is a registry's port), or just a name
+    QString repository = image, tag;
+    const int at = image.lastIndexOf(QLatin1Char('@'));
+    const int colon = image.lastIndexOf(QLatin1Char(':'));
+    if (at >= 0) {
+        repository = image.left(at);
+        tag = image.mid(at + 1);
+    } else if (colon >= 0 && !image.mid(colon + 1).contains(QLatin1Char('/'))) {
+        repository = image.left(colon);
+        tag = image.mid(colon + 1);
+    }
+    if (tag.isEmpty()) tag = QStringLiteral("latest");
+    engine::request(QStringLiteral("POST"), QStringLiteral("/images/create"), {{QStringLiteral("tag"), tag}, {QStringLiteral("fromImage"), repository}}, {}, 15000, [=](const Response &pulled) {
+        if (!pulled.ok()) return problem(pulled);
+        // the progress it streams says nothing the next call does not: is the image there now
+        const QString ref = repository + (tag.startsWith(QLatin1String("sha256:")) ? QStringLiteral("@") : QStringLiteral(":")) + tag;
+        engine::get(QStringLiteral("/images/%1/json").arg(engine::quote(ref)), [=](const Response &r) {
+            if (!r.ok()) return problem(r);
+            say(done, 200, QJsonObject{{"ok", true}, {"image", image}});
+        });
+    });
+}
+
+void removeImage(const QString &ref, bool force, const Done &done) {
+    engine::request(QStringLiteral("DELETE"), QStringLiteral("/images/%1").arg(engine::quote(ref)), {{QStringLiteral("force"), flag(force)}, {QStringLiteral("noprune"), flag(false)}}, {}, 15000,
+                    [=](const Response &r) {
+        if (!r.ok()) return fail(done, apiError(r, QStringLiteral("Image %1").arg(ref)));
+        say(done, 200, QJsonObject{{"ok", true}, {"image", ref}});
+    });
+}
+
+void pruneImages(const QJsonObject &filters, const Done &done) {
+    engine::request(QStringLiteral("POST"), QStringLiteral("/images/prune"), {{QStringLiteral("filters"), QString::fromUtf8(convertFilters(filters))}}, {}, 15000, [=](const Response &r) {
+        if (!r.ok()) return fail(done, QStringLiteral("Docker API error: ") + r.failure());
+        const QJsonObject o = obj(r.json());
+        say(done, 200, QJsonObject{{"ok", true}, {"deleted", get(o, "ImagesDeleted", QJsonArray())}, {"space_reclaimed", get(o, "SpaceReclaimed", 0)}});
+    });
+}
+
+// ------------------------------------------------------------------ networks and volumes
+
+void createNetwork(const QString &name, const QString &driver, const QJsonValue &options, const Done &done) {
+    auto problem = [done](const QString &why) { fail(done, QStringLiteral("Docker create network failed: ") + why); };
+    if (py::truthy(options) && !options.isObject()) return problem(QStringLiteral("options must be a dictionary"));
+    const QByteArray payload = QJsonDocument(QJsonObject{{"Name", name}, {"Driver", driver}, {"Options", py::truthy(options) ? options : QJsonValue(QJsonObject())}}).toJson(QJsonDocument::Compact);
+    engine::request(QStringLiteral("POST"), QStringLiteral("/networks/create"), {}, payload, 15000, [=](const Response &made) {
+        if (!made.ok()) return problem(made.failure());
+        const QString id = obj(made.json())["Id"].toString();
+        engine::get(QStringLiteral("/networks/%1").arg(engine::quote(id)), [=](const Response &r) {
+            if (!r.ok()) return problem(r.failure());
+            say(done, 200, QJsonObject{{"ok", true}, {"id", obj(r.json())["Id"].toString().left(12)}, {"name", name}});
+        });
+    });
+}
+
+void oneNetwork(const QString &ref, std::function<void(QJsonObject, const Response &)> done) {
+    engine::get(QStringLiteral("/networks/%1").arg(engine::quote(ref)), [done](const Response &r) { done(r.ok() ? obj(r.json()) : QJsonObject(), r); });
+}
+
+void removeNetwork(const QString &ref, const Done &done) {
+    oneNetwork(ref, [=](QJsonObject n, const Response &found) {
+        if (!found.ok()) return fail(done, apiError(found, QStringLiteral("Network %1").arg(ref)));
+        engine::request(QStringLiteral("DELETE"), QStringLiteral("/networks/%1").arg(engine::quote(n["Id"].toString())), {}, {}, 15000, [=](const Response &r) {
+            if (!r.ok()) return fail(done, apiError(r, QStringLiteral("Network %1").arg(ref)));
+            say(done, 200, QJsonObject{{"ok", true}, {"network", ref}});
+        });
+    });
+}
+
+// Connect or disconnect: a 404 is the Docker library's own words, with no prefix; anything else gets "Docker API error: "
+void changeNetwork(const QString &networkRef, const QString &containerRef, bool connect, const QString &ip, bool force, const Done &done) {
+    auto problem = [done](const Response &r) {
+        const QString words = r.failure();
+        fail(done, r.status == 404 || words.contains(QLatin1String("404")) ? words : QStringLiteral("Docker API error: ") + words);
+    };
+    oneNetwork(networkRef, [=](QJsonObject n, const Response &found) {
+        if (!found.ok()) return problem(found);
+        engine::get(QStringLiteral("/containers/%1/json").arg(engine::quote(containerRef)), [=](const Response &c) {
+            if (!c.ok()) return problem(c);
+            QJsonObject payload{{"Container", obj(c.json())["Id"]}};
+            if (connect) payload["EndpointConfig"] = ip.isEmpty() ? QJsonObject() : QJsonObject{{"IPAMConfig", QJsonObject{{"IPv4Address", ip}}}};
+            else if (force) payload["Force"] = true;
+            engine::request(QStringLiteral("POST"), QStringLiteral("/networks/%1/%2").arg(engine::quote(n["Id"].toString()), connect ? QStringLiteral("connect") : QStringLiteral("disconnect")),
+                            {}, QJsonDocument(payload).toJson(QJsonDocument::Compact), 15000, [=](const Response &r) {
+                if (!r.ok()) return problem(r);
+                say(done, 200, QJsonObject{{"ok", true}, {"network", networkRef}, {"container", containerRef}});
+            });
+        });
+    });
+}
+
+void createVolume(const QString &name, const QString &driver, const QJsonValue &options, const Done &done) {
+    auto problem = [done](const QString &why) { fail(done, QStringLiteral("Docker create volume failed: ") + why); };
+    if (py::truthy(options) && !options.isObject()) return problem(QStringLiteral("driver_opts must be a dictionary"));
+    const QByteArray payload = QJsonDocument(QJsonObject{{"Name", name}, {"Driver", driver}, {"DriverOpts", py::truthy(options) ? options : QJsonValue(QJsonObject())}}).toJson(QJsonDocument::Compact);
+    engine::request(QStringLiteral("POST"), QStringLiteral("/volumes/create"), {}, payload, 15000, [=](const Response &r) {
+        if (!r.ok()) return problem(r.failure());
+        say(done, 200, QJsonObject{{"ok", true}, {"name", name}});
+    });
+}
+
+void removeVolume(const QString &name, const Done &done) {
+    const QString path = QStringLiteral("/volumes/%1").arg(engine::quote(name));
+    engine::get(path, [=](const Response &found) {
+        if (!found.ok()) return fail(done, apiError(found, QStringLiteral("Volume %1").arg(name)));
+        engine::request(QStringLiteral("DELETE"), path, {}, {}, 15000, [=](const Response &r) {
+            if (!r.ok()) return fail(done, apiError(r, QStringLiteral("Volume %1").arg(name)));
+            say(done, 200, QJsonObject{{"ok", true}, {"volume", name}});
+        });
+    });
+}
+
+// ------------------------------------------------------------------ the big clean-up
+
+struct Prune {
+    bool containers, images, volumes, networks, builder;
+    QJsonObject out{{"ok", true}, {"containers_deleted", QJsonArray()}, {"images_deleted", QJsonArray()}};
+    double reclaimed = 0;
+    QStringList steps;
+    int next = 0;
+};
+
+void pruneStep(std::shared_ptr<Prune> p, const Done &done) {
+    if (p->next >= p->steps.size()) {
+        p->out["space_reclaimed"] = p->reclaimed;
+        return say(done, 200, p->out);
+    }
+    const QString step = p->steps[p->next++];
+    engine::Query q;
+    QString path = QStringLiteral("/%1/prune").arg(step);
+    if (step == QLatin1String("images")) q.append({QStringLiteral("filters"), QString::fromUtf8(convertFilters({{"dangling", false}}))});
+    if (step == QLatin1String("build")) path = QStringLiteral("/build/prune");
+    engine::request(QStringLiteral("POST"), path, q, {}, 15000, [=](const Response &r) {
+        if (!r.ok()) return fail(done, QStringLiteral("Docker system prune failed: ") + r.failure());
+        const QJsonObject o = obj(r.json());
+        if (step == QLatin1String("containers")) p->out["containers_deleted"] = orElse(get(o, "ContainersDeleted"), QJsonArray());
+        if (step == QLatin1String("images")) p->out["images_deleted"] = orElse(get(o, "ImagesDeleted"), QJsonArray());
+        if (step != QLatin1String("networks")) p->reclaimed += orElse(get(o, "SpaceReclaimed", 0), 0).toDouble();
+        pruneStep(p, done);
+    });
+}
+
+void systemPrune(bool containers, bool images, bool volumes, bool networks, bool builder, const Done &done) {
+    auto p = std::make_shared<Prune>();
+    if (containers) p->steps << QStringLiteral("containers");
+    if (images) p->steps << QStringLiteral("images");
+    if (networks) p->steps << QStringLiteral("networks");
+    if (volumes) p->steps << QStringLiteral("volumes");
+    if (builder) p->steps << QStringLiteral("build");
+    pruneStep(p, done);
+}
+
 // ------------------------------------------------------------------ live stats
 
 QJsonValue statsOf(const QJsonObject &s, const QString &id, const QString &name) {
@@ -807,10 +979,68 @@ void handle(const QString &method, const QStringList &seg, const QUrlQuery &quer
             return updateContainer(ref, b, done);
         }
     }
+    if (what == QLatin1String("images") && n == 5 && seg[4] == QLatin1String("pull")) {
+        if (!is("POST")) return wrong();
+        QJsonObject b;
+        if (!bodyObject(body, &b, done)) return;
+        const QString image = b.contains(QStringLiteral("image")) ? py::str(b["image"]) : QString();
+        if (image.isEmpty()) return fail(done, QStringLiteral("image is required"));
+        return pullImage(image, done);
+    }
+    if (what == QLatin1String("images") && n == 5 && seg[4] == QLatin1String("prune")) {
+        if (!is("POST")) return wrong();
+        QJsonObject b;
+        if (!bodyObject(body, &b, done)) return;
+        if (!b["filters"].isNull() && !b["filters"].isUndefined() && !b["filters"].isObject()) return fail(done, QStringLiteral("filters must be a JSON object"));
+        return pruneImages(obj(b["filters"]), done);
+    }
+    if (what == QLatin1String("images") && n == 6 && seg[5] == QLatin1String("remove")) {
+        if (!is("POST")) return wrong();
+        QJsonObject b;
+        if (!bodyObject(body, &b, done)) return;
+        return removeImage(seg[4], py::truthy(b["force"]), done);
+    }
+    if (what == QLatin1String("networks") && n == 4 && is("POST")) {
+        QJsonObject b;
+        if (!bodyObject(body, &b, done)) return;
+        const QString name = b.contains(QStringLiteral("name")) ? py::str(b["name"]) : QString();
+        if (name.isEmpty()) return fail(done, QStringLiteral("name is required"));
+        return createNetwork(name, b.contains(QStringLiteral("driver")) ? py::str(b["driver"]) : QStringLiteral("bridge"), b.contains(QStringLiteral("options")) ? b["options"] : QJsonValue(QJsonObject()), done);
+    }
+    if (what == QLatin1String("networks") && n == 6 && is("POST")) {
+        QJsonObject b;
+        if (seg[5] == QLatin1String("remove")) return removeNetwork(seg[4], done);
+        if (seg[5] == QLatin1String("connect") || seg[5] == QLatin1String("disconnect")) {
+            if (!bodyObject(body, &b, done)) return;
+            const QString container = b.contains(QStringLiteral("container_id")) ? py::str(b["container_id"]) : QString();
+            if (container.isEmpty()) return fail(done, QStringLiteral("container_id is required"));
+            return changeNetwork(seg[4], container, seg[5] == QLatin1String("connect"), b.contains(QStringLiteral("ip")) ? py::str(b["ip"]) : QString(), py::truthy(b["force"]), done);
+        }
+    }
+    if (what == QLatin1String("volumes") && n == 4 && is("POST")) {
+        QJsonObject b;
+        if (!bodyObject(body, &b, done)) return;
+        const QString name = b.contains(QStringLiteral("name")) ? py::str(b["name"]) : QString();
+        if (name.isEmpty()) return fail(done, QStringLiteral("name is required"));
+        return createVolume(name, b.contains(QStringLiteral("driver")) ? py::str(b["driver"]) : QStringLiteral("local"), b.contains(QStringLiteral("options")) ? b["options"] : QJsonValue(QJsonObject()), done);
+    }
+    if (what == QLatin1String("volumes") && n == 6 && seg[5] == QLatin1String("remove") && is("POST")) {
+        QJsonObject b;
+        if (!bodyObject(body, &b, done)) return;
+        return removeVolume(seg[4], done);
+    }
+    if (what == QLatin1String("system") && n == 5 && seg[4] == QLatin1String("prune")) {
+        if (!is("POST")) return wrong();
+        QJsonObject b;
+        if (!bodyObject(body, &b, done)) return;
+        auto flagOf = [&](const char *key, bool dflt) { return b.contains(QLatin1String(key)) ? py::truthy(b[QLatin1String(key)]) : dflt; };
+        return systemPrune(flagOf("containers", true), flagOf("images", true), flagOf("volumes", false), flagOf("networks", true), flagOf("builder", true), done);
+    }
     if (what == QLatin1String("stats") && n == 4) return is("GET") ? containerStats(done) : wrong();
     if (what == QLatin1String("images") && n == 4) return is("GET") ? listImages(done) : wrong();
-    if (what == QLatin1String("networks") && n == 4) return is("GET") ? listNetworks(done) : wrong();
-    if (what == QLatin1String("volumes") && n == 4) return is("GET") ? listVolumes(done) : wrong();
+    if (what == QLatin1String("networks") && n == 4 && is("GET")) return listNetworks(done);
+    if (what == QLatin1String("volumes") && n == 4 && is("GET")) return listVolumes(done);
+    if ((what == QLatin1String("networks") || what == QLatin1String("volumes")) && n == 4) return wrong();
     if (what == QLatin1String("system") && n == 5 && seg[4] == QLatin1String("df")) return is("GET") ? systemDf(done) : wrong();
     if (what == QLatin1String("available") && n == 4) return is("GET") ? available(done) : wrong();
     if (what == QLatin1String("daemon") && n == 5 && seg[4] == QLatin1String("status")) return is("GET") ? say(done, 200, daemonState()) : wrong();

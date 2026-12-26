@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 SOCKET, STATE, LOG = sys.argv[1:4]
 LOCK = threading.Lock()
@@ -103,7 +103,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_any(self):
         url = urlsplit(self.path)
-        path = re.sub(r"^/v[0-9.]+", "", url.path)
+        path = unquote(re.sub(r"^/v[0-9.]+", "", url.path))   # the Engine reads %40 as @
         query = {k: v[-1] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b""
@@ -119,6 +119,11 @@ class Handler(BaseHTTPRequestHandler):
         for prefix, seconds in stall.items():
             if path.startswith(prefix):
                 time.sleep(seconds)
+        broken = state.get("fail", {}).get(path)
+        if broken:
+            self.fail(500, broken)
+            self.send_answer()
+            return
         for method, pattern, fn in ROUTES:
             m = pattern.match(path)
             if method == self.command and m:
@@ -208,7 +213,7 @@ def images_json(h, s, m, q, b):
 
 @route("GET", "/images/(.+)/json")
 def image_json(h, s, m, q, b):
-    i = find(s["images"], "Id", m.group(1))
+    i = _image(s, m.group(1))
     if not i:
         return h.fail(404, f"No such image: {m.group(1)}") or False
     h.reply(200, i)
@@ -424,6 +429,173 @@ def exec_json(h, s, m, q, b):
         return h.fail(404, f"No such exec instance: {m.group(1)}") or False
     h.reply(200, {"ID": m.group(1), "Running": False, "ExitCode": e.get("exit"), "ContainerID": e["container"]})
     return False
+
+
+# ---- images, networks, volumes: pulling, removing, pruning
+
+def _image(s, ref):
+    for i in s["images"]:
+        if ref == i["Id"] or ref in (i.get("RepoTags") or []) or (ref and i["Id"].replace("sha256:", "").startswith(ref.replace("sha256:", ""))):
+            return i
+    return None
+
+
+@route("POST", "/images/create")
+def image_pull(h, s, m, q, b):
+    tag = q.get("tag", "")
+    ref = q.get("fromImage", "") + (("@" if tag.startswith("sha256:") else ":") + tag if tag else "")
+    wanted = s.get("registry", {}).get(ref)
+    if wanted is None:
+        return h.fail(404, f"pull access denied for {q.get('fromImage')}, repository does not exist or may require 'docker login': denied: requested access to the resource is denied") or False
+    lines = [{"status": f"Pulling from library/{q.get('fromImage')}", "id": q.get("tag", "")}, {"status": "Pulling fs layer", "progressDetail": {}, "id": "aaa"}]
+    if wanted.get("stream_error"):
+        lines.append({"errorDetail": {"message": wanted["stream_error"]}, "error": wanted["stream_error"]})
+    else:
+        if not _image(s, ref):
+            s["images"].append(dict(wanted, RepoTags=[ref]))
+        lines.append({"status": f"Status: Downloaded newer image for {ref}"})
+    h.stream("".join(json.dumps(l) + "\r\n" for l in lines).encode(), chunk=11)
+
+
+@route("DELETE", "/images/(.+)")
+def image_remove(h, s, m, q, b):
+    i = _image(s, m.group(1))
+    if not i:
+        return h.fail(404, f"No such image: {m.group(1)}") or False
+    users = [c for c in s["containers"] if c["Config"]["Image"] in (i.get("RepoTags") or []) or c["Config"]["Image"] == i["Id"]]
+    if users and q.get("force", "0") not in ("1", "true", "True"):
+        return h.fail(409, f"conflict: unable to delete {i['Id'].replace('sha256:', '')[:12]} (must be forced) - image is being used by {'running' if users[0]['State']['Running'] else 'stopped'} container {users[0]['Id'][:12]}") or False
+    out = []
+    ref = m.group(1)
+    if ref in (i.get("RepoTags") or []) and len(i["RepoTags"]) > 1:
+        i["RepoTags"].remove(ref)
+        out.append({"Untagged": ref})
+    else:
+        for t in i.get("RepoTags") or []:
+            out.append({"Untagged": t})
+        out.append({"Deleted": i["Id"]})
+        s["images"] = [x for x in s["images"] if x is not i]
+    h.reply(200, out)
+
+
+def _reclaim(s, kind, default=0):
+    return s.get("reclaim", {}).get(kind, default)
+
+
+@route("POST", "/images/prune")
+def images_prune(h, s, m, q, b):
+    filters = json.loads(q.get("filters", "{}"))
+    dangling_only = filters.get("dangling", ["true"]) != ["false"]
+    used = {c["Config"]["Image"] for c in s["containers"]}
+    gone = [i for i in s["images"] if (not i.get("RepoTags") if dangling_only else not set(i.get("RepoTags") or []) & used)]
+    s["images"] = [i for i in s["images"] if i not in gone]
+    h.reply(200, {"ImagesDeleted": [{"Deleted": i["Id"]} for i in gone] or None, "SpaceReclaimed": _reclaim(s, "images", sum(i.get("Size", 0) for i in gone))})
+
+
+@route("POST", "/containers/prune")
+def containers_prune(h, s, m, q, b):
+    gone = [c for c in s["containers"] if not c["State"]["Running"]]
+    s["containers"] = [c for c in s["containers"] if c["State"]["Running"]]
+    h.reply(200, {"ContainersDeleted": [c["Id"] for c in gone] or None, "SpaceReclaimed": _reclaim(s, "containers")})
+
+
+@route("POST", "/networks/prune")
+def networks_prune(h, s, m, q, b):
+    gone = [n for n in s["networks"] if not n.get("Containers") and n["Name"] not in ("bridge", "host", "none")]
+    s["networks"] = [n for n in s["networks"] if n not in gone]
+    h.reply(200, {"NetworksDeleted": [n["Name"] for n in gone] or None})
+
+
+@route("POST", "/volumes/prune")
+def volumes_prune(h, s, m, q, b):
+    used = {mt.get("Name") for c in s["containers"] for mt in c.get("Mounts", [])}
+    gone = [v for v in s["volumes"] if v["Name"] not in used]
+    s["volumes"] = [v for v in s["volumes"] if v not in gone]
+    h.reply(200, {"VolumesDeleted": [v["Name"] for v in gone] or None, "SpaceReclaimed": _reclaim(s, "volumes")})
+
+
+@route("POST", "/build/prune")
+def build_prune(h, s, m, q, b):
+    h.reply(200, {"CachesDeleted": None, "SpaceReclaimed": _reclaim(s, "builder")})
+
+
+@route("POST", "/networks/create")
+def network_create(h, s, m, q, b):
+    if any(n["Name"] == b["Name"] for n in s["networks"]):
+        return h.fail(409, f"network with name {b['Name']} already exists") or False
+    import hashlib
+    n = {"Id": hashlib.sha256(("n-" + b["Name"]).encode()).hexdigest(), "Name": b["Name"], "Driver": b.get("Driver", "bridge"), "Scope": "local",
+         "Containers": {}, "Options": b.get("Options") or {}}
+    s["networks"].append(n)
+    h.reply(201, {"Id": n["Id"], "Warning": ""})
+
+
+@route("DELETE", "/networks/([^/]+)")
+def network_remove(h, s, m, q, b):
+    n = find(s["networks"], "Id", m.group(1))
+    if not n:
+        return h.fail(404, f"network {m.group(1)} not found") or False
+    if n["Name"] in ("bridge", "host", "none"):
+        return h.fail(403, f"{n['Name']} is a pre-defined network and cannot be removed") or False
+    if n.get("Containers"):
+        return h.fail(403, f"error while removing network: network {n['Name']} id {n['Id'][:12]} has active endpoints") or False
+    s["networks"] = [x for x in s["networks"] if x is not n]
+    h.reply(204)
+
+
+@route("POST", "/networks/([^/]+)/connect")
+def network_connect(h, s, m, q, b):
+    n = find(s["networks"], "Id", m.group(1))
+    c = find(s["containers"], "Id", (b or {}).get("Container", ""))
+    if not n:
+        return h.fail(404, f"network {m.group(1)} not found") or False
+    if not c:
+        return h.fail(404, f"No such container: {(b or {}).get('Container')}") or False
+    if c["Id"] in n.setdefault("Containers", {}):
+        return h.fail(403, f"endpoint with name {c['Name'].lstrip('/')} already exists in network {n['Name']}") or False
+    n["Containers"][c["Id"]] = {"Name": c["Name"].lstrip("/")}
+    ip = (((b or {}).get("EndpointConfig") or {}).get("IPAMConfig") or {}).get("IPv4Address", "172.20.0.5")
+    c["NetworkSettings"]["Networks"][n["Name"]] = {"IPAddress": ip, "Gateway": "172.20.0.1", "MacAddress": "02:42:ac:14:00:05"}
+    h.reply(200, raw=b"", ctype="text/plain")
+
+
+@route("POST", "/networks/([^/]+)/disconnect")
+def network_disconnect(h, s, m, q, b):
+    n = find(s["networks"], "Id", m.group(1))
+    c = find(s["containers"], "Id", (b or {}).get("Container", ""))
+    if not n:
+        return h.fail(404, f"network {m.group(1)} not found") or False
+    if not c:
+        return h.fail(404, f"No such container: {(b or {}).get('Container')}") or False
+    if c["Id"] not in n.get("Containers", {}):
+        return h.fail(403, f"container {c['Id']} is not connected to network {n['Name']}") or False
+    del n["Containers"][c["Id"]]
+    c["NetworkSettings"]["Networks"].pop(n["Name"], None)
+    h.reply(200, raw=b"", ctype="text/plain")
+
+
+@route("POST", "/volumes/create")
+def volume_create(h, s, m, q, b):
+    name = (b or {}).get("Name")
+    if not name:
+        return h.fail(400, "volume name is required") or False
+    v = next((v for v in s["volumes"] if v["Name"] == name), None)
+    if not v:
+        v = {"Name": name, "Driver": b.get("Driver") or "local", "Mountpoint": f"/var/lib/docker/volumes/{name}/_data", "Labels": None, "Scope": "local", "Options": b.get("DriverOpts") or None}
+        s["volumes"].append(v)
+    h.reply(201, v)
+
+
+@route("DELETE", "/volumes/([^/]+)")
+def volume_remove(h, s, m, q, b):
+    v = next((v for v in s["volumes"] if v["Name"] == m.group(1)), None)
+    if not v:
+        return h.fail(404, f"get {m.group(1)}: no such volume") or False
+    users = [c for c in s["containers"] if any(mt.get("Name") == v["Name"] for mt in c.get("Mounts", []))]
+    if users:
+        return h.fail(409, f"remove {v['Name']}: volume is in use - [{users[0]['Id']}]") or False
+    s["volumes"] = [x for x in s["volumes"] if x is not v]
+    h.reply(204)
 
 
 if __name__ == "__main__":
