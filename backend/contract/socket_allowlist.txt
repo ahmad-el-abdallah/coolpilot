@@ -52,3 +52,4 @@ test_monitors_sway.py
 test_monitors_kde.py
 test_monitors_x11.py
 test_monitors_gnome.py
+test_gpu_desktop_mode.py

@@ -352,8 +352,10 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       `change` and `revert` block the service's one thread for up to `SETTLE_SECONDS` (4 s) while a desktop switches, so the dashboard stalls during an apply (as the night light's 2 s).
       **CI does not look for leaks in the service:** `ci/wipe-test.sh` sets `detect_leaks=0`, so a leak like the watcher's (found locally with LeakSanitizer) would not have failed it.
       A flaky test was fixed on the way: the night light's fake `hyprsunset` says it runs a moment after it is started, and a second request could come first (it failed once in CI on Python).
-      **Left:** desktop GPU, alert
-      delivery and `/api/alerts/test`. Identify is decided: the window draws it (phase 3).
+      **The desktop GPU switch is done** (`gpumode.*`, from `gpu_mode.py`): 20 contract tests (`test_gpu_desktop_mode.py`, Python first): the PCI devices and which one owns the panel, the
+      active mode from the Hyprland session's environment, the env file's exact text, the `hyprland.lua` block with its single backup and the round trip, the restart with `uwsm` or `hyprctl`.
+      The C++ service passes **300** contract tests.
+      **Left:** alert delivery and `/api/alerts/test`. Identify is decided: the window draws it (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.
 - [ ] Spend less: remember where the sensors are instead of searching every 2 s, and wait for kernel events (udev, inotify) instead of
       looking at the monitors every 3 s.

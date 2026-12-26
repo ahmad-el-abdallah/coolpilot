@@ -5,6 +5,7 @@
 #include "crashdiag.h"
 #include "hardware.h"
 #include "pyformat.h"
+#include "gpumode.h"
 #include "session.h"
 #include "settings.h"
 #include "sysfs.h"
@@ -61,20 +62,7 @@ QJsonValue newestCrash() {
 
 namespace systemInfo {
 
-bool gpuModeAvailable() {
-    bool igpu = false, dgpu = false;
-    for (const QString &d : sysfs::glob(QStringLiteral("sys/bus/pci/devices/*"))) {
-        const auto vendor = sysfs::read(d + QStringLiteral("/vendor"));
-        const auto cls = sysfs::read(d + QStringLiteral("/class"));
-        if (!vendor || !cls || !cls->toLower().startsWith(QLatin1String("0x03"))) continue;
-        const QString v = vendor->toLower();
-        if (v == QLatin1String("0x10de")) dgpu = true;
-        else if (v == QLatin1String("0x1002") || v == QLatin1String("0x8086")) igpu = true;
-    }
-    if (!igpu || !dgpu) return false;
-    // a desktop user to configure: whoever is logged in, or (not as root) whoever runs this
-    return !session::sessions().isEmpty() || ::geteuid() != 0;
-}
+bool gpuModeAvailable() { return gpuMode::available(); }
 
 QJsonObject info() {
     const double uptime = sysfs::read(QStringLiteral("proc/uptime")).value_or(QStringLiteral("0")).split(QLatin1Char(' '), Qt::SkipEmptyParts).value(0, QStringLiteral("0")).toDouble();

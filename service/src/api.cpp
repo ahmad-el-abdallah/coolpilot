@@ -3,6 +3,7 @@
 #include "blackbox.h"
 #include "config.h"
 #include "crashdiag.h"
+#include "gpumode.h"
 #include "hardware.h"
 #include "monitors.h"
 #include "processes.h"
@@ -401,6 +402,17 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
                 if (!py::floatFromValue(body["value"], &v, &why)) return error(why);
                 return ok(pointer::set(seg[3], v));
             }
+        }
+
+        // ---- which GPU draws the desktop
+        if (area == QLatin1String("gpu") && seg.size() >= 4 && seg[3] == QLatin1String("desktop-mode")) {
+            if (seg.size() == 4 && is("GET")) return ok(gpuMode::describe());
+            if (seg.size() == 4 && is("POST")) {
+                const QJsonObject body = objectBody(rawBody);
+                return ok(gpuMode::setMode(py::str(body.contains(QStringLiteral("mode")) ? body["mode"] : QJsonValue(QString())).trimmed()));
+            }
+            if (seg.size() == 5 && seg[4] == QLatin1String("restart")) return is("POST") ? ok(gpuMode::restartSession()) : wrong();
+            if (seg.size() == 4) return wrong();
         }
 
         // ---- displays
