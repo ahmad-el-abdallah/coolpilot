@@ -15,7 +15,7 @@ Measured on the FA507NVR, 2026-12-26. CPU is in percent of **one** core.
 | `coolpilot bar` (status bar, every 5 s) | always | 1.2% CPU: each run starts Python, 62 ms of CPU. **Now 0.16%** (7.8 ms, measured through the `coolpilot` wrapper the bar calls), done in phase 0 | 0.2% |
 | Service, CPU | always | 0.9% | under 0.4% |
 | Service, memory | always | 54 MB (RSS) | under 20 MB (RSS) |
-| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 86–89 MB** after opening the pages of phases 1a to 1d, worst page open (70 MB with only the Dashboard; 57 MB with `QT_QUICK_BACKEND=software` earlier) | under 100 MB |
+| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 86–95 MB** after opening every page of phases 1a to 1e (95 MB is a tour of all the tool pages ending on Stability, the heaviest) (70 MB with only the Dashboard; 57 MB with `QT_QUICK_BACKEND=software` earlier) | under 100 MB |
 | Window, CPU on the Dashboard | while open | 2%. **Now 0.3%**, and 0 while hidden | under 1% |
 | Service, extra CPU for the Dashboard | while open | 1.9%: 28 ms per `/api/sensors`, every 1.5 s. Measured again with the new window: 2.1%, back to idle when the window is hidden | under 0.5% (phase 2) |
 | Installed size | on disk | 27 MB, plus WebKitGTK (137 MB) | under 10 MB, plus Qt |
@@ -164,7 +164,20 @@ Talks to `127.0.0.1:8787` through one class (`Client`), which later switches to 
       a 14-page tour; QtQuickTest covers the axis steps, line gaps, stability bands, and that the report holds the serial and the left-out note
       and escapes what it prints. I opened the saved PDF (two pages, tables intact). Not yet checked: real clicks on the laptop, Hyprland, Qt 6.4.
       **Found on the way:** `stability.json` is git-ignored, so the 1b fixture never reached CI; fixed in 1c.
-- [ ] **1e. Tools:** Processes, Docker (6 tabs and the detail drawer), Wipe files, Set up Vibe, Omo Agent.
+- [x] **1e. Tools:** Processes (filter, sortable columns, Clean RAM, swap), Docker (daemon bar, 6 tabs, the container drawer with 7 tabs), Wipe files
+      (list, picker, trash, find deleted, free-space wipe, the badge legend), Set up Vibe, Omo Agent. All 21 pages are native now.
+      New shared parts: `Confirm` (one question, two answers), `WipeText.js` (the wipe wording, ported from `wipeText.ts`), `Docker.js` (app groups, filters,
+      history), `Processes.js`, `Table` cells that stay on one line (`elide`), and ten icons. **Choices to know about:** the Docker drawer is a centred
+      sheet, not a side panel; the Docker view and which groups are closed are kept while the window is open but not between runs (the web page uses
+      the browser's storage); files and folders for Wipe are chosen in a list the service provides (`/wipe-files/browse`) or by typing a path, as
+      in the web page; Vibe and Omo Agent, which poll every 2 s on the web, poll every 2 s only while their installer runs and every 10 s otherwise,
+      and Wipe polls every second only while something is happening (otherwise every 5 s); Docker stats are only asked for on the Resources tab or
+      with a drawer open, so the first tab asks for the daemon, availability and containers only (the smoke test checks it).
+      Installer logs lose their colour codes. **Measured (hidden Sway, real service): 77 MB on Docker, 73 MB on Wipe, 85 MB on Stability then Docker,
+      95 MB on a tour of all the tool pages ending on Stability.** Tests: every page asks for exactly its own endpoints, Docker that isn't running,
+      a 18-page tour; QtQuickTest covers the process filter and sort, the wipe wording, the picker, the Docker grouping and filters, the stats history,
+      the drawer's limits (only filled fields are sent), a container row's buttons, and the exec and log buttons. Not yet checked: real clicks on
+      the laptop (Docker, Wipe and the installers act on the real machine, so use `--port 8790` first), Hyprland, Qt 6.4.
 - [ ] `coolpilot open` starts the native window. The web page still works next to it.
 
 **Decision point.** Most of the gain is there now. Continue with the service, or stop here and only trim the Python one.
