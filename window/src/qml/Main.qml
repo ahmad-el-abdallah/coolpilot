@@ -38,7 +38,8 @@ ApplicationWindow {
                                           fans: "FansPage.qml", gpu: "GpuPage.qml", battery: "BatteryPage.qml",
                                           displays: "DisplaysPage.qml", input: "InputPage.qml", workspaces: "WorkspacesPage.qml", nightlight: "NightLightPage.qml",
                                           history: "HistoryPage.qml", alerts: "AlertsPage.qml", profiles: "ProfilesPage.qml", report: "RepairReportPage.qml",
-                                          diagnostics: "DiagnosticsPage.qml", system: "SystemPage.qml" })
+                                          diagnostics: "DiagnosticsPage.qml", system: "SystemPage.qml",
+                                          processes: "ProcessesPage.qml", vibe: "VibePage.qml", "omega-agent": "OmoAgentPage.qml" })
     // Pages that show the live sensors, and pages that show the laptop's settings: only these ask for them.
     readonly property var sensorPages: ["stability", "power", "fans", "gpu", "battery"]
     readonly property var settingPages: ["power", "gpu", "battery", "input", "profiles"]   // input: its keyboard backlight; profiles: the names of what they set

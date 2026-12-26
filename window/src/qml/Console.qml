@@ -23,7 +23,7 @@ Rectangle {
         Text {
             id: body
             width: view.width
-            text: box.text
+            text: box.text.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")   // an installer's colour codes
             textFormat: Text.PlainText
             wrapMode: Text.WrapAnywhere
             color: theme.body

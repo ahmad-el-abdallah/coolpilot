@@ -1,0 +1,15 @@
+{
+    "account": null,
+    "app": null,
+    "file_managers": [
+        "Folio"
+    ],
+    "folder": "~/Vibe",
+    "folder_exists": false,
+    "folder_icon": false,
+    "gh": false,
+    "git": true,
+    "log_tail": [],
+    "setup": "idle",
+    "source": false
+}

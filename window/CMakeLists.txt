@@ -24,7 +24,7 @@ target_compile_definitions(coolpilot-window PRIVATE WINDOW_VERSION="${PROJECT_VE
 # The QML goes in as source, never as compiled caches: those only match the one Qt version they
 # were built with, and the same binary should run on several.
 file(GLOB window_qml CONFIGURE_DEPENDS RELATIVE ${CMAKE_SOURCE_DIR} src/qml/*.qml src/qml/*.js)
-file(GLOB window_assets CONFIGURE_DEPENDS RELATIVE ${CMAKE_SOURCE_DIR} src/icons/*.svg src/fonts/*.ttf src/coolpilot.svg)
+file(GLOB window_assets CONFIGURE_DEPENDS RELATIVE ${CMAKE_SOURCE_DIR} src/icons/*.svg src/fonts/*.ttf src/coolpilot.svg src/vibe.svg)
 foreach(file ${window_qml})
   get_filename_component(name ${file} NAME)
   set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS qml/${name})

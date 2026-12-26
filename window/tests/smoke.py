@@ -32,7 +32,9 @@ for name, path in (("settings", "/api/settings"), ("stability", "/api/stability"
                    ("pointer", "/api/pointer"), ("pointer-input-lua", "/api/pointer/input-lua"), ("keyboard", "/api/keyboard"),
                    ("nightlight", "/api/nightlight"), ("profiles", "/api/profiles"), ("system", "/api/system"), ("blackbox", "/api/blackbox"),
                    ("blackbox-crashes", "/api/blackbox/crashes"), ("history-24h", "/api/history?range=24h"), ("report-30", "/api/report?days=30"),
-                   ("diag", "/api/diag"), ("diag-logs", "/api/diag/logs"), ("diag-crashes", "/api/diag/crashes")):
+                   ("diag", "/api/diag"), ("diag-logs", "/api/diag/logs"), ("diag-crashes", "/api/diag/crashes"),
+                   ("processes", "/api/processes"), ("vibe", "/api/vibe"), ("omega-agent", "/api/omega-agent"), ("wipe-files", "/api/wipe-files"),
+                   ("wipe-files-trash", "/api/wipe-files/trash"), ("wipe-files-leftovers", "/api/wipe-files/leftovers"), ("wipe-files-drives", "/api/wipe-files/drives")):
     with open(os.path.join(FIXTURES, name + ".json")) as f:
         ANSWERS[path] = json.load(f)
 # what the window asked for, as (path, status); and what it sent, as (path, body)
@@ -122,7 +124,8 @@ def main(binary):
 
     others = {"/api/settings", "/api/stability", "/api/fans", "/api/alerts", "/api/gpu/desktop-mode", "/api/monitors", "/api/workspaces",
               "/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/nightlight", "/api/alerts", "/api/history?range=24h",
-              "/api/blackbox", "/api/report?days=30", "/api/diag", "/api/diag/logs", "/api/diag/crashes"}
+              "/api/blackbox", "/api/report?days=30", "/api/diag", "/api/diag/logs", "/api/diag/crashes",
+              "/api/processes", "/api/vibe", "/api/omega-agent", "/api/wipe-files", "/api/wipe-files/trash", "/api/wipe-files/leftovers", "/api/wipe-files/drives"}
     r, shot = run(binary, port)
     asked = {p for p, c in seen if c == 200 and p != "/"}
     failed += check("dashboard draws", r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000, r.stderr[-300:])
@@ -142,7 +145,9 @@ def main(binary):
              # phase 1d: the records
              "alerts": {"/api/alerts"}, "system": {"/api/system"}, "profiles": {"/api/profiles", "/api/settings"},
              "history": {"/api/history?range=24h", "/api/blackbox", "/api/blackbox/crashes"}, "report": {"/api/report?days=30"},
-             "diagnostics": {"/api/diag", "/api/diag/logs", "/api/diag/crashes"}}
+             "diagnostics": {"/api/diag", "/api/diag/logs", "/api/diag/crashes"},
+             # phase 1e: the tools
+             "processes": {"/api/processes"}, "vibe": {"/api/vibe"}, "omega-agent": {"/api/omega-agent"}}
     everything = set().union(*pages.values()) | {"/api/profiles", "/api/system", "/api/blackbox/crashes"}
     for page, wanted in pages.items():
         del seen[:]
@@ -160,7 +165,7 @@ def main(binary):
 
     # A page that isn't written yet opens its web page, and asks for nothing.
     del seen[:]
-    r, shot = run(binary, port, "--page", "processes")
+    r, shot = run(binary, port, "--page", "wipe")
     failed += check("page that isn't built yet", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-300:])
     failed += check("a page that isn't built asks for nothing", not [p for p, c in seen if p.startswith("/api")], str(seen))
 

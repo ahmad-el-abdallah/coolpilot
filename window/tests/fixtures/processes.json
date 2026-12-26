@@ -1,0 +1,8 @@
+{"processes": [
+ {"pid": 4211, "name": "firefox", "rss_kb": 1894400, "rss_gb": 1.81, "pct_mem": 12.0, "cmdline": "/usr/lib/firefox/firefox --new-window"},
+ {"pid": 1873, "name": "Hyprland", "rss_kb": 412000, "rss_gb": 0.39, "pct_mem": 2.6, "cmdline": "Hyprland"},
+ {"pid": 5120, "name": "code", "rss_kb": 988000, "rss_gb": 0.94, "pct_mem": 6.2, "cmdline": "/usr/share/code/code --type=renderer"},
+ {"pid": 912, "name": "python", "rss_kb": 61000, "rss_gb": 0.06, "pct_mem": 0.4, "cmdline": "/opt/coolpilot/venv/bin/python -m coolpilot"},
+ {"pid": 2301, "name": "coolpilot-window", "rss_kb": 88000, "rss_gb": 0.08, "pct_mem": 0.6, "cmdline": "coolpilot-window"}
+ ],
+ "swap": {"total_kb": 8388608, "used_kb": 1048576, "free_kb": 7340032, "total_gb": 8.0, "used_gb": 1.0, "free_gb": 7.0, "pct_used": 12.5}}

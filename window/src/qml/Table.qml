@@ -3,7 +3,7 @@ import QtQuick.Layouts
 
 // Rows of words under headings. `rows`: a list of rows, each a list of cells. A cell is a string, or
 // { text, badge: tone } for a small label, { text, link: true } for a button (says `linked(row, column)`),
-// { text, mono: true } or { text, tone: "bad" } for how it is written.
+// { text, elide: true } for one line cut short, { text, mono: true } or { text, tone: "bad" } for how it is written.
 ColumnLayout {
     id: table
     property var columns: []
@@ -42,15 +42,25 @@ ColumnLayout {
                 Layout.preferredWidth: (table.widths[col] || 1) * 100
                 Layout.minimumWidth: 0
                 Layout.alignment: Qt.AlignTop
-                implicitHeight: Math.max(words.visible ? words.implicitHeight : 0, badge.visible ? badge.implicitHeight : 0, link.visible ? link.implicitHeight : 0) + 12
+                implicitHeight: cell.c.elide ? oneLine.implicitHeight + 12 : Math.max(words.visible ? words.implicitHeight : 0, badge.visible ? badge.implicitHeight : 0, link.visible ? link.implicitHeight : 0) + 12
                 Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: theme.line }
                 Words {
                     id: words
-                    visible: cell.c.badge === undefined && !cell.c.link
+                    visible: cell.c.badge === undefined && !cell.c.link && !cell.c.elide
                     anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 6 }
                     text: cell.c.text
                     wrapMode: Text.Wrap; elide: Text.ElideNone
                     color: cell.c.tone === "bad" ? theme.bad : theme.foreground
+                    font.pixelSize: 13
+                    font.family: cell.c.mono ? monoFont : Qt.application.font.family
+                }
+                Words {
+                    id: oneLine
+                    visible: !!cell.c.elide
+                    anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 6 }
+                    text: cell.c.text
+                    wrapMode: Text.NoWrap; elide: Text.ElideRight
+                    color: theme.foreground
                     font.pixelSize: 13
                     font.family: cell.c.mono ? monoFont : Qt.application.font.family
                 }
