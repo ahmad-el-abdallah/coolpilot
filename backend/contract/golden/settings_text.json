@@ -1,0 +1,291 @@
+{
+ "charge_limit": {
+  "available": true,
+  "default": 100,
+  "group": "battery",
+  "help": "Stop charging at this level. 80% greatly extends battery life when plugged in often.",
+  "keywords": [
+   "battery",
+   "charge",
+   "limit",
+   "health",
+   "80"
+  ],
+  "kind": "int",
+  "label": "Battery charge limit",
+  "locked": false,
+  "max": 100,
+  "min": 20,
+  "unit": "%",
+  "value": 100
+ },
+ "cpu_boost": {
+  "available": true,
+  "default": true,
+  "group": "cpu",
+  "help": "Allow the CPU to run above its base clock (Precision Boost / Turbo Boost). Off = much cooler.",
+  "keywords": [
+   "turbo",
+   "boost",
+   "precision boost",
+   "turbo boost",
+   "frequency",
+   "ghz",
+   "heat"
+  ],
+  "kind": "bool",
+  "label": "CPU boost",
+  "locked": false,
+  "unit": "",
+  "value": true
+ },
+ "cpu_max_mhz": {
+  "available": true,
+  "default": 4553,
+  "group": "cpu",
+  "help": "Cap the CPU clock. Lower = less heat and power. Values above base need boost on.",
+  "keywords": [
+   "ghz",
+   "mhz",
+   "frequency",
+   "clock",
+   "limit",
+   "cap",
+   "underclock",
+   "speed"
+  ],
+  "kind": "int",
+  "label": "Max CPU frequency",
+  "locked": false,
+  "max": 4553,
+  "min": 411,
+  "unit": "MHz",
+  "value": 3100
+ },
+ "cpu_min_mhz": {
+  "available": true,
+  "default": 411,
+  "group": "cpu",
+  "help": "Lowest clock the CPU may idle at. Leave at minimum normally.",
+  "keywords": [
+   "ghz",
+   "mhz",
+   "frequency",
+   "idle"
+  ],
+  "kind": "int",
+  "label": "Min CPU frequency",
+  "locked": false,
+  "max": 4553,
+  "min": 411,
+  "unit": "MHz",
+  "value": 411
+ },
+ "epp": {
+  "available": true,
+  "choices": [
+   "default",
+   "performance",
+   "balance_performance",
+   "balance_power",
+   "power"
+  ],
+  "default": "balance_performance",
+  "group": "cpu",
+  "help": "Hint to the CPU on how aggressively to raise clocks. 'power' saves most energy/heat.",
+  "keywords": [
+   "epp",
+   "energy",
+   "efficiency",
+   "power saving",
+   "battery"
+  ],
+  "kind": "choice",
+  "label": "CPU energy preference",
+  "locked": false,
+  "unit": "",
+  "value": "balance_performance"
+ },
+ "gpu_dynamic_boost": {
+  "available": true,
+  "default": 25,
+  "group": "gpu",
+  "help": "Extra watts the NVIDIA GPU can borrow from the CPU budget.",
+  "keywords": [
+   "nvidia",
+   "rtx",
+   "dynamic boost",
+   "gpu power",
+   "watts"
+  ],
+  "kind": "int",
+  "label": "GPU Dynamic Boost",
+  "locked": false,
+  "max": 25,
+  "min": 5,
+  "unit": "W",
+  "value": 25
+ },
+ "gpu_temp_target": {
+  "available": true,
+  "default": 87,
+  "group": "gpu",
+  "help": "GPU slows down to stay under this temperature.",
+  "keywords": [
+   "nvidia",
+   "rtx",
+   "temperature",
+   "thermal",
+   "throttle"
+  ],
+  "kind": "int",
+  "label": "GPU temperature target",
+  "locked": false,
+  "max": 87,
+  "min": 75,
+  "unit": "°C",
+  "value": 87
+ },
+ "kbd_backlight": {
+  "available": true,
+  "group": "display",
+  "help": "Keyboard light level.",
+  "keywords": [
+   "keyboard",
+   "light",
+   "rgb",
+   "backlight"
+  ],
+  "kind": "int",
+  "label": "Keyboard backlight",
+  "locked": false,
+  "max": 3,
+  "min": 0,
+  "unit": "",
+  "value": 1
+ },
+ "panel_overdrive": {
+  "available": true,
+  "group": "display",
+  "help": "Faster pixel response on the internal screen (less ghosting).",
+  "keywords": [
+   "screen",
+   "display",
+   "overdrive",
+   "ghosting",
+   "response time"
+  ],
+  "kind": "bool",
+  "label": "Panel overdrive",
+  "locked": false,
+  "unit": "",
+  "value": true
+ },
+ "platform_profile": {
+  "available": true,
+  "choices": [
+   "quiet",
+   "balanced",
+   "performance"
+  ],
+  "default": "balanced",
+  "group": "power",
+  "help": "ASUS fan/power mode. Silent = cooler and slower. Same as Fn+F5.",
+  "keywords": [
+   "silent",
+   "quiet",
+   "low-power",
+   "balanced",
+   "performance",
+   "turbo",
+   "fn f5",
+   "mode",
+   "fan"
+  ],
+  "kind": "choice",
+  "label": "Performance mode",
+  "locked": false,
+  "unit": "",
+  "value": "balanced"
+ },
+ "ppt_pl1": {
+  "available": true,
+  "default": 80,
+  "group": "power",
+  "help": "Long-term CPU power limit. Lower = cooler, quieter, slower.",
+  "keywords": [
+   "tdp",
+   "watts",
+   "power limit",
+   "spl",
+   "ppt"
+  ],
+  "kind": "int",
+  "label": "CPU sustained power (PL1)",
+  "locked": false,
+  "max": 80,
+  "min": 15,
+  "unit": "W",
+  "value": 80
+ },
+ "ppt_pl2": {
+  "available": true,
+  "default": 80,
+  "group": "power",
+  "help": "Power allowed for short bursts (~2 min).",
+  "keywords": [
+   "tdp",
+   "watts",
+   "power limit",
+   "sppt",
+   "ppt",
+   "burst"
+  ],
+  "kind": "int",
+  "label": "CPU short boost power (PL2)",
+  "locked": false,
+  "max": 80,
+  "min": 35,
+  "unit": "W",
+  "value": 80
+ },
+ "ppt_pl3": {
+  "available": true,
+  "default": 80,
+  "group": "power",
+  "help": "Power allowed for very short spikes (seconds).",
+  "keywords": [
+   "tdp",
+   "watts",
+   "power limit",
+   "fppt",
+   "ppt",
+   "spike"
+  ],
+  "kind": "int",
+  "label": "CPU peak power (PL3)",
+  "locked": false,
+  "max": 80,
+  "min": 35,
+  "unit": "W",
+  "value": 80
+ },
+ "screen_brightness": {
+  "available": false,
+  "group": "display",
+  "help": "Internal display brightness.",
+  "keywords": [
+   "screen",
+   "brightness",
+   "display",
+   "dim"
+  ],
+  "kind": "int",
+  "label": "Screen brightness",
+  "locked": false,
+  "max": 100,
+  "min": 1,
+  "unit": "",
+  "value": null
+ }
+}

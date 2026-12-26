@@ -215,17 +215,17 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       **Wire format** (one JSON object per line each way, as the table says):
       `{"method": "POST", "path": "/api/fans/1", "body": {...}}` gets `{"status": 200, "body": {...}}`. A body that isn't JSON is sent
       as `"text"` and counts as no body, as Flask's `get_json(silent=True)` did. A connection may ask any number of times. A line over 1 MiB is
-      thrown away as it arrives and answered `413`; bad JSON is `400`. The socket file is open to everybody; the caller's user id
+      thrown away as it arrives and answered `413`; bad JSON is `400`. At most 64 connections are open (the next gets `503`), one that is silent for 120 s is closed, and a refused caller is answered at its first line or cut off after 5 s. The socket file is open to everybody; the caller's user id
       (`SO_PEERCRED`) decides: root and `COOLPILOT_USER` (else `SUDO_USER`, else whoever runs it) are answered, anybody else gets `403`.
       **Done:** the caller check, the settings whitelist (all 15 settings, same ranges, same messages), sensors, the NVIDIA readings (not
       while the card sleeps), fan curves (read, write, validate, reset), keyboard lighting, `config.json` (written beside and renamed).
-      **Tests:** `socket_allowlist.txt` holds the contract tests the C++ service must pass: **34**, of the 115 in the suite. Run it with
+      **Tests:** `socket_allowlist.txt` holds the contract tests the C++ service must pass: **36**, of the 117 in the suite. Run it with
       `COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD=service/build/coolpilotd pytest contract` (`development.md`). CI builds it on Arch
       with the address and undefined-behaviour checkers and runs the list. New for this step, written against Python first: `test_gpu.py`
       (fake `nvidia-smi`), `test_shapes.py` (every key and kind of value in `/api/settings`, `/api/sensors`, `/api/fans`, `/api/keyboard`
       against `golden/*.json`, so a service that passes the other tests can't break a page), `test_security_socket.py`.
-      Answers matched the Python service's on the fake machine key for key and value for value (only `15.0` against `15`: the window
-      doesn't tell them apart).
+      The words and values of `/api/settings` (`label`, `help`, `unit`, `keywords`, ranges, defaults) are held in `golden/settings_text.json`; the
+      sensor values were compared with the Python service once, by hand, and matched (only `15.0` against `15`: the window doesn't tell them apart).
       **Not yet in the C++ service, and where it goes:** after a performance-mode change the chosen fan mode is not put back (2c: it needs
       `fan_mode.enforce`); `charge_limit` doesn't end "100% once" (2c); `/api/fans/mode`, `/api/system`, `/api/status` (2c, 2d);
       "who decides" in the fan answer is always the fan mode (Stability mode is 2c); `apply_boot` and the keyboard replay at boot (2c).

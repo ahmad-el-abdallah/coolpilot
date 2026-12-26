@@ -5,6 +5,7 @@ Nothing here imports the service. The tree mirrors the ASUS TUF A15 the program 
 """
 import json
 import os
+import shutil
 import tempfile
 
 ROOT = tempfile.mkdtemp(prefix="coolpilot-contract-sysfs-")
@@ -13,6 +14,7 @@ DATA = tempfile.mkdtemp(prefix="coolpilot-contract-data-")
 DIAG = tempfile.mkdtemp(prefix="coolpilot-contract-diag-")
 BIN = tempfile.mkdtemp(prefix="coolpilot-contract-bin-")   # fake programs (nvidia-smi, docker, ...) go here, and this is the service's whole PATH
 RUN_USER = tempfile.mkdtemp(prefix="coolpilot-contract-run-")  # an empty /run/user: the service must never find the real desktop
+SERVICE_LOGS = tempfile.mkdtemp(prefix="coolpilot-contract-service-")  # what each service printed; kept for the whole run
 LOGS = tempfile.mkdtemp(prefix="coolpilot-contract-logs-")  # what the fake programs were asked
 
 ARM = "sys/class/firmware-attributes/asus-armoury/attributes"
@@ -113,7 +115,10 @@ def read(rel):
 
 
 def reset():
-    """A fresh machine: the tree rebuilt, the service's saved settings and history gone, no fake programs."""
+    """A fresh machine: the tree rebuilt from nothing (what an earlier test added is gone), the service's saved settings and history gone, no fake programs."""
+    for name in os.listdir(ROOT):
+        path = os.path.join(ROOT, name)
+        shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
     build()
     for folder in (CONF, DIAG, BIN, LOGS):
         for f in os.listdir(folder):

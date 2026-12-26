@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalSocket>
+#include <QTimer>
 #include <cstdio>
 #include <sys/socket.h>
 
@@ -23,6 +24,13 @@ QByteArray refusal(int status, const QString &message) { return line(status, QJs
 class Connection : public QObject {
 public:
     Connection(QLocalSocket *socket) : QObject(socket), socket_(socket) {
+        // a connection that says nothing for this long is closed (the window just connects again)
+        auto *idle = new QTimer(this);
+        idle->setSingleShot(true);
+        idle->setInterval(Server::IdleSeconds * 1000);
+        connect(idle, &QTimer::timeout, socket, &QLocalSocket::abort);
+        idle->start();
+        connect(socket, &QLocalSocket::readyRead, idle, qOverload<>(&QTimer::start));
         connect(socket, &QLocalSocket::readyRead, this, &Connection::onData);
         connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
     }
@@ -73,6 +81,7 @@ private:
 Server::Server(const QString &socketPath, uint allowedUser, QObject *parent) : QObject(parent), socketPath_(socketPath), allowedUser_(allowedUser) {
     // everybody may connect; who may *talk* is decided by the caller's user id below
     server_.setSocketOptions(QLocalServer::WorldAccessOption);
+    server_.setListenBacklogSize(128);
     connect(&server_, &QLocalServer::newConnection, this, &Server::accept);
 }
 
@@ -92,7 +101,8 @@ void Server::accept() {
         socklen_t len = sizeof cred;
         const bool known = ::getsockopt(static_cast<int>(s->socketDescriptor()), SOL_SOCKET, SO_PEERCRED, &cred, &len) == 0;
         if (!known || (cred.uid != 0 && cred.uid != allowedUser_)) {
-            // answer every line it sends with 403, so the caller learns why
+            // answer the first line with 403 so the caller learns why; one that sends nothing is cut off after a few seconds
+            QTimer::singleShot(Server::RefusedSeconds * 1000, s, &QLocalSocket::abort);
             connect(s, &QLocalSocket::readyRead, s, [s] {
                 s->readAll();
                 s->write(refusal(403, QStringLiteral("not allowed: this service only answers root and the user CoolPilot was installed for")));
@@ -101,6 +111,14 @@ void Server::accept() {
             connect(s, &QLocalSocket::disconnected, s, &QObject::deleteLater);
             continue;
         }
+        if (open_ >= MaxConnections) {
+            s->write(refusal(503, QStringLiteral("too many connections")));
+            s->disconnectFromServer();
+            connect(s, &QLocalSocket::disconnected, s, &QObject::deleteLater);
+            continue;
+        }
+        ++open_;
+        connect(s, &QObject::destroyed, this, [this] { --open_; });
         new Connection(s);
     }
 }

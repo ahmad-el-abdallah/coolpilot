@@ -63,3 +63,14 @@ def test_answer_has_the_shape_the_window_reads(client, name):
     with open(file) as f:
         want = json.load(f)
     assert differences(want, got) == []
+
+
+def test_the_words_and_values_of_the_settings_are_unchanged(client):
+    """The window shows `label`, `help` and `unit` and Ctrl+K searches `keywords`: those, and every value, on the fake machine, as the Python service had them."""
+    got = {s["key"]: s for s in client.get("/api/settings").get_json()}
+    with open(os.path.join(GOLDEN, "settings_text.json")) as f:
+        want = json.load(f)
+    assert sorted(got) == sorted(want)
+    for key, fields in want.items():
+        for name, value in fields.items():
+            assert got[key].get(name) == value, (key, name)

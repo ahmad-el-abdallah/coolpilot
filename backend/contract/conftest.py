@@ -145,7 +145,7 @@ class Running:
         self.port = free_port()
         env = service_environment(self.port)
         env.update(overrides or {})
-        self.log = open(os.path.join(faketree.LOGS, f"service-{self.port}.log"), "w")
+        self.log = open(os.path.join(faketree.SERVICE_LOGS, f"service-{self.port}.log"), "w")
         self.proc = subprocess.Popen(service_command(), env=env, cwd=BACKEND, stdout=self.log, stderr=subprocess.STDOUT)
         self.client = SocketClient(env["COOLPILOT_SOCKET"], self.port) if SOCKET_MODE else Client(self.port)
         deadline = time.time() + 20
@@ -232,3 +232,14 @@ def pytest_collection_modifyitems(config, items):
         (keep if ok else drop).append(item)
     items[:] = keep
     config.hook.pytest_deselected(items=drop)
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """When something failed, show what the services printed (a crash or a sanitizer report is only there)."""
+    if exitstatus == 0:
+        return
+    for name in sorted(os.listdir(faketree.SERVICE_LOGS)):
+        with open(os.path.join(faketree.SERVICE_LOGS, name), errors="replace") as f:
+            tail = f.read()[-1500:]
+        if tail.strip():
+            print(f"\n--- {name} (the end) ---\n{tail}")

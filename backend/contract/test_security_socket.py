@@ -62,3 +62,28 @@ def test_somebody_else_is_refused(start_service):
     other = start_service({"COOLPILOT_USER": "nobody"})
     r = other.client.get("/api/settings")
     assert r.status_code == 403 and r.get_json()["error"]
+
+
+def test_a_caller_that_says_nothing_does_not_hold_the_service(client):
+    """Many silent connections are served as long as there is room; past the cap the next one is told so (503) and the others are not hurt."""
+    held = []
+    try:
+        for _ in range(70):
+            s = socket.socket(socket.AF_UNIX)
+            s.settimeout(5)
+            s.connect(client.path)
+            held.append(s)
+        busy = 0
+        for s in held[-6:]:
+            s.settimeout(0.5)
+            try:
+                data = s.recv(4096)       # past the cap the service says so without being asked, then hangs up
+            except socket.timeout:
+                continue
+            if data and json.loads(data)["status"] == 503:
+                busy += 1
+        assert busy >= 1
+    finally:
+        for s in held:
+            s.close()
+    assert client.get("/api/settings").status_code == 200
