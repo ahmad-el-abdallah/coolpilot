@@ -1,4 +1,5 @@
 #include "client.h"
+#include "usertools.h"
 
 #include <QJsonArray>
 #include <QLocalSocket>
@@ -109,6 +110,23 @@ void Client::sendSocket(const QByteArray &method, const QString &path, const QBy
 }
 
 void Client::send(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context, const Done &done, int timeoutMs, bool again) {
+    // Vibe, Omo Agent and Wipe files act as the user, so the window does them itself (src/tools/); the service doesn't serve them
+    {
+        QPointer<QObject> alive(context);
+        const QJsonDocument parsed = QJsonDocument::fromJson(body);
+        const QJsonValue value = parsed.isObject() ? QJsonValue(parsed.object()) : QJsonValue(QJsonValue::Null);
+        if (usertools::handle(QString::fromLatin1(method), path, value, [alive, done](const usertools::Reply &r) {
+                if (!alive)
+                    return;
+                if (r.status >= 400) {
+                    const QString text = r.body.toObject().value(QStringLiteral("error")).toString();
+                    done({}, text.isEmpty() ? QStringLiteral("HTTP %1").arg(r.status) : text);
+                    return;
+                }
+                done(r.body, {});
+            }))
+            return;
+    }
     if (!m_socket.isEmpty()) {
         sendSocket(method, path, body, context, done, timeoutMs);
         return;

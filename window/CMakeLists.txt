@@ -15,8 +15,22 @@ endif()
 # 6.4 is what Debian 12 and Ubuntu 24.04 ship.
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Svg Network DBus)
 
+# What the service used to do for the user's own programs (Vibe, Omo Agent, Wipe files): built once, used by the window and by coolpilot-tools
+file(GLOB tools_sources CONFIGURE_DEPENDS src/tools/*.cpp src/tools/*.h)
+add_library(usertools STATIC ${tools_sources})
+target_include_directories(usertools PUBLIC src/tools)
+target_link_libraries(usertools PUBLIC Qt6::Core)
+target_compile_options(usertools PRIVATE -Wall -Wextra)
+target_compile_definitions(usertools PRIVATE QT_NO_CAST_FROM_BYTEARRAY)
+
+# Not installed: the contract tests ask the same routes of the Python service and of this one (see tools/main.cpp)
+add_executable(coolpilot-tools tools/main.cpp)
+target_link_libraries(coolpilot-tools PRIVATE usertools Qt6::Network)
+target_compile_options(coolpilot-tools PRIVATE -Wall -Wextra)
+
 file(GLOB window_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 add_executable(coolpilot-window ${window_sources})
+target_link_libraries(coolpilot-window PRIVATE usertools)
 target_link_libraries(coolpilot-window PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::Network Qt6::DBus)
 target_compile_options(coolpilot-window PRIVATE -Wall -Wextra)
 target_compile_definitions(coolpilot-window PRIVATE WINDOW_VERSION="${PROJECT_VERSION}" QT_NO_CAST_FROM_BYTEARRAY)

@@ -113,6 +113,14 @@ def service_command():
     return shlex.split(cmd) if cmd else [sys.executable, "-m", "coolpilot"]
 
 
+def tools_command(path):
+    """The window's own routes (Vibe, Omo Agent, Wipe files) are not the service's: on the socket a test file that sets USES_TOOLS = True talks to coolpilot-tools instead."""
+    cmd = os.environ.get("COOLPILOT_CONTRACT_TOOLS_CMD")
+    if not cmd:
+        pytest.fail("on the socket these tests need coolpilot-tools: build window/ and set COOLPILOT_CONTRACT_TOOLS_CMD=<path to it>")
+    return shlex.split(cmd) + ["--socket", path]
+
+
 def socket_path(port):
     return os.path.join(faketree.RUN_USER, f"coolpilot-{port}.sock")
 
@@ -143,12 +151,12 @@ def service_environment(port):
 
 class Running:
     """A started service: `client` talks to it, `kill()` ends it the hard way (no clean shutdown), `stop()` the normal way."""
-    def __init__(self, overrides=None):
+    def __init__(self, overrides=None, tools=False):
         self.port = free_port()
         env = service_environment(self.port)
         env.update(overrides or {})
         self.log = open(os.path.join(faketree.SERVICE_LOGS, f"service-{self.port}.log"), "w")
-        self.proc = subprocess.Popen(service_command(), env=env, cwd=BACKEND, stdout=self.log, stderr=subprocess.STDOUT)
+        self.proc = subprocess.Popen(tools_command(env["COOLPILOT_SOCKET"]) if tools and SOCKET_MODE else service_command(), env=env, cwd=BACKEND, stdout=self.log, stderr=subprocess.STDOUT)
         self.client = SocketClient(env["COOLPILOT_SOCKET"], self.port) if SOCKET_MODE else Client(self.port)
         deadline = time.time() + 20
         while time.time() < deadline:
@@ -178,19 +186,19 @@ class Running:
 def service(request):
     """One service for each test file, on a free port, on the fake machine. A file can set SERVICE_ENV = {...} to change its environment."""
     faketree.reset()
-    running = Running(getattr(request.module, "SERVICE_ENV", None))
+    running = Running(getattr(request.module, "SERVICE_ENV", None), tools=getattr(request.module, "USES_TOOLS", False))
     running.client.running = running
     yield running.client
     running.stop()
 
 
 @pytest.fixture
-def start_service():
+def start_service(request):
     """Starts another service (for a restart, or after a kill); stopped at the end of the test."""
     started = []
 
     def start(overrides=None):
-        r = Running(overrides)
+        r = Running(overrides, tools=getattr(request.module, "USES_TOOLS", False))
         started.append(r)
         return r
     yield start

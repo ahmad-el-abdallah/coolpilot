@@ -127,7 +127,7 @@ def run(binary, port, *extra, env_more=None):
     env = {k: v for k, v in os.environ.items() if k not in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY", "__EGL_VENDOR_LIBRARY_FILENAMES", "__GLX_VENDOR_LIBRARY_NAME")}
     # No desktop is touched: no session bus, no compositor, and the CPU draws (a CI container has no GPU).
     env.update(DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", QT_QUICK_BACKEND="software", QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1", OMARCHY_LOOK_SCREENSHOT=shot,
-               OMARCHY_LOOK_SIZE="1280x900", OMARCHY_LOOK_DELAY_MS="2500", XDG_CONFIG_HOME=tempfile.mkdtemp())
+               OMARCHY_LOOK_SIZE="1280x900", OMARCHY_LOOK_DELAY_MS="2500", XDG_CONFIG_HOME=tempfile.mkdtemp(), COOLPILOT_VIBE_HOME=tempfile.mkdtemp())
     env.update(env_more or {})
     where = ["--socket", port] if isinstance(port, str) else ["--port", str(port)]
     r = subprocess.run([binary, *where, *extra], env=env, capture_output=True, text=True, timeout=60)
@@ -177,7 +177,7 @@ def main(binary):
              "history": {"/api/history?range=24h", "/api/blackbox", "/api/blackbox/crashes"}, "report": {"/api/report?days=30"},
              "diagnostics": {"/api/diag", "/api/diag/logs", "/api/diag/crashes"},
              # phase 1e: the tools
-             "processes": {"/api/processes"}, "vibe": {"/api/vibe"}, "omega-agent": {"/api/omega-agent"},
+             "processes": {"/api/processes"}, "vibe": set(), "omega-agent": {"/api/omega-agent"},
              "wipe": {"/api/wipe-files", "/api/wipe-files/trash", "/api/wipe-files/leftovers"},
              # no stats on the first tab: they are only asked for while the Resources tab or a drawer is open
              "docker": {"/api/docker/available", "/api/docker/daemon/status", "/api/docker/containers"}}
