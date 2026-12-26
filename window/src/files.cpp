@@ -5,7 +5,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QPageLayout>
+#include <QPageSize>
+#include <QPdfWriter>
 #include <QStandardPaths>
+#include <QTextDocument>
 #include <QVariantMap>
 
 static constexpr qint64 kMaxBytes = 256 * 1024;
@@ -22,14 +26,39 @@ QVariantMap Files::read(const QString &path) const {
     return {{QStringLiteral("text"), QString::fromUtf8(f.readAll())}, {QStringLiteral("path"), p}};
 }
 
-QVariantMap Files::saveDownload(const QString &name, const QString &text) const {
+// A free name for `name` in the Downloads folder.
+static QString downloadPath(const QString &name, QString *folder) {
     QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     if (dir.isEmpty()) dir = QDir::homePath();
     QDir().mkpath(dir);
+    *folder = dir;
     const QFileInfo base(name);
     QString path = dir + QLatin1Char('/') + base.fileName();
     for (int n = 1; QFileInfo::exists(path); ++n)
         path = dir + QLatin1Char('/') + base.completeBaseName() + QStringLiteral(" (%1).").arg(n) + base.suffix();
+    return path;
+}
+
+QVariantMap Files::savePdf(const QString &name, const QString &html) const {
+    QString dir;
+    const QString path = downloadPath(name, &dir);
+    {
+        QPdfWriter pdf(path);
+        pdf.setPageSize(QPageSize(QPageSize::A4));
+        pdf.setPageMargins(QMarginsF(16, 16, 16, 16), QPageLayout::Millimeter);
+        pdf.setTitle(QFileInfo(name).completeBaseName());
+        QTextDocument doc;
+        doc.setHtml(html);
+        doc.print(&pdf);
+    }
+    if (!QFileInfo(path).isFile() || QFileInfo(path).size() == 0)
+        return {{QStringLiteral("error"), QStringLiteral("Couldn't save into %1").arg(dir)}};
+    return {{QStringLiteral("path"), path}};
+}
+
+QVariantMap Files::saveDownload(const QString &name, const QString &text) const {
+    QString dir;
+    const QString path = downloadPath(name, &dir);
     QFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::NewOnly) || f.write(text.toUtf8()) < 0)
         return {{QStringLiteral("error"), QStringLiteral("Couldn't save into %1").arg(dir)}};

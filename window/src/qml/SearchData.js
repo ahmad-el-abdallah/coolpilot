@@ -58,6 +58,7 @@ function extras() {
     items.push(go("backup", "Export or import settings (backup)", "Profiles & backup", "backup restore export import file save reinstall distro", "profiles", "backup"))
     items.push(go("alerts-test", "Send a test alert", "Alerts", "notification desktop popup test", "alerts"))
     items.push(act("a-alerts-on", "Turn desktop alerts on", "notifications enable", "POST", "/alerts", { enabled: true }, "Desktop alerts on"))
+    items.push(act("a-alerts-clear", "Clear recent alerts", "notifications history delete remove", "DELETE", "/alerts/recent", {}, "Recent alerts cleared"))
     items.push(act("a-alerts-off", "Turn desktop alerts off", "notifications disable mute silence", "POST", "/alerts", { enabled: false }, "Desktop alerts off"))
     items.push(go("crash-test", "Run a crash test", "Diagnostics", "stress test freeze cpu ram gpu", "diagnostics"))
     items.push(go("processes-page", "Memory processes & clean RAM", "Processes", "memory ram process top htop clean drop caches free", "processes"))

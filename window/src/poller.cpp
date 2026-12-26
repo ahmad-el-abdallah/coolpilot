@@ -19,6 +19,22 @@ void Poller::setActive(bool active) {
     update();
 }
 
+void Poller::setPath(const QString &path) {
+    if (path == m_path)
+        return;
+    m_path = path;
+    ++m_generation;
+    m_busy = false;
+    if (m_loaded || m_data.isValid()) {
+        m_data = QVariant();
+        m_loaded = false;
+        emit dataChanged();
+    }
+    emit pathChanged();
+    if (m_running)
+        refresh();
+}
+
 void Poller::update() {
     const bool run = m_active && client->seen() && !m_path.isEmpty();
     if (run == m_running)
@@ -36,7 +52,10 @@ void Poller::refresh() {
     if (m_busy || m_path.isEmpty())
         return;
     m_busy = true;
-    client->get(m_path, this, [this](const QJsonValue &data, const QString &error) {
+    const int generation = m_generation;
+    client->get(m_path, this, [this, generation](const QJsonValue &data, const QString &error) {
+        if (generation != m_generation)
+            return; // the question was for an address that has been changed since
         m_busy = false;
         if (error.isEmpty()) {
             m_data = data.toVariant();

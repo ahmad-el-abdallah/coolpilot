@@ -23,9 +23,6 @@ ANSWERS = {
                      "battery": {"percent": 80, "status": "Full", "volts": 15.2, "watts": 11.2, "ac": True, "health": 93},
                      "gpu": {"present": True, "state": "active", "name": "Test GPU", "temp": 47, "watts": 11.8, "usage": 3, "pstate": "P8"},
                      "profile": "balanced"},
-    "/api/profiles": {"profiles": [], "config": {"stability_on": True, "active_profile": "Stability"}},
-    "/api/system": {"conflicts": [{"unit": "tlp.service", "what": "manages CPU boost"}]},
-    "/api/blackbox/crashes": {"crashes": [{"boot": "b1", "start": NOW - 4000, "end": NOW - 3600, "minutes": 7, "recorded": True, "summary": {}}], "seen": None},
     "/api/battery/full-once": {"available": True, "active": False, "since": None, "until": None, "back_to": 80, "percent": 80, "last": None},
 }
 # Answers copied from the demo server (backend/tests/demo_server.py), so the pages get the real shapes.
@@ -33,12 +30,15 @@ FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 for name, path in (("settings", "/api/settings"), ("stability", "/api/stability"), ("fans", "/api/fans"), ("alerts", "/api/alerts"),
                    ("gpu-desktop-mode", "/api/gpu/desktop-mode"), ("monitors", "/api/monitors"), ("workspaces", "/api/workspaces"),
                    ("pointer", "/api/pointer"), ("pointer-input-lua", "/api/pointer/input-lua"), ("keyboard", "/api/keyboard"),
-                   ("nightlight", "/api/nightlight")):
+                   ("nightlight", "/api/nightlight"), ("profiles", "/api/profiles"), ("system", "/api/system"), ("blackbox", "/api/blackbox"),
+                   ("blackbox-crashes", "/api/blackbox/crashes"), ("history-24h", "/api/history?range=24h"), ("report-30", "/api/report?days=30"),
+                   ("diag", "/api/diag"), ("diag-logs", "/api/diag/logs"), ("diag-crashes", "/api/diag/crashes")):
     with open(os.path.join(FIXTURES, name + ".json")) as f:
         ANSWERS[path] = json.load(f)
 # what the window asked for, as (path, status); and what it sent, as (path, body)
 seen = []
 posted = []
+deleted = []
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -66,6 +66,18 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if length else b""
         ok = self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}" and self.headers.get("X-CoolPilot-Token") == "t0k"
         posted.append((self.path, json.loads(raw or b"{}")))
+        body = json.dumps({"ok": True} if ok else {"error": "host not allowed"}).encode()
+        self.send_response(200 if ok else 403)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except OSError:
+            pass
+
+    def do_DELETE(self):
+        ok = self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}" and self.headers.get("X-CoolPilot-Token") == "t0k"
+        deleted.append(self.path)
         body = json.dumps({"ok": True} if ok else {"error": "host not allowed"}).encode()
         self.send_response(200 if ok else 403)
         self.send_header("Content-Length", str(len(body)))
@@ -109,7 +121,8 @@ def main(binary):
     failed = 0
 
     others = {"/api/settings", "/api/stability", "/api/fans", "/api/alerts", "/api/gpu/desktop-mode", "/api/monitors", "/api/workspaces",
-              "/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/nightlight"}
+              "/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/nightlight", "/api/alerts", "/api/history?range=24h",
+              "/api/blackbox", "/api/report?days=30", "/api/diag", "/api/diag/logs", "/api/diag/crashes"}
     r, shot = run(binary, port)
     asked = {p for p, c in seen if c == 200 and p != "/"}
     failed += check("dashboard draws", r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000, r.stderr[-300:])
@@ -125,7 +138,11 @@ def main(binary):
              "stability": {"/api/sensors", "/api/stability"},
              # phase 1c: the desktop pages
              "displays": {"/api/monitors"}, "workspaces": {"/api/workspaces"}, "nightlight": {"/api/nightlight"},
-             "input": {"/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/settings"}}
+             "input": {"/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/settings"},
+             # phase 1d: the records
+             "alerts": {"/api/alerts"}, "system": {"/api/system"}, "profiles": {"/api/profiles", "/api/settings"},
+             "history": {"/api/history?range=24h", "/api/blackbox", "/api/blackbox/crashes"}, "report": {"/api/report?days=30"},
+             "diagnostics": {"/api/diag", "/api/diag/logs", "/api/diag/crashes"}}
     everything = set().union(*pages.values()) | {"/api/profiles", "/api/system", "/api/blackbox/crashes"}
     for page, wanted in pages.items():
         del seen[:]
@@ -143,12 +160,12 @@ def main(binary):
 
     # A page that isn't written yet opens its web page, and asks for nothing.
     del seen[:]
-    r, shot = run(binary, port, "--page", "history")
+    r, shot = run(binary, port, "--page", "processes")
     failed += check("page that isn't built yet", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-300:])
     failed += check("a page that isn't built asks for nothing", not [p for p, c in seen if p.startswith("/api")], str(seen))
 
     # Opening pages one after the other (and back) loads and drops them without a warning.
-    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TOUR": "stability,power,displays,input,workspaces,nightlight,fans,gpu,battery,dashboard,fans", "OMARCHY_LOOK_DELAY_MS": "14500"})
+    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TOUR": "stability,power,displays,input,workspaces,nightlight,history,report,diagnostics,alerts,profiles,system,fans", "OMARCHY_LOOK_DELAY_MS": "19000"})
     failed += check("pages come and go without warnings", "page=fans" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-400:])
 
     # "/" opens the search; a setting found there takes you to its page, an action does what it says.
@@ -157,6 +174,11 @@ def main(binary):
     failed += check("search finds a setting and opens its page", "page=power" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-300:])
     r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/touchpad speed\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
     failed += check("search finds a pointer speed and opens Input", "page=input" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-300:])
+    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/backup\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
+    failed += check("search finds Backup and opens Profiles", "page=profiles" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-300:])
+    del deleted[:]
+    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/clear recent alerts\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
+    failed += check("search can send a DELETE", deleted == ["/api/alerts/recent"] and not warnings(r.stderr), f"{deleted} {r.stderr[-300:]}")
     del posted[:]
     r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/turn stability mode off\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
     failed += check("search runs an action", ("/api/stability", {"enabled": False}) in posted and not warnings(r.stderr), f"{posted} {r.stderr[-300:]}")

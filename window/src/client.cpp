@@ -66,7 +66,9 @@ void Client::send(const QByteArray &method, const QString &path, const QByteArra
         request.setTransferTimeout(timeoutMs);
         if (method == "POST")
             request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-        QNetworkReply *reply = method == "POST" ? m_network.post(request, body) : m_network.get(request);
+        QNetworkReply *reply = method == "POST"     ? m_network.post(request, body)
+                               : method == "DELETE" ? m_network.deleteResource(request)
+                                                    : m_network.get(request);
         connect(reply, &QNetworkReply::finished, this, [=, this] {
             reply->deleteLater();
             if (!alive)
@@ -101,6 +103,8 @@ void Client::call(QObject *owner, const QString &method, const QString &path, co
     };
     if (method == QLatin1String("POST"))
         post(path, QJsonObject::fromVariantMap(body.toMap()), owner, finish);
+    else if (method == QLatin1String("DELETE"))
+        send("DELETE", path, {}, owner, finish, 10000, false);
     else
         get(path, owner, finish);
 }

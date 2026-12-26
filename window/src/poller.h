@@ -11,7 +11,7 @@ class Client;
 // question is still open, and it asks at once when it becomes allowed to.
 class Poller : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QString path MEMBER m_path NOTIFY pathChanged)
+    Q_PROPERTY(QString path READ path WRITE setPath NOTIFY pathChanged)
     Q_PROPERTY(int interval MEMBER m_interval NOTIFY intervalChanged)
     Q_PROPERTY(bool active MEMBER m_active WRITE setActive NOTIFY activeChanged)
     Q_PROPERTY(QVariant data READ data NOTIFY dataChanged)
@@ -24,6 +24,9 @@ public:
     QVariant data() const { return m_data; }
     QString error() const { return m_error; }
     bool loaded() const { return m_loaded; }
+    QString path() const { return m_path; }
+    // A new address starts again: the old answer is dropped, and so is a reply to the old question still on its way.
+    void setPath(const QString &path);
     void setActive(bool active);
     // Ask now (not while an earlier question is open). The answer can also be set from outside, for
     // pages that get the new state back from what they post.
@@ -46,6 +49,7 @@ private:
     bool m_running = false;
     bool m_loaded = false;
     bool m_busy = false;
+    int m_generation = 0; // counts address changes
     QVariant m_data;
     QString m_error;
     QTimer m_timer;

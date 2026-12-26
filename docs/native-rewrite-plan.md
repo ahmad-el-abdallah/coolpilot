@@ -15,7 +15,7 @@ Measured on the FA507NVR, 2026-12-26. CPU is in percent of **one** core.
 | `coolpilot bar` (status bar, every 5 s) | always | 1.2% CPU: each run starts Python, 62 ms of CPU. **Now 0.16%** (7.8 ms, measured through the `coolpilot` wrapper the bar calls), done in phase 0 | 0.2% |
 | Service, CPU | always | 0.9% | under 0.4% |
 | Service, memory | always | 54 MB (RSS) | under 20 MB (RSS) |
-| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 89 MB** after opening the pages of phases 1a to 1c, worst page open (70 MB with only the Dashboard; 57 MB with `QT_QUICK_BACKEND=software` earlier) | under 100 MB |
+| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 86–89 MB** after opening the pages of phases 1a to 1d, worst page open (70 MB with only the Dashboard; 57 MB with `QT_QUICK_BACKEND=software` earlier) | under 100 MB |
 | Window, CPU on the Dashboard | while open | 2%. **Now 0.3%**, and 0 while hidden | under 1% |
 | Service, extra CPU for the Dashboard | while open | 1.9%: 28 ms per `/api/sensors`, every 1.5 s. Measured again with the new window: 2.1%, back to idle when the window is hidden | under 0.5% (phase 2) |
 | Installed size | on disk | 27 MB, plus WebKitGTK (137 MB) | under 10 MB, plus Qt |
@@ -150,7 +150,20 @@ Talks to `127.0.0.1:8787` through one class (`Client`), which later switches to 
       (11 in one tour); QtQuickTest covers the placement rules, a drag inside a scrolling page (display and fan curve), `Select`, `TimeField`
       and a slider that only fills in a draft. Not yet checked: real clicks on the laptop (Apply on Displays moves the real screens), Hyprland,
       Qt 6.4.
-- [ ] **1d. Records:** History (charts), Alerts, Profiles & backup, Repair report (PDF), Crash diagnostics, System.
+- [x] **1d. Records:** History (black box card, crash cards that build their charts only when opened, 6 h to 90 days of temperatures, battery power and
+      fans with a pointer crosshair and a "show as table" list), Alerts, Profiles & backup, Repair report, Crash diagnostics (tests, the laptop-top
+      pad, logs), System (warranty form). New shared parts: `LineChart` (one path per line, nothing moving), `Chart.js` (axis steps, gaps where the
+      laptop was off), `Table`, `Console`, `Field`, `Chip`, `CrashCard`, and `Report.js`. **Choices to know about:** the report's "Print / Save as PDF"
+      is now **"Save as PDF"** (Qt lays the same words out on A4 with `QPdfWriter`, in QtGui, so no print module and no dialog; saved into Downloads)
+      next to "Download as HTML"; backups are exported into Downloads and imported by typing the path (like the Hyprland input.lua).
+      The client now sends `DELETE` (it silently became a `GET` before: Alerts "Clear" and deleting a profile would have done nothing), and a
+      `Poller` whose address changes drops the old answer and asks again at once (the History range and the report length).
+      Search gained "Clear recent alerts" (it also tests `DELETE`).
+      **Measured (hidden Sway, real service): 83 MB with History or the report open, 86 MB ending on Stability (still the heaviest page).**
+      Tests: each page loads without a warning and asks for exactly its own endpoints, `/backup` finds Profiles, search can send a `DELETE`,
+      a 14-page tour; QtQuickTest covers the axis steps, line gaps, stability bands, and that the report holds the serial and the left-out note
+      and escapes what it prints. I opened the saved PDF (two pages, tables intact). Not yet checked: real clicks on the laptop, Hyprland, Qt 6.4.
+      **Found on the way:** `stability.json` is git-ignored, so the 1b fixture never reached CI; fixed in 1c.
 - [ ] **1e. Tools:** Processes, Docker (6 tabs and the detail drawer), Wipe files, Set up Vibe, Omo Agent.
 - [ ] `coolpilot open` starts the native window. The web page still works next to it.
 

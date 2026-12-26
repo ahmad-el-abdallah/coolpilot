@@ -14,6 +14,9 @@ public:
     Q_INVOKABLE QVariantMap read(const QString &path) const;
     // Saves `text` as `name` in Downloads (never over a file already there) and returns {path} or {error}.
     Q_INVOKABLE QVariantMap saveDownload(const QString &name, const QString &text) const;
+    // Lays `html` out on A4 pages and saves it as a PDF named `name` in Downloads (never over a file already there).
+    // Returns {path} or {error}. Only the HTML that Qt's text engine knows: tables and simple styles.
+    Q_INVOKABLE QVariantMap savePdf(const QString &name, const QString &html) const;
     // Puts text on the clipboard.
     Q_INVOKABLE void copy(const QString &text) const;
 };

@@ -5,7 +5,7 @@ Rectangle {
     id: badge
     property string text
     property string tone
-    readonly property color tint: tone === "good" ? theme.good : tone === "warn" ? theme.warning : tone === "info" ? theme.accent : theme.dim
+    readonly property color tint: tone === "good" ? theme.good : tone === "bad" ? theme.bad : tone === "warn" ? theme.warning : tone === "info" ? theme.accent : theme.dim
     implicitWidth: label.implicitWidth + 14
     implicitHeight: 20
     radius: 5 * theme.round

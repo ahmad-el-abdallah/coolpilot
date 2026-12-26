@@ -36,10 +36,12 @@ ApplicationWindow {
     // Which pages are written in this window; the others open their web page for now.
     readonly property var nativePages: ({ dashboard: "DashboardPage.qml", stability: "StabilityPage.qml", power: "PowerPage.qml",
                                           fans: "FansPage.qml", gpu: "GpuPage.qml", battery: "BatteryPage.qml",
-                                          displays: "DisplaysPage.qml", input: "InputPage.qml", workspaces: "WorkspacesPage.qml", nightlight: "NightLightPage.qml" })
+                                          displays: "DisplaysPage.qml", input: "InputPage.qml", workspaces: "WorkspacesPage.qml", nightlight: "NightLightPage.qml",
+                                          history: "HistoryPage.qml", alerts: "AlertsPage.qml", profiles: "ProfilesPage.qml", report: "RepairReportPage.qml",
+                                          diagnostics: "DiagnosticsPage.qml", system: "SystemPage.qml" })
     // Pages that show the live sensors, and pages that show the laptop's settings: only these ask for them.
     readonly property var sensorPages: ["stability", "power", "fans", "gpu", "battery"]
-    readonly property var settingPages: ["power", "gpu", "battery", "input"]   // input: its keyboard backlight
+    readonly property var settingPages: ["power", "gpu", "battery", "input", "profiles"]   // input: its keyboard backlight; profiles: the names of what they set
     property string anchor
     property int anchorTries: 0
 
