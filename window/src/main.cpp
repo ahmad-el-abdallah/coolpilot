@@ -23,6 +23,7 @@
 
 #include "client.h"
 #include "dashboard.h"
+#include "files.h"
 #include "poller.h"
 #include "icons.h"
 #include "theme.h"
@@ -180,6 +181,8 @@ int main(int argc, char *argv[]) {
     QQmlContext *context = engine.rootContext();
     context->setContextProperty(QStringLiteral("theme"), &theme);
     context->setContextProperty(QStringLiteral("client"), &client);
+    Files files;
+    context->setContextProperty(QStringLiteral("files"), &files);
     context->setContextProperty(QStringLiteral("dash"), &dashboard);
     context->setContextProperty(QStringLiteral("monoFont"), mono);
     context->setContextProperty(QStringLiteral("startPage"), page);

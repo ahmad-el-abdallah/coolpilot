@@ -24,7 +24,7 @@ ColumnLayout {
     function settled() { sent = NaN }
     function snapBack() { slider.value = root.value; sent = NaN }
     function commit() {
-        if (slider.value === root.value || slider.value === sent) return
+        if (Math.abs(slider.value - root.value) < root.stepSize / 1000 || slider.value === sent) return
         sent = slider.value
         committed(slider.value)
     }

@@ -15,7 +15,7 @@ Measured on the FA507NVR, 2026-12-26. CPU is in percent of **one** core.
 | `coolpilot bar` (status bar, every 5 s) | always | 1.2% CPU: each run starts Python, 62 ms of CPU. **Now 0.16%** (7.8 ms, measured through the `coolpilot` wrapper the bar calls), done in phase 0 | 0.2% |
 | Service, CPU | always | 0.9% | under 0.4% |
 | Service, memory | always | 54 MB (RSS) | under 20 MB (RSS) |
-| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 91 MB** after opening every page of phases 1a and 1b (74 MB with only the Dashboard; 57 MB with `QT_QUICK_BACKEND=software`) | under 100 MB |
+| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 84 MB** after opening every page of phases 1a to 1c (70 MB with only the Dashboard; 57 MB with `QT_QUICK_BACKEND=software` earlier) | under 100 MB |
 | Window, CPU on the Dashboard | while open | 2%. **Now 0.3%**, and 0 while hidden | under 1% |
 | Service, extra CPU for the Dashboard | while open | 1.9%: 28 ms per `/api/sensors`, every 1.5 s. Measured again with the new window: 2.1%, back to idle when the window is hidden | under 0.5% (phase 2) |
 | Installed size | on disk | 27 MB, plus WebKitGTK (137 MB) | under 10 MB, plus Qt |
@@ -136,7 +136,20 @@ Talks to `127.0.0.1:8787` through one class (`Client`), which later switches to 
       Tests: each page loads without a warning and asks for exactly its own endpoints (fixtures copied from the demo server), `/` finds
       a setting and opens its page, an action posts what it says, pages come and go, and `window/tests/run-qml.sh` drags the slider and
       the fan curve with the mouse and the keyboard (QtQuickTest). Not yet checked with the real laptop's buttons, on Hyprland, or on Qt 6.4.
-- [ ] **1c. Desktop:** Displays (canvas), Workspaces (drag and drop), Input & Keyboard (color picker), Night Light.
+- [x] **1c. Desktop:** Displays (the canvas, a card per display, "Keep these display settings?" with its countdown), Workspaces (drag a window
+      card to another workspace, or use its "…" list from the keyboard), Input & Keyboard (touchpad and mouse speed, the Hyprland input.lua,
+      keyboard lighting with swatches and R/G/B sliders), Night Light (draft, Apply, hyprsunset restart note). Shared new parts: `Select`
+      (drop-down), `TimeField` (HH:MM), `DisplayPlacement.js` (where a dragged display may land, a port of `displayPlacement.ts`), and a small
+      `Files` object for input.lua: **no file dialog**, since `QtQuick.Dialogs` is a separate package on Debian and Ubuntu. "Download" saves
+      into Downloads; "Apply a file…" asks for the path in a sheet; there is no custom-colour dialog (the sliders reach every colour).
+      Every Displays change is sent with `confirm: true`, so the service undoes it unless it is kept.
+      **A bug from 1b found on the way:** the Fans curve (and the new display boxes) lose their drag when the page scrolls under the mouse,
+      because the page's `Flickable` steals vertical drags. Fixed with `preventStealing`; the tests drag inside a scrolling page and fail without it.
+      **Measured (hidden Sway, real service, every page of 1a–1c opened in turn, ending on Displays): 84 MB and 0.1% of a core; 70 MB with only the Dashboard.**
+      Tests: the four pages load without a warning and ask for exactly their own endpoints, `/touchpad speed` finds Input, pages come and go
+      (11 in one tour); QtQuickTest covers the placement rules, a drag inside a scrolling page (display and fan curve), `Select`, `TimeField`
+      and a slider that only fills in a draft. Not yet checked: real clicks on the laptop (Apply on Displays moves the real screens), Hyprland,
+      Qt 6.4.
 - [ ] **1d. Records:** History (charts), Alerts, Profiles & backup, Repair report (PDF), Crash diagnostics, System.
 - [ ] **1e. Tools:** Processes, Docker (6 tabs and the detail drawer), Wipe files, Set up Vibe, Omo Agent.
 - [ ] `coolpilot open` starts the native window. The web page still works next to it.

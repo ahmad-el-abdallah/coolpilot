@@ -31,7 +31,9 @@ ANSWERS = {
 # Answers copied from the demo server (backend/tests/demo_server.py), so the pages get the real shapes.
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 for name, path in (("settings", "/api/settings"), ("stability", "/api/stability"), ("fans", "/api/fans"), ("alerts", "/api/alerts"),
-                   ("gpu-desktop-mode", "/api/gpu/desktop-mode")):
+                   ("gpu-desktop-mode", "/api/gpu/desktop-mode"), ("monitors", "/api/monitors"), ("workspaces", "/api/workspaces"),
+                   ("pointer", "/api/pointer"), ("pointer-input-lua", "/api/pointer/input-lua"), ("keyboard", "/api/keyboard"),
+                   ("nightlight", "/api/nightlight")):
     with open(os.path.join(FIXTURES, name + ".json")) as f:
         ANSWERS[path] = json.load(f)
 # what the window asked for, as (path, status); and what it sent, as (path, body)
@@ -106,7 +108,8 @@ def main(binary):
     port = server.server_port
     failed = 0
 
-    others = {"/api/settings", "/api/stability", "/api/fans", "/api/alerts", "/api/gpu/desktop-mode"}
+    others = {"/api/settings", "/api/stability", "/api/fans", "/api/alerts", "/api/gpu/desktop-mode", "/api/monitors", "/api/workspaces",
+              "/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/nightlight"}
     r, shot = run(binary, port)
     asked = {p for p, c in seen if c == 200 and p != "/"}
     failed += check("dashboard draws", r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000, r.stderr[-300:])
@@ -119,7 +122,10 @@ def main(binary):
     # Each page of phase 1b draws, prints no warning, and asks for what it shows and nothing more.
     pages = {"power": {"/api/sensors", "/api/settings"}, "battery": {"/api/sensors", "/api/settings", "/api/battery/full-once", "/api/alerts"},
              "gpu": {"/api/sensors", "/api/settings", "/api/gpu/desktop-mode"}, "fans": {"/api/sensors", "/api/fans"},
-             "stability": {"/api/sensors", "/api/stability"}}
+             "stability": {"/api/sensors", "/api/stability"},
+             # phase 1c: the desktop pages
+             "displays": {"/api/monitors"}, "workspaces": {"/api/workspaces"}, "nightlight": {"/api/nightlight"},
+             "input": {"/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/settings"}}
     everything = set().union(*pages.values()) | {"/api/profiles", "/api/system", "/api/blackbox/crashes"}
     for page, wanted in pages.items():
         del seen[:]
@@ -130,18 +136,20 @@ def main(binary):
 
     # A page that isn't written yet opens its web page, and asks for nothing.
     del seen[:]
-    r, shot = run(binary, port, "--page", "displays")
+    r, shot = run(binary, port, "--page", "history")
     failed += check("page that isn't built yet", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-300:])
     failed += check("a page that isn't built asks for nothing", not [p for p, c in seen if p.startswith("/api")], str(seen))
 
     # Opening pages one after the other (and back) loads and drops them without a warning.
-    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TOUR": "stability,power,fans,gpu,battery,dashboard,fans", "OMARCHY_LOOK_DELAY_MS": "10000"})
+    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TOUR": "stability,power,displays,input,workspaces,nightlight,fans,gpu,battery,dashboard,fans", "OMARCHY_LOOK_DELAY_MS": "14500"})
     failed += check("pages come and go without warnings", "page=fans" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-400:])
 
     # "/" opens the search; a setting found there takes you to its page, an action does what it says.
     del seen[:]
     r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/max cpu freq\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
     failed += check("search finds a setting and opens its page", "page=power" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-300:])
+    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/touchpad speed\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
+    failed += check("search finds a pointer speed and opens Input", "page=input" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-300:])
     del posted[:]
     r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/turn stability mode off\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
     failed += check("search runs an action", ("/api/stability", {"enabled": False}) in posted and not warnings(r.stderr), f"{posted} {r.stderr[-300:]}")

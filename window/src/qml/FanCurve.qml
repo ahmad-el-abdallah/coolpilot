@@ -117,6 +117,7 @@ FocusScope {
         anchors.fill: parent
         enabled: curve.editable && !curve.mini
         hoverEnabled: true
+        preventStealing: curve.dragging >= 0   // the page scrolls otherwise, and ends the drag
         cursorShape: curve.dragging >= 0 ? Qt.ClosedHandCursor : Qt.ArrowCursor
         onPressed: (m) => {
             curve.forceActiveFocus(Qt.MouseFocusReason)
