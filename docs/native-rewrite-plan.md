@@ -289,8 +289,7 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       The X11 pointer snippet was fixed at `/etc/X11/xorg.conf.d/`: `COOLPILOT_X11_CONF` moves it (tests).
       **Files in the home** are read, written and copied with the user's own file rights (`setfsuid`, `userfiles.*` and `user_files.py`; see `docs/security.md`), so a link in the home can't make root read or write what the user couldn't. **Not tested** (the tests don't run as root): that files end up owned by the user and not root, `runAsUser` and `userFiles` dropping rights, a link to a root-only file or folder being refused. A link to the user's own file is tested (dotfiles kept in git).
       **Night light** is done too (10 contract tests, Python first, then C++ without changing one): `hyprsunset.conf`'s marked block with Omarchy's own
-      profiles commented out, the autostart line, the daemon started detached in the user's session (`session::startAsUser`; the child modifier that drops
-      root runs under `QProcess::startDetached`, tried on Qt 6.12, **not yet on 6.4**), restarted when the file really changed, the temperature pushed until
+      profiles commented out, the autostart line, the daemon started in the user's session and left running (`session::startAsUser`), restarted when the file really changed, the temperature pushed until
       it sticks (blocks the one thread for up to 2 s, as Python's sleep did), at boot and after sleep (`--apply`), and in a restored backup. The "can't switch
       the night light yet" stub is gone. The C++ service now passes **185** contract tests.
       **Known differences:** a file the service can't write is an error answer (400) in C++ and an uncaught error (500) in Python's `/api/nightlight`; `3500.0` is
@@ -309,7 +308,9 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       real `/proc` and `/tmp/.X11-unix` (`session.process_env`): they need a fake `/proc` under `COOLPILOT_SYSFS_ROOT` first.
       **Known differences to write down when it is done:** saved layouts are trimmed to the last 20 by key order in C++ (Qt sorts the keys) and by insertion order in Python;
       `transform: 1.0` is accepted in C++ (as `40.0` in a fan curve).
-      **Not yet checked:** that `QProcess::startDetached` runs the child modifier on **Qt 6.4** (proved on 6.12 only; a Debian 12 build was started, see below).
+      **Found on Qt 6.4.2 (Debian 12 container): `QProcess::startDetached` does not run the child modifier** (it does on 6.12), so a program started that way
+      would have run as root in the user's session. `session::startAsUser` uses a normal `start()` that is left running (the object goes when the program ends);
+      `start()` runs the modifier on 6.4.2 (tried). The whole `service/` also builds on Qt 6.4.2 and its ctest passes there; the contract suite was run on Qt 6.12 only.
       **Left:** Displays (five backends, the 15 s keep-or-undo timer, the 3 s plug watcher), desktop GPU, alert
       delivery and `/api/alerts/test`; `/api/monitors/identify` starts a GTK window today: decide whether the service starts it or the window does (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.

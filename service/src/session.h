@@ -24,7 +24,7 @@ struct Run {
 };
 // Runs `cmd` (program and arguments, no shell) inside uid's session: its runtime dir and D-Bus bus, `extraEnv` ("NAME=value") added, with
 // the user's own rights when this runs as root (no extra groups). None when it can't start or takes longer than the timeout (killed then).
-// The same, but the program is left running by itself (a new session, nothing to wait for or read); false when it can't be started
+// The same, but the program is left running by itself (nothing to wait for or read); false when it can't be started
 bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv = {});
 std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv = {}, int timeoutMs = 5000);
 // hyprctl inside the user's Hyprland session; None when there is no Hyprland instance in `rundir` or hyprctl can't run

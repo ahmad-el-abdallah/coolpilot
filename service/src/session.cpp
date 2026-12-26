@@ -12,6 +12,7 @@
 #include <QJsonDocument>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QCoreApplication>
 #include <QElapsedTimer>
 #include <functional>
 #include <QStandardPaths>
@@ -106,15 +107,20 @@ bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const 
     if (!pw || homeDir.isEmpty()) return false;
     const QString program = QStandardPaths::findExecutable(cmd.first());
     if (program.isEmpty()) return false;
-    QProcess p;
-    p.setProgram(program);
-    p.setArguments(cmd.mid(1));
-    p.setProcessEnvironment(sessionEnvironment(homeDir, rundir, extraEnv));
-    p.setStandardInputFile(QProcess::nullDevice());
-    p.setStandardOutputFile(QProcess::nullDevice());
-    p.setStandardErrorFile(QProcess::nullDevice());
-    if (const auto drop = dropToUser(uid, pw->pw_gid)) p.setChildProcessModifier(drop);
-    return p.startDetached();
+    // Not QProcess::startDetached: before Qt 6.12 it doesn't run the child modifier (tried on Qt 6.4.2), so the program would start as root.
+    // A normal start, left to run: the object lives until the program ends and then goes (the event loop reaps it).
+    auto *p = new QProcess(QCoreApplication::instance());
+    p->setProgram(program);
+    p->setArguments(cmd.mid(1));
+    p->setProcessEnvironment(sessionEnvironment(homeDir, rundir, extraEnv));
+    p->setStandardInputFile(QProcess::nullDevice());
+    p->setStandardOutputFile(QProcess::nullDevice());
+    p->setStandardErrorFile(QProcess::nullDevice());
+    if (const auto drop = dropToUser(uid, pw->pw_gid)) p->setChildProcessModifier(drop);
+    QObject::connect(p, &QProcess::finished, p, &QObject::deleteLater);
+    QObject::connect(p, &QProcess::errorOccurred, p, [p](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) p->deleteLater(); });
+    p->start();
+    return p->waitForStarted(3000);
 }
 
 std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv, int timeoutMs) {
