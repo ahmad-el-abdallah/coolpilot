@@ -12,7 +12,8 @@ ScrollPage {
     // a window being dragged: where it came from and where the pointer is, in window coordinates
     property var drag: null
 
-    Poller { id: spaces; path: "/workspaces"; interval: 3000; active: page.shown }
+    // not while a window is being carried: a poll could rebuild the card under the pointer, and the drop would never come
+    Poller { id: spaces; path: "/workspaces"; interval: 3000; active: page.shown && page.drag === null }
 
     function accept(r, error) {
         if (error !== "") { window.toast(error, "bad"); spaces.refresh(); return }

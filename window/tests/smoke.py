@@ -134,6 +134,13 @@ def main(binary):
         failed += check(f"{page} page draws without warnings", r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000 and not warnings(r.stderr), (r.stderr[-500:]))
         failed += check(f"{page} page asks for what it shows", asked == wanted, f"asked {sorted(asked)}, wanted {sorted(wanted)}")
 
+    # A display change waiting to be kept: the "Keep these display settings?" sheet opens by itself.
+    real = ANSWERS["/api/monitors"]
+    ANSWERS["/api/monitors"] = dict(real, confirm_seconds=12)
+    r, shot = run(binary, port, "--page", "displays")
+    ANSWERS["/api/monitors"] = real
+    failed += check("a change waiting to be kept draws its sheet without warnings", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-400:])
+
     # A page that isn't written yet opens its web page, and asks for nothing.
     del seen[:]
     r, shot = run(binary, port, "--page", "history")

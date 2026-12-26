@@ -15,7 +15,7 @@ Measured on the FA507NVR, 2026-12-26. CPU is in percent of **one** core.
 | `coolpilot bar` (status bar, every 5 s) | always | 1.2% CPU: each run starts Python, 62 ms of CPU. **Now 0.16%** (7.8 ms, measured through the `coolpilot` wrapper the bar calls), done in phase 0 | 0.2% |
 | Service, CPU | always | 0.9% | under 0.4% |
 | Service, memory | always | 54 MB (RSS) | under 20 MB (RSS) |
-| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 84 MB** after opening every page of phases 1a to 1c (70 MB with only the Dashboard; 57 MB with `QT_QUICK_BACKEND=software` earlier) | under 100 MB |
+| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 89 MB** after opening the pages of phases 1a to 1c, worst page open (70 MB with only the Dashboard; 57 MB with `QT_QUICK_BACKEND=software` earlier) | under 100 MB |
 | Window, CPU on the Dashboard | while open | 2%. **Now 0.3%**, and 0 while hidden | under 1% |
 | Service, extra CPU for the Dashboard | while open | 1.9%: 28 ms per `/api/sensors`, every 1.5 s. Measured again with the new window: 2.1%, back to idle when the window is hidden | under 0.5% (phase 2) |
 | Installed size | on disk | 27 MB, plus WebKitGTK (137 MB) | under 10 MB, plus Qt |
@@ -145,7 +145,7 @@ Talks to `127.0.0.1:8787` through one class (`Client`), which later switches to 
       Every Displays change is sent with `confirm: true`, so the service undoes it unless it is kept.
       **A bug from 1b found on the way:** the Fans curve (and the new display boxes) lose their drag when the page scrolls under the mouse,
       because the page's `Flickable` steals vertical drags. Fixed with `preventStealing`; the tests drag inside a scrolling page and fail without it.
-      **Measured (hidden Sway, real service, every page of 1a–1c opened in turn, ending on Displays): 84 MB and 0.1% of a core; 70 MB with only the Dashboard.**
+      **Measured (hidden Sway, real service, 1c's four pages opened in turn, ending on Stability, still the heaviest page): 89 MB and 0.35% of a core; 84 MB ending on Displays; 70 MB with only the Dashboard. Under the 100 MB goal, but 11 pages are still to come.**
       Tests: the four pages load without a warning and ask for exactly their own endpoints, `/touchpad speed` finds Input, pages come and go
       (11 in one tour); QtQuickTest covers the placement rules, a drag inside a scrolling page (display and fan curve), `Select`, `TimeField`
       and a slider that only fills in a draft. Not yet checked: real clicks on the laptop (Apply on Displays moves the real screens), Hyprland,
