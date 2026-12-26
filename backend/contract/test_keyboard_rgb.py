@@ -5,7 +5,7 @@ import shutil
 from faketree import ROOT, read, write_config
 
 
-def test_keyboard_rgb_roundtrip_and_reapplies_at_boot(client, apply_boot):
+def test_keyboard_rgb_roundtrip(client):
     r = client.post("/api/keyboard", json={"mode": "breathing", "rgb": [10, 20, 30], "speed": 1})
     assert r.status_code == 200
     body = r.get_json()
@@ -13,6 +13,11 @@ def test_keyboard_rgb_roundtrip_and_reapplies_at_boot(client, apply_boot):
     led = "sys/class/leds/asus::kbd_backlight/kbd_rgb_mode"
     assert read(led) == "1 1 10 20 30 1"
     assert client.get("/api/keyboard").get_json() == body
+
+
+def test_keyboard_rgb_reapplies_at_boot(client, apply_boot):
+    client.post("/api/keyboard", json={"mode": "breathing", "rgb": [10, 20, 30], "speed": 1})
+    led = "sys/class/leds/asus::kbd_backlight/kbd_rgb_mode"
     open(os.path.join(ROOT, led), "w").write("")             # the hardware can't be read back: the program must replay it
     assert apply_boot().returncode == 0
     assert read(led) == "1 1 10 20 30 1"

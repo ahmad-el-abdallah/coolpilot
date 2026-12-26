@@ -64,6 +64,39 @@ class Client:
         return self.request("DELETE", path, headers=headers)
 
 
+SOCKET_MODE = bool(os.environ.get("COOLPILOT_CONTRACT_SOCKET"))
+
+
+class SocketClient:
+    """The same three methods over the service's Unix socket: one JSON object per line each way.
+    A request is {"method", "path", "body"} ("text" instead of "body" for a body that isn't JSON); the answer is {"status", "body"}."""
+    def __init__(self, path, port):
+        self.path, self.port = path, port
+
+    def request(self, method, path, json_body=None, headers=None, data=None, content_type=None):
+        msg = {"method": method, "path": path}
+        if data is not None:
+            msg["text"] = data if isinstance(data, str) else data.decode("utf-8", "replace")
+        elif json_body is not None:
+            msg["body"] = json_body
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(30)
+            s.connect(self.path)
+            s.sendall(json.dumps(msg).encode() + b"\n")
+            buf = b""
+            while not buf.endswith(b"\n"):
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
+        answer = json.loads(buf)
+        return Response(answer["status"], {}, json.dumps(answer.get("body")).encode())
+
+    get = Client.get
+    post = Client.post
+    delete = Client.delete
+
+
 def apply_command():
     cmd = os.environ.get("COOLPILOT_CONTRACT_APPLY_CMD")
     return shlex.split(cmd) if cmd else [sys.executable, "-m", "coolpilot.apply_boot"]
@@ -80,11 +113,16 @@ def service_command():
     return shlex.split(cmd) if cmd else [sys.executable, "-m", "coolpilot"]
 
 
+def socket_path(port):
+    return os.path.join(faketree.RUN_USER, f"coolpilot-{port}.sock")
+
+
 def service_environment(port):
     env = {
         "PATH": faketree.BIN,
         "HOME": faketree.CONF,
         "COOLPILOT_PORT": str(port),
+        "COOLPILOT_SOCKET": socket_path(port),
         "COOLPILOT_TOKEN": TOKEN,
         "COOLPILOT_SYSFS_ROOT": faketree.ROOT,
         "COOLPILOT_CONFIG_DIR": faketree.CONF,
@@ -109,7 +147,7 @@ class Running:
         env.update(overrides or {})
         self.log = open(os.path.join(faketree.LOGS, f"service-{self.port}.log"), "w")
         self.proc = subprocess.Popen(service_command(), env=env, cwd=BACKEND, stdout=self.log, stderr=subprocess.STDOUT)
-        self.client = Client(self.port)
+        self.client = SocketClient(env["COOLPILOT_SOCKET"], self.port) if SOCKET_MODE else Client(self.port)
         deadline = time.time() + 20
         while time.time() < deadline:
             if self.proc.poll() is not None:
@@ -117,7 +155,7 @@ class Running:
             try:
                 self.client.get("/api/settings")
                 return
-            except OSError:
+            except (OSError, ValueError):
                 time.sleep(0.1)
         self.proc.kill()
         pytest.fail("the service did not answer within 20 s")
@@ -177,3 +215,20 @@ def apply_boot(service):
                            capture_output=True, text=True, timeout=30)
         return r
     return run
+
+
+def pytest_collection_modifyitems(config, items):
+    """On the socket (the C++ service) only the tests in socket_allowlist.txt run; it grows with each phase. Never edit a test to make it pass here."""
+    if not SOCKET_MODE:
+        return
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "socket_allowlist.txt")) as f:
+        allowed = [ln.split("#")[0].strip() for ln in f]
+    allowed = [a for a in allowed if a]
+    keep, drop = [], []
+    for item in items:
+        file, _, name = item.nodeid.partition("::")
+        file = os.path.basename(file)
+        ok = any(a == file or a == f"{file}::{name}" for a in allowed)
+        (keep if ok else drop).append(item)
+    items[:] = keep
+    config.hook.pytest_deselected(items=drop)

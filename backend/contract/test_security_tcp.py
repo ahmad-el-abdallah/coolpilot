@@ -1,7 +1,11 @@
 """Token, host check and the token injected into the page. These belong to the TCP service; the C++ one checks who is calling on its socket instead."""
 import os
 
+import pytest
+
 from faketree import ROOT, read
+
+pytestmark = pytest.mark.skipif(bool(os.environ.get("COOLPILOT_CONTRACT_SOCKET")), reason="TCP only")
 
 
 def test_missing_token_rejected(client):

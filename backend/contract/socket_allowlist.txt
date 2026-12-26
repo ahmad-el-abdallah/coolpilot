@@ -1,0 +1,23 @@
+# The tests the C++ service has to pass (COOLPILOT_CONTRACT_SOCKET=1). A line is a whole file or file::test. It grows with each phase.
+# Never edit a test so that the C++ service passes it: add the line when the service really does it.
+test_no_python_imports.py
+test_security_socket.py
+test_shapes.py
+test_gpu.py
+test_keyboard_rgb.py::test_keyboard_rgb_roundtrip
+test_keyboard_rgb.py::test_keyboard_rgb_validation
+test_keyboard_rgb.py::test_kbd_backlight_works_on_non_asus_led_name
+test_keyboard_rgb.py::test_keyboard_rgb_not_available
+test_fans.py::test_fan_curve_roundtrip
+test_fans.py::test_fan_curve_validation
+test_settings.py::test_settings_listed
+test_settings.py::test_set_platform_profile
+test_settings.py::test_set_max_freq_writes_all_cpus_in_khz
+test_settings.py::test_boost_off_writes_global_and_per_cpu
+test_settings.py::test_out_of_range_rejected
+test_settings.py::test_unknown_setting_rejected
+test_settings.py::test_sensors
+test_settings.py::test_locked_setting_direct_change_explains
+test_other_laptops.py::test_intel_turbo_switch_is_inverted
+test_other_laptops.py::test_battery_and_charger_found_by_type
+test_other_laptops.py::test_intel_cpu_temperature
