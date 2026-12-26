@@ -10,7 +10,13 @@ SERVICE_ENV = {"COOLPILOT_BLACKBOX_INTERVAL": "0.1"}
 NOW_BOOT = "11111111222233334444555555555555"
 
 
-def _status(client, until=lambda s: s["samples"] >= 3 and s["last"], seconds=10):
+def _built(s):
+    """The reading was taken after the fake machine was put together (a reading in the middle of putting it together is a different test's business)."""
+    last = s["last"]
+    return s["samples"] >= 3 and last and last["boot"] == NOW_BOOT and last["fan2"] == 2700 and last["load1"] == 0.5
+
+
+def _status(client, until=_built, seconds=10):
     deadline = time.time() + seconds
     while time.time() < deadline:
         s = client.get("/api/blackbox").get_json()

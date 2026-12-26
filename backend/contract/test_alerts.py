@@ -70,8 +70,8 @@ def test_battery_low_is_quiet_on_the_charger_and_when_switched_off(client):
     w("sys/class/power_supply/ACAD/online", 1)
     w(f"{BATTERY}/capacity", 9)
     assert _quiet(client, 0.8) == []
+    client.post("/api/alerts", json={"items": {"battery_low": {"enabled": False}}})     # switched off first: a reading between the two would alert
     w("sys/class/power_supply/ACAD/online", 0)
-    client.post("/api/alerts", json={"items": {"battery_low": {"enabled": False}}})
     assert _quiet(client, 0.8) == []
 
 

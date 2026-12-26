@@ -29,6 +29,9 @@ QJsonObject normalize(const QJsonObject &body);   // throws Failure
 QJsonObject update(const QJsonObject &body);      // throws Failure
 void clearRecent();
 bool isKind(const QString &kind);
+bool isOn(const QString &kind);                      // this alert and alerts as a whole are switched on
+void watchReading(const QJsonObject &reading);       // one black box reading: raises what it means (CPU hot, battery, Stability off)
+void crashHappened(const QJsonObject &event);        // at start: the newest crash event, alerted about once
 }  // namespace alerts
 
 namespace device {

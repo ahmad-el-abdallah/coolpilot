@@ -8,7 +8,10 @@ import os
 import shutil
 import tempfile
 
-ROOT = tempfile.mkdtemp(prefix="coolpilot-contract-sysfs-")
+_BASE = tempfile.mkdtemp(prefix="coolpilot-contract-sysfs-")
+ROOT = os.path.join(_BASE, "machine")   # a link to the tree in use: reset() puts a whole new tree in its place in one step, so a service reading
+_target = ROOT                          # the machine every 0.1 s never sees one half built
+_trees = 0
 CONF = tempfile.mkdtemp(prefix="coolpilot-contract-conf-")
 DATA = tempfile.mkdtemp(prefix="coolpilot-contract-data-")
 DIAG = tempfile.mkdtemp(prefix="coolpilot-contract-diag-")
@@ -24,10 +27,13 @@ CRASH_BOOT = "a" * 32
 
 
 def w(rel, value):
-    path = os.path.join(ROOT, rel)
+    """Writes a file of the machine in one step (a service never reads it half written)."""
+    path = os.path.join(_target, rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
+    tmp = path + ".part"
+    with open(tmp, "w") as f:
         f.write(f"{value}\n")
+    os.replace(tmp, path)
 
 
 def build():
@@ -82,7 +88,7 @@ def build():
         d = f"{tree}/{rel}"
         w(f"{d}/vendor", vendor)
         w(f"{d}/class", cls)
-        link = os.path.join(ROOT, "sys/bus/pci/devices", bdf)
+        link = os.path.join(_target, "sys/bus/pci/devices", bdf)
         os.makedirs(os.path.dirname(link), exist_ok=True)
         if not os.path.islink(link):
             os.symlink(os.path.join(ROOT, d), link)
@@ -116,10 +122,20 @@ def read(rel):
 
 def reset():
     """A fresh machine: the tree rebuilt from nothing (what an earlier test added is gone), the service's saved settings and history gone, no fake programs."""
-    for name in os.listdir(ROOT):
-        path = os.path.join(ROOT, name)
-        shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
-    build()
+    global _target, _trees
+    _trees += 1
+    new = os.path.join(_BASE, f"tree-{_trees}")
+    _target = new
+    try:
+        build()
+    finally:
+        _target = ROOT
+    old = os.path.realpath(ROOT) if os.path.islink(ROOT) else None
+    link = ROOT + ".new"
+    os.symlink(new, link)
+    os.replace(link, ROOT)
+    if old:
+        shutil.rmtree(old, ignore_errors=True)
     for folder in (CONF, DIAG, BIN, LOGS):
         for f in os.listdir(folder):
             if f != "token":

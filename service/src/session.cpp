@@ -1,10 +1,12 @@
 #include "session.h"
+#include "watcher.h"
 
 #include "config.h"
 #include "pyformat.h"
 #include "sysfs.h"
 #include "tuning.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -196,6 +198,50 @@ QJsonObject update(const QJsonObject &body) {
 }
 
 void clearRecent() { config::update({{"alerts_recent", QJsonArray()}}); }
+
+bool isOn(const QString &kind) {
+    const QJsonObject s = settings();
+    return s["enabled"].toBool() && s["items"].toObject()[kind].toObject()["enabled"].toBool();
+}
+
+// Record an alert in the short list the window shows. (Showing it on the desktop is the session's job: phase 2e. `sent` stays null.)
+static void fire(const watch::Alert &a) {
+    const QString id = QStringLiteral("%1-%2").arg(a.kind).arg(static_cast<qint64>(a.ts * 1000));
+    QJsonArray recent{QJsonObject{{"id", id}, {"kind", a.kind}, {"ts", a.ts}, {"title", a.title}, {"body", a.body}, {"critical", a.critical}, {"sent", QJsonValue::Null}}};
+    for (const QJsonValue &v : config::get()["alerts_recent"].toArray())
+        if (v.toObject()["id"].toString() != id && recent.size() < 30) recent.append(v);
+    config::update({{"alerts_recent", recent}});
+}
+
+void watchReading(const QJsonObject &s) {
+    static watch::Watcher watcher;
+    const QJsonObject cfg = settings();
+    const QJsonObject items = cfg["items"].toObject();
+    watch::Rules rules;
+    rules.all = cfg["enabled"].toBool();
+    rules.cpuHot = items["cpu_hot"].toObject()["enabled"].toBool();
+    rules.cpuLimit = items["cpu_hot"].toObject()["threshold"].toInt();
+    rules.batteryLow = items["battery_low"].toObject()["enabled"].toBool();
+    rules.batteryLimit = items["battery_low"].toObject()["threshold"].toInt();
+    rules.stabilityOff = items["stability_off"].toObject()["enabled"].toBool();
+    watch::Reading r;
+    if (s["cpu_temp"].isDouble()) r.cpuTemp = s["cpu_temp"].toDouble();
+    if (s["bat_pct"].isDouble()) r.batteryPercent = static_cast<qint64>(s["bat_pct"].toDouble());
+    r.onAc = py::truthy(s["ac"]);
+    r.stabilityOn = py::truthy(s["stability"]);
+    for (const watch::Alert &a : watcher.check(r, s["ts"].toDouble(), rules)) fire(a);
+}
+
+void crashHappened(const QJsonObject &event) {
+    const QJsonObject cfg = config::get();
+    const double now = static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0;
+    const QString boot = event["boot"].toString();
+    const auto a = watch::crashAlert(boot, event["end"].toDouble(), now, isOn(QStringLiteral("crash")),
+                                     cfg["crash_alerted"].toString(), cfg["crash_seen"].toString());
+    if (!a) return;
+    config::update({{"crash_alerted", boot}});
+    fire(*a);
+}
 
 }  // namespace alerts
 

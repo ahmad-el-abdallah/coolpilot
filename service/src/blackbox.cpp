@@ -216,6 +216,7 @@ struct Loop : QObject {
         if (!recordIt && !alerts::state()[QStringLiteral("enabled")].toBool()) return;
         try {
             const QJsonObject s = sampler.sample();
+            alerts::watchReading(s);  // alerts work even with the recorder switched off
             const double t = now();
             if (!recordIt) {
                 lastMinute = t;
@@ -262,6 +263,8 @@ void start() {
         db().exec(QStringLiteral("DELETE FROM shutdowns WHERE boot = ?"), {bootId()});  // running again in a session that was marked as stopped
         rollup();  // the previous session's last minutes, incl. a crash
         captureCrashes();
+        const QJsonArray crashes = crashEvents(5);
+        if (!crashes.isEmpty()) alerts::crashHappened(crashes.first().toObject());
     } catch (const sqlite::Error &e) {
         g_error = e.message;
         return;

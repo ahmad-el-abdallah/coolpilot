@@ -4,6 +4,7 @@
 #include "config.h"
 #include "crashdiag.h"
 #include "hardware.h"
+#include "processes.h"
 #include "pyformat.h"
 #include "session.h"
 #include "settings.h"
@@ -247,6 +248,25 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
                 if (!parts.isArray()) return error(QStringLiteral("parts must be a list"));
                 return ok(backup::restore(body["data"], parts.toArray()));
             }
+        }
+
+        // ---- processes
+        if (area == QLatin1String("processes") && (seg.size() == 3 || (seg.size() == 4 && seg[3] == QLatin1String("clean")))) {
+            if (seg.size() == 3) {
+                if (!is("GET")) return wrong();
+                const QUrlQuery q(pathAndQuery.section(QLatin1Char('?'), 1));
+                qint64 limit = 50;
+                if (q.hasQueryItem(QStringLiteral("limit"))) {
+                    bool good = false;
+                    limit = q.queryItemValue(QStringLiteral("limit"), QUrl::FullyDecoded).trimmed().toLongLong(&good);
+                    if (!good) return error(QStringLiteral("limit must be a whole number"));
+                    if (limit < 0) return error(QStringLiteral("limit must be 0 or more"));
+                }
+                return ok(processes::list(static_cast<int>(std::min<qint64>(limit, 1000000))));
+            }
+            if (!is("POST")) return wrong();
+            const QJsonObject body = objectBody(rawBody);
+            return ok(processes::dropCaches(body.contains(QStringLiteral("compact")) && py::truthy(body["compact"])));
         }
 
         // ---- black box

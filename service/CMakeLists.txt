@@ -14,6 +14,7 @@ endif()
 
 # 6.4 is what Debian 12 and Ubuntu 24.04 ship.
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Network)
+find_package(Qt6 6.4 OPTIONAL_COMPONENTS Test)
 find_package(SQLite3 REQUIRED)  # the black box history (sqlite3.h and libsqlite3; Debian: libsqlite3-dev)
 
 file(GLOB service_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
@@ -28,3 +29,11 @@ endif()
 
 include(GNUInstallDirs)
 install(TARGETS coolpilotd RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/coolpilot)
+
+# The alert rules (src/watcher.cpp) have their own tests: ctest runs them.
+if(TARGET Qt6::Test)
+  enable_testing()
+  add_executable(watcher_test tests/watcher_test.cpp src/watcher.cpp)
+  target_link_libraries(watcher_test PRIVATE Qt6::Core Qt6::Test)
+  add_test(NAME watcher COMMAND watcher_test)
+endif()
