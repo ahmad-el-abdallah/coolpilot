@@ -19,7 +19,7 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Svg N
 file(GLOB tools_sources CONFIGURE_DEPENDS src/tools/*.cpp src/tools/*.h)
 add_library(usertools STATIC ${tools_sources})
 target_include_directories(usertools PUBLIC src/tools)
-target_link_libraries(usertools PUBLIC Qt6::Core)
+target_link_libraries(usertools PUBLIC Qt6::Core Qt6::Network)
 target_compile_options(usertools PRIVATE -Wall -Wextra)
 target_compile_definitions(usertools PRIVATE QT_NO_CAST_FROM_BYTEARRAY)
 

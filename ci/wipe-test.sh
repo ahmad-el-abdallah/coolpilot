@@ -45,5 +45,5 @@ su tester -c "
   (cd service/build && ctest --output-on-failure)
   # The window against the real service on the fake machine (every page draws, no QML warning, no sanitizer report).
   python window/tests/e2e.py window/build/coolpilot-window service/build/coolpilotd
-  (cd backend && ASAN_OPTIONS=detect_leaks=0:exitcode=86 UBSAN_OPTIONS=halt_on_error=1:exitcode=86 COOLPILOT_CONTRACT_CLI_CMD='$work/cli/build/coolpilot-cli' COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD='$work/service/build/coolpilotd' COOLPILOT_CONTRACT_APPLY_CMD='$work/service/build/coolpilotd --apply' python -m pytest contract -q)
+  (cd backend && ASAN_OPTIONS=detect_leaks=0:exitcode=86 UBSAN_OPTIONS=halt_on_error=1:exitcode=86 COOLPILOT_CONTRACT_CLI_CMD='$work/cli/build/coolpilot-cli' COOLPILOT_CONTRACT_TOOLS_CMD='$work/window/build/coolpilot-tools' COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD='$work/service/build/coolpilotd' COOLPILOT_CONTRACT_APPLY_CMD='$work/service/build/coolpilotd --apply' python -m pytest contract -q)
 "

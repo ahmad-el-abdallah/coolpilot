@@ -32,6 +32,10 @@ bool launch(const QString &program, const QStringList &args, const std::function
 bool hasSession();
 // A program by name on the user's usual places (~/.local/bin, /usr/local/bin, /usr/bin, /bin), else an empty string
 QString which(const QString &name);
+// Python's shlex.quote
+QString shellQuote(const QString &s);
+// Python's os.path.realpath for a path that may not exist: the existing part resolved, the rest as written
+QString realPath(const QString &path);
 // The window's environment with the usual PATH, for the programs of the user's own tools (Python's target_user.as_user)
 QProcessEnvironment toolEnvironment();
 // A program of the system (/usr/local/bin, /usr/bin, /bin), by its full path

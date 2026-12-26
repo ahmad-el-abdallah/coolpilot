@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QTimer>
 #include <QUrl>
@@ -27,6 +28,29 @@ QString which(const QString &name) {
     }
     return {};
 }
+
+
+QString shellQuote(const QString &s) {   // shlex.quote
+    static const QRegularExpression safe(QStringLiteral("^[A-Za-z0-9@%+=:,./-]+$"));
+    if (!s.isEmpty() && safe.match(s).hasMatch()) return s;
+    QString q = s;
+    q.replace(QLatin1Char('\''), QStringLiteral("'\"'\"'"));
+    return QLatin1Char('\'') + q + QLatin1Char('\'');
+}
+
+
+// Python's os.path.realpath for a path that may not exist: the existing part resolved, the rest as written
+QString realPath(const QString &path) {
+    QString existing = path, rest;
+    while (!QFileInfo::exists(existing) && !QFileInfo(existing).isSymLink() && existing.contains(QLatin1Char('/')) && existing != QLatin1String("/")) {
+        rest = existing.mid(existing.lastIndexOf(QLatin1Char('/'))) + rest;
+        existing = existing.left(existing.lastIndexOf(QLatin1Char('/')));
+        if (existing.isEmpty()) existing = QStringLiteral("/");
+    }
+    const QString resolved = QFileInfo(existing).canonicalFilePath();
+    return (resolved.isEmpty() ? existing : resolved) + rest;
+}
+
 
 QProcessEnvironment toolEnvironment() {
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();

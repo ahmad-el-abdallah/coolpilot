@@ -36,14 +36,6 @@ struct VibeError { QString message; };
 QString inHome(const QString &rel) { return home() + QLatin1Char('/') + rel; }
 QString dataFile(const QString &name) { return inHome(QStringLiteral(".local/share/vibe/") + name); }
 
-QString shellQuote(const QString &s) {   // shlex.quote
-    static const QRegularExpression safe(QStringLiteral("^[A-Za-z0-9@%+=:,./-]+$"));
-    if (!s.isEmpty() && safe.match(s).hasMatch()) return s;
-    QString q = s;
-    q.replace(QLatin1Char('\''), QStringLiteral("'\"'\"'"));
-    return QLatin1Char('\'') + q + QLatin1Char('\'');
-}
-
 QString tilde(const QString &path) {
     const QString h = home();
     return path == h || path.startsWith(h + QLatin1Char('/')) ? QLatin1Char('~') + path.mid(h.size()) : path;
@@ -71,18 +63,6 @@ QString folder() {
         if (v.isString() && !v.toString().isEmpty()) return v.toString();
     }
     return kDefaultFolder;
-}
-
-// Python's os.path.realpath for a path that may not exist: the existing part resolved, the rest as written
-QString realPath(const QString &path) {
-    QString existing = path, rest;
-    while (!QFileInfo::exists(existing) && !QFileInfo(existing).isSymLink() && existing.contains(QLatin1Char('/')) && existing != QLatin1String("/")) {
-        rest = existing.mid(existing.lastIndexOf(QLatin1Char('/'))) + rest;
-        existing = existing.left(existing.lastIndexOf(QLatin1Char('/')));
-        if (existing.isEmpty()) existing = QStringLiteral("/");
-    }
-    const QString resolved = QFileInfo(existing).canonicalFilePath();
-    return (resolved.isEmpty() ? existing : resolved) + rest;
 }
 
 bool printable(const QString &s) {   // Python's str.isprintable: no control, format, surrogate, private, unassigned, line or paragraph separator, or space other than " "
