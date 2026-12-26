@@ -406,11 +406,29 @@ Built next to the Python one, which stays in charge of the hardware until phase 
 - [ ] Run it for a day beside the Python one, reading only, and compare the readings.
 
 ### Phase 3: the switch
-- [ ] `Client` uses the socket. Vibe, Omo Agent and Wipe files move into the window.
-- [ ] `install.sh`: Qt packages instead of Python, venv, Node and WebKitGTK; ready-made program or build; same service names and folders;
-      stops the old service before the new one starts, so two never write to the hardware. `uninstall.sh` too.
+Nothing here is installed by itself: the Python service stays in charge on the laptop until the user runs the new `install.sh`, and that waits for
+the day-long comparison at the end of phase 2. The branch carries the work in steps, each tested and committed on its own.
+
+**Inventory (2026-12-27).** 122 `/api` routes in Flask. The C++ service answers all but 21, which move into the window (3b): `vibe` (4), `omega-agent` (4),
+`wipe-files` (13). `/api/monitors/identify` answers an error until the window draws the numbers (3c). Nothing in the window opens its own page in a
+browser (`pageUrl` has no user); the only link out is ASUS's warranty checker.
+
+- [ ] **3a. The window talks over the socket.** `Client` has two ways: the C++ service's socket (one JSON line each way, **one connection per request**, so a
+      pull or a stop never holds up a poll) and, until the switch, the Python service over HTTP. Picked by `--socket`, `--port`, `COOLPILOT_SOCKET`,
+      `COOLPILOT_PORT`, else `/run/coolpilot/socket` when it is there, else HTTP on 8787, so the window keeps working on the laptop as it is now and
+      uses the new service by itself after the switch. `smoke.py` runs the window on a fake socket too; `window/tests/e2e.py` runs every page against the
+      **real** `coolpilotd` on the contract tests' fake machine (CI's Arch job). Pages that ask for Vibe, Omo Agent and Wipe files get a 404 from the service until 3b.
+- [ ] **3b. Vibe, Omo Agent and Wipe files move into the window** (they act as the user anyway). `Client` answers those paths in the window process, so no page changes;
+      `backend/tests/test_vibe_app.py`, `test_omo_agent.py` and `test_wipe_files.py` are the spec. Closing the window while a wipe runs asks first.
+- [ ] **3c. What the GTK window did:** one window at a time (a per-user local server name: a second start tells the first and exits 0, which brings itself to the front through
+      `hyprctl` or `swaymsg` as `cli.py` does), and the Identify numbers drawn by the window.
+- [ ] **3d. The bar on the socket.** `coolpilot-bar` still asks over TCP with the token; it moves to `AF_UNIX`, still without an event loop, and must stay near 0.16% CPU.
+- [ ] **3e. `install.sh`, `uninstall.sh`, the units.** Qt packages instead of Python, venv, Node and WebKitGTK; ready-made program or build; same service names and folders;
+      stops the old service before the new one starts, so two never write to the hardware. **Trap:** under systemd neither `COOLPILOT_USER` nor `SUDO_USER` is set, so `coolpilotd`
+      would answer only root: the units pass `COOLPILOT_USER`. `RuntimeDirectory=coolpilot` for the socket; boot, resume, the udev rule, the OpenRC scripts and the sleep hook run `coolpilotd --apply [--reapply]`;
+      `/usr/local/bin/coolpilot` runs `coolpilot-cli`; the launcher entry runs `coolpilot open`. `/etc/coolpilot` (with the token) and `/var/lib/coolpilot` stay as they are.
 - [ ] CI: build, tests with memory checking (ASan, UBSan), install tests on the same six distros, release builds for x86_64 and aarch64.
-- [ ] Check going back: install the tagged Python version over it and see that settings and history are still there.
+- [ ] Check going back: install the tagged Python version over it and see that settings and history are still there. (**Needs a tag on the last Python version: the user's call.**)
 
 ### Phase 4: clean up
 - [ ] After two weeks of daily use, remove `backend/`, `frontend/`, the web page and the Node steps.

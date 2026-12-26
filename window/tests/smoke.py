@@ -9,6 +9,7 @@ service that isn't running. Exit 0 when all pass.
 """
 import json
 import os
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -101,6 +102,26 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+class SocketHandler(socketserver.StreamRequestHandler):
+    """The C++ service's side of the socket: one JSON line in, one out. Answers like Handler, without a token or a Host."""
+    def handle(self):
+        for line in self.rfile:
+            msg = json.loads(line)
+            path = msg["path"]
+            if msg["method"] == "GET":
+                found = path in ANSWERS
+                status, body = (200, ANSWERS[path]) if found else (404, {"error": "not found"})
+                socket_seen.append((path, status))
+            else:
+                socket_posted.append((path, msg["method"], msg.get("body")))
+                status, body = 200, {"ok": True}
+            self.wfile.write(json.dumps({"status": status, "body": body}).encode() + b"\n")
+
+
+socket_seen = []
+socket_posted = []
+
+
 def run(binary, port, *extra, env_more=None):
     shot = os.path.join(tempfile.mkdtemp(prefix="coolpilot-window-"), "shot.png")
     env = {k: v for k, v in os.environ.items() if k not in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY", "__EGL_VENDOR_LIBRARY_FILENAMES", "__GLX_VENDOR_LIBRARY_NAME")}
@@ -108,7 +129,8 @@ def run(binary, port, *extra, env_more=None):
     env.update(DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", QT_QUICK_BACKEND="software", QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1", OMARCHY_LOOK_SCREENSHOT=shot,
                OMARCHY_LOOK_SIZE="1280x900", OMARCHY_LOOK_DELAY_MS="2500", XDG_CONFIG_HOME=tempfile.mkdtemp())
     env.update(env_more or {})
-    r = subprocess.run([binary, "--port", str(port), *extra], env=env, capture_output=True, text=True, timeout=60)
+    where = ["--socket", port] if isinstance(port, str) else ["--port", str(port)]
+    r = subprocess.run([binary, *where, *extra], env=env, capture_output=True, text=True, timeout=60)
     return r, shot
 
 
@@ -230,6 +252,26 @@ def main(binary):
     failed += check("a link opens in the user's browser", got is not None, "xdg-open was not started")
     leaked = [v for v in ("__EGL_VENDOR_LIBRARY_FILENAMES", "__GLX_VENDOR_LIBRARY_NAME") if got and (v + "=") in got]
     failed += check("what it starts doesn't inherit the graphics variables", got is not None and not leaked, str(leaked))
+
+    # The same window on the C++ service's socket: no token, no Host, one connection for each request.
+    folder = tempfile.mkdtemp(prefix="coolpilot-window-sock-")
+    sock = os.path.join(folder, "socket")
+    unix = socketserver.ThreadingUnixStreamServer(sock, SocketHandler)
+    unix.daemon_threads = True
+    threading.Thread(target=unix.serve_forever, daemon=True).start()
+    r, shot = run(binary, sock)
+    got = {p for p, c in socket_seen if c == 200}
+    failed += check("on the socket: dashboard draws", r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000, r.stderr[-300:])
+    failed += check("on the socket: no QML warnings", not warnings(r.stderr), r.stderr[-600:])
+    failed += check("on the socket: asks for what the page shows", set(ANSWERS) - others <= got, f"asked {sorted(got)}")
+    failed += check("on the socket: no web page, no token", "/" not in {p for p, c in socket_seen})
+    del socket_seen[:]
+    r, shot = run(binary, sock, "--page", "stability")
+    failed += check("on the socket: a page asks for its own answers", {"/api/stability"} <= {p for p, c in socket_seen}, str(socket_seen))
+    unix.shutdown()
+    unix.server_close()
+    r, shot = run(binary, sock)
+    failed += check("on the socket: service not running", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-300:])
 
     server.shutdown()
     server.server_close()

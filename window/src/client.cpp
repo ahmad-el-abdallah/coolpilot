@@ -1,15 +1,25 @@
 #include "client.h"
 
 #include <QJsonArray>
+#include <QLocalSocket>
+#include <QTimer>
+#include <memory>
 #include <QJsonDocument>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
 #include <QRegularExpression>
 
-Client::Client(int port, QObject *parent) : QObject(parent), m_port(port) {}
+Client::Client(int port, const QString &socket, QObject *parent) : QObject(parent), m_port(port), m_socket(socket) {}
+
+QString Client::defaultSocket() {
+    const QString given = qEnvironmentVariable("COOLPILOT_SOCKET");
+    return given.isEmpty() ? QStringLiteral("/run/coolpilot/socket") : given;
+}
 
 QString Client::notRunning(const QString &why) const {
+    if (!m_socket.isEmpty())
+        return QStringLiteral("CoolPilot isn't running (%1: %2)").arg(m_socket, why);
     return QStringLiteral("CoolPilot isn't running on %1 (%2)").arg(base(), why);
 }
 
@@ -52,7 +62,57 @@ void Client::post(const QString &path, const QJsonObject &body, QObject *context
     send("POST", path, QJsonDocument(body).toJson(QJsonDocument::Compact), context, done, timeoutMs, false);
 }
 
+// One connection for each request: the service answers a connection's requests in order, so a pull or a stop
+// that takes a minute would otherwise hold up every poll behind it.
+void Client::sendSocket(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context, const Done &done, int timeoutMs) {
+    QPointer<QObject> alive(context);
+    auto *socket = new QLocalSocket(this);
+    auto *timer = new QTimer(socket);
+    timer->setSingleShot(true);
+    auto answer = std::make_shared<QByteArray>();
+    auto over = std::make_shared<bool>(false);
+    auto finish = [=](const QJsonValue &data, const QString &error) {
+        if (*over)
+            return;
+        *over = true;
+        socket->disconnect();
+        socket->abort();
+        socket->deleteLater();
+        if (alive)
+            done(data, error);
+    };
+    connect(socket, &QLocalSocket::connected, this, [=] {
+        QJsonObject request{{QStringLiteral("method"), QString::fromLatin1(method)}, {QStringLiteral("path"), QStringLiteral("/api") + path}};
+        if (!body.isEmpty())
+            request[QStringLiteral("body")] = QJsonDocument::fromJson(body).object();
+        socket->write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
+    });
+    connect(socket, &QLocalSocket::readyRead, this, [=, this] {
+        answer->append(socket->readAll());
+        if (!answer->contains('\n'))
+            return;
+        const QJsonObject reply = QJsonDocument::fromJson(answer->left(answer->indexOf('\n'))).object();
+        const int status = reply.value(QStringLiteral("status")).toInt();
+        const QJsonValue data = reply.value(QStringLiteral("body"));
+        if (status == 0 || status >= 400) {
+            const QString text = data.toObject().value(QStringLiteral("error")).toString();
+            finish({}, text.isEmpty() ? QStringLiteral("HTTP %1").arg(status) : text);
+            return;
+        }
+        finish(data.isArray() ? data : QJsonValue(data.toObject()), {});
+    });
+    connect(socket, &QLocalSocket::errorOccurred, this, [=, this] { finish({}, notRunning(socket->errorString())); });
+    connect(socket, &QLocalSocket::disconnected, this, [=, this] { finish({}, notRunning(QStringLiteral("the service closed the connection"))); });
+    connect(timer, &QTimer::timeout, this, [=, this] { finish({}, notRunning(QStringLiteral("no answer in %1 s").arg(timeoutMs / 1000))); });
+    timer->start(timeoutMs);
+    socket->connectToServer(m_socket);
+}
+
 void Client::send(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context, const Done &done, int timeoutMs, bool again) {
+    if (!m_socket.isEmpty()) {
+        sendSocket(method, path, body, context, done, timeoutMs);
+        return;
+    }
     QPointer<QObject> alive(context);
     withToken([=, this](const QString &token, const QString &problem) {
         if (!alive)

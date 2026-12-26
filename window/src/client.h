@@ -10,10 +10,10 @@
 #include <functional>
 
 // Every request to the CoolPilot service goes through here, so the way to reach it can change in one
-// place (phase 3 of docs/native-rewrite-plan.md moves it from HTTP to a socket).
-//
-// The service wants the token that its start page carries, and a Host of 127.0.0.1:<port>. Qt sends the
-// right Host by itself. A token the service no longer accepts (it was reinstalled) is read again once.
+// place. Two ways (phase 3 of docs/native-rewrite-plan.md): the C++ service's Unix socket (one JSON line each way,
+// one connection per request, so a slow call never holds up a poll), and, until the switch, the Python
+// service over HTTP, which wants the token that its start page carries and a Host of 127.0.0.1:<port>
+// (Qt sends the right Host by itself; a token the service no longer accepts is read again once).
 class Client : public QObject {
     Q_OBJECT
     Q_PROPERTY(int port READ port CONSTANT)
@@ -23,9 +23,13 @@ public:
     // data is the JSON answer (an object or an array); error is empty when it worked.
     using Done = std::function<void(const QJsonValue &data, const QString &error)>;
 
-    explicit Client(int port, QObject *parent = nullptr);
+    // With a socket path the C++ service is used; with an empty one, the Python service on `port`.
+    explicit Client(int port, const QString &socket = {}, QObject *parent = nullptr);
+    QString socketPath() const { return m_socket; }
     int port() const { return m_port; }
     QString base() const { return QStringLiteral("http://127.0.0.1:%1").arg(m_port); }
+    // The default path of the service's socket
+    static QString defaultSocket();
     bool seen() const { return m_seen; }
     void setSeen(bool seen) { if (seen != m_seen) { m_seen = seen; emit seenChanged(); } }
     // Where the answers for QML are turned into JavaScript values.
@@ -48,10 +52,12 @@ signals:
 
 private:
     void send(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context, const Done &done, int timeoutMs, bool again);
+    void sendSocket(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context, const Done &done, int timeoutMs);
     void withToken(std::function<void(const QString &token, const QString &error)> then);
     QString notRunning(const QString &why) const;
 
     int m_port;
+    QString m_socket;
     bool m_seen = false;
     QJSEngine *m_engine = nullptr;
     QNetworkAccessManager m_network;

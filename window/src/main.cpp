@@ -1,10 +1,12 @@
 // The CoolPilot window: Qt Quick, drawn by the integrated GPU or the CPU. The first pieces of the move
 // away from a browser engine (docs/native-rewrite-plan.md); it talks to the running service.
 //
-//   coolpilot-window [--port N] [--page ID]     N defaults to COOLPILOT_PORT, then 8787
+//   coolpilot-window [--socket PATH | --port N] [--page ID]
+//     --socket: the C++ service (default /run/coolpilot/socket when it is there); --port: the Python service over HTTP (default 8787)
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
@@ -132,18 +134,33 @@ int main(int argc, char *argv[]) {
     mallopt(M_MMAP_THRESHOLD, 128 * 1024);
     mallopt(M_TRIM_THRESHOLD, 128 * 1024);
 #endif
-    int port = qEnvironmentVariableIntValue("COOLPILOT_PORT");
+    // How to reach the service: --socket, then --port, then COOLPILOT_SOCKET, then COOLPILOT_PORT; with none of them
+    // the socket of the C++ service if it is there, else the Python service on 8787 (until the switch).
+    int port = 0;
+    QString socket;
     QString page = QStringLiteral("dashboard");
     for (int i = 1; i < argc; ++i) {
         const QString arg = QString::fromLocal8Bit(argv[i]);
         if (arg == QLatin1String("--port") && i + 1 < argc)
             port = QString::fromLocal8Bit(argv[++i]).toInt();
+        else if (arg == QLatin1String("--socket") && i + 1 < argc)
+            socket = QString::fromLocal8Bit(argv[++i]);
         else if (arg == QLatin1String("--page") && i + 1 < argc)
             page = QString::fromLocal8Bit(argv[++i]);
         else {
-            QTextStream(stderr) << "coolpilot-window: unknown option \"" << arg << "\"\nusage: coolpilot-window [--port N] [--page ID]\n";
+            QTextStream(stderr) << "coolpilot-window: unknown option \"" << arg << "\"\nusage: coolpilot-window [--socket PATH | --port N] [--page ID]\n";
             return 2;
         }
+    }
+    if (socket.isEmpty() && port <= 0) {
+        const QString fromEnvironment = qEnvironmentVariable("COOLPILOT_SOCKET");
+        const int portFromEnvironment = qEnvironmentVariableIntValue("COOLPILOT_PORT");
+        if (!fromEnvironment.isEmpty())
+            socket = fromEnvironment;
+        else if (portFromEnvironment > 0)
+            port = portFromEnvironment;
+        else if (QFileInfo(Client::defaultSocket()).exists())
+            socket = Client::defaultSocket();
     }
     if (port <= 0 || port > 65535)
         port = 8787;
@@ -170,7 +187,7 @@ int main(int argc, char *argv[]) {
         }
 
     Theme theme;
-    Client client(port);
+    Client client(port, socket);
     Dashboard dashboard(&client);
 
     QQmlApplicationEngine engine;
