@@ -147,7 +147,8 @@ def main(binary):
              "history": {"/api/history?range=24h", "/api/blackbox", "/api/blackbox/crashes"}, "report": {"/api/report?days=30"},
              "diagnostics": {"/api/diag", "/api/diag/logs", "/api/diag/crashes"},
              # phase 1e: the tools
-             "processes": {"/api/processes"}, "vibe": {"/api/vibe"}, "omega-agent": {"/api/omega-agent"}}
+             "processes": {"/api/processes"}, "vibe": {"/api/vibe"}, "omega-agent": {"/api/omega-agent"},
+             "wipe": {"/api/wipe-files", "/api/wipe-files/trash", "/api/wipe-files/leftovers"}}
     everything = set().union(*pages.values()) | {"/api/profiles", "/api/system", "/api/blackbox/crashes"}
     for page, wanted in pages.items():
         del seen[:]
@@ -165,7 +166,7 @@ def main(binary):
 
     # A page that isn't written yet opens its web page, and asks for nothing.
     del seen[:]
-    r, shot = run(binary, port, "--page", "wipe")
+    r, shot = run(binary, port, "--page", "docker")
     failed += check("page that isn't built yet", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-300:])
     failed += check("a page that isn't built asks for nothing", not [p for p, c in seen if p.startswith("/api")], str(seen))
 

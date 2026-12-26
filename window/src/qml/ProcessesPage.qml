@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import CoolPilot
+import "Processes.js" as Rows
 
 // The biggest users of memory, and a button that drops the file caches (frontend/src/features/processes/ProcessesPage.tsx).
 ScrollPage {
@@ -17,18 +18,7 @@ ScrollPage {
 
     Poller { id: procs; path: "/processes"; interval: 5000; active: page.shown }
 
-    // The rows to show: filtered, then sorted. Pure, so the test can run it.
-    function visibleRows(list, text, key, desc) {
-        const f = text.toLowerCase()
-        const rows = (list || []).filter(p => f === "" || p.name.toLowerCase().indexOf(f) >= 0 || p.cmdline.toLowerCase().indexOf(f) >= 0 || String(p.pid).indexOf(f) >= 0)
-        rows.sort((a, b) => {
-            const av = a[key], bv = b[key]
-            if (av === bv) return 0
-            return (av > bv ? 1 : -1) * (desc ? -1 : 1)
-        })
-        return rows
-    }
-    readonly property var shownRows: visibleRows(info ? info.processes : [], filter, sortKey, sortDesc)
+    readonly property var shownRows: Rows.visibleRows(info ? info.processes : [], filter, sortKey, sortDesc)
 
     function sortBy(key) {
         if (key === "") return
