@@ -86,9 +86,15 @@ QJsonArray list() {
         out.append(p);
     };
     for (const QString &name : BUILTIN_ORDER) finish(*get(name), name, true);
+    // in the order they were made (profiles.json keeps its keys in that order; a JSON object here is sorted, so `created` says it)
     const QJsonObject user = userProfiles();
+    QStringList names;
     for (auto it = user.begin(); it != user.end(); ++it)
-        if (!it.key().startsWith(QLatin1Char('_'))) finish(it.value().toObject(), it.key(), false);
+        if (!it.key().startsWith(QLatin1Char('_'))) names << it.key();
+    std::stable_sort(names.begin(), names.end(), [&](const QString &a, const QString &b) {
+        return user[a].toObject()["created"].toDouble() < user[b].toObject()["created"].toDouble();
+    });
+    for (const QString &name : names) finish(user[name].toObject(), name, false);
     return out;
 }
 

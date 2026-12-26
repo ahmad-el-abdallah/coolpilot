@@ -155,3 +155,10 @@ def test_epp_default_follows_the_mode_and_the_charger_with_power_profiles_daemon
         w("sys/class/power_supply/ACAD/online", ac)
         client.post("/api/profiles/Pick/apply")
         assert read(EPP) == epp, (mode, ac)
+
+
+def test_saved_profiles_are_listed_in_the_order_they_were_made(client):
+    for name in ("Zed", "Alpha", "Middle"):
+        client.post("/api/profiles", json={"name": name})
+    names = [p["name"] for p in client.get("/api/profiles").get_json()["profiles"] if not p["builtin"]]
+    assert names == ["Zed", "Alpha", "Middle"]

@@ -28,3 +28,6 @@ test_stability.py
 test_charge_limit.py
 test_other_laptops.py::test_low_power_named_models
 test_backup.py
+test_alerts.py::test_alert_settings_roundtrip_and_validation
+test_alerts.py::test_battery_low_threshold_validation
+test_alerts.py::test_clear_recent_alerts

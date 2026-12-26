@@ -209,10 +209,17 @@ def client(service):
 
 @pytest.fixture
 def apply_boot(service):
-    """Runs the program the boot and resume units run (`reapply=True`: after sleep or a charger change). Returns its output."""
+    """Runs the program the boot and resume units run (`reapply=True`: after sleep or a charger change). Returns its output.
+    Its output is kept with the service logs, and it must end with 0 or 1: anything else (a crash, a sanitizer report) fails the test."""
+    counter = []
+
     def run(reapply=False):
         r = subprocess.run(apply_command() + (["--reapply"] if reapply else []), env=service_environment(service.port), cwd=BACKEND,
                            capture_output=True, text=True, timeout=30)
+        counter.append(1)
+        with open(os.path.join(faketree.SERVICE_LOGS, f"apply-{service.port}-{len(counter)}.log"), "w") as f:
+            f.write(r.stdout + r.stderr)
+        assert r.returncode in (0, 1), f"the apply program ended with {r.returncode}: {r.stderr[-1500:]}"
         return r
     return run
 

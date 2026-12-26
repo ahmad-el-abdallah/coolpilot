@@ -234,7 +234,7 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       saved choices back and exits, and never touches the socket. Same saved keys (`config.json`, `profiles.json`, `stability.json`, including the
       hidden `_before_stability` profile), so going back to Python loses nothing. The 2b gaps are closed: a performance-mode change puts the
       fan mode back, a hand-picked charge limit ends "100% once", `controlled_by` follows Stability mode.
-      **Tests:** the C++ service passes **95** contract tests (the allowlist now holds whole files: fans, profiles, stability, charge limit,
+      **Tests:** the C++ service passes **99** contract tests (the allowlist now holds whole files: fans, profiles, stability, charge limit,
       backup, shapes, GPU, socket security). New, written against Python first: the 24-hour timeout of "charge to 100% once" is **not** a C++
       unit test after all (it is a time kept in `config.json`, so a contract test seeds an old one and waits for the watcher), and
       `golden/*_exact.json` holds every word and value of `/api/stability`, `/api/profiles`, `/api/battery/full-once` and `/api/alerts`
@@ -246,7 +246,7 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       at boot (2e); the warranty route (2d). The charge watcher wakes every `COOLPILOT_CHARGE_CHECK_INTERVAL` (30 s) and reads `config.json`
       even when nothing is active: "spend less" replaces it with a timer that exists only while "100% once" is on.
       **Known differences:** `40.0` as a fan-curve point is accepted (see 2b); `results` objects list their keys in alphabetical order, not in
-      the order things were applied (nothing reads the order).
+      the order things were applied (checked: the window never lists them by key). User profiles are listed in the order they were made, as before: the service sorts them by `created`, because a JSON object in C++ keeps its keys sorted.
 - [ ] **2d.** Black box, history, crash detection (journal and OpenRC), alerts, processes, crash tests, repair report.
 - [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU.
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.
