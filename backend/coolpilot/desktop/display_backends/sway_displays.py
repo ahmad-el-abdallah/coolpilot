@@ -61,13 +61,14 @@ def read(s: DesktopSession) -> list[dict]:
 def _config_text(s: DesktopSession) -> tuple[str, str]:
     path = os.path.join(session.home(s.uid) or "", ".config", "sway", "config")
     # without a config of their own the user gets the system's: start from that, or they'd lose every shortcut
-    for source in (path, SYSTEM_CONFIG):
-        try:
-            with open(source) as f:
-                return path, f.read()
-        except OSError:
-            continue
-    return path, ""
+    own = user_files.read(path, s.uid)
+    if own is not None:
+        return path, own
+    try:
+        with open(SYSTEM_CONFIG) as f:   # the system's own file: read as root
+            return path, f.read()
+    except OSError:
+        return path, ""
 
 
 def commands(layout: list[dict]) -> list[str]:

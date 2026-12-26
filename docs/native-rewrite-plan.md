@@ -295,6 +295,21 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       the night light yet" stub is gone. The C++ service now passes **185** contract tests.
       **Known differences:** a file the service can't write is an error answer (400) in C++ and an uncaught error (500) in Python's `/api/nightlight`; `3500.0` is
       taken as `3500` (Qt keeps no difference, see 2b). **Not tested:** the schedule's temperature right at the minute it changes.
+      **Decided (2026-12-26, with the user): Identify** (the numbers shown on each display) is drawn by the Qt window in phase 3, not started by the
+      service: the C++ service answers `/api/monitors/identify` with "not available yet" until then, and the GTK script (`identify_window.py`) goes with Python.
+      **The home-folder rule now covers every backend**, Python first: the Hyprland and Sway display files, Omarchy's toggle and state files and the desktop GPU's
+      `hyprland.lua` and uwsm env file are read, written and deleted through `user_files` (`read`, `write`, `remove`, `back_up`), never with root's rights.
+      **How Displays will be done** (advisor, 2026-12-26), in four commits: (1) `display_layout` as a pure class with a ctest, its expected cases generated
+      from Python's `display_layout.py` into a golden file (ordered lists, never a map: `settle` depends on insertion order; `py::round`, ties and the
+      `LayoutError` words compared exactly); (2) the core (`monitors`: confirm, keep, revert, a second change within 15 s, remembered per set of monitors, Extend back
+      to the last extended layout, rescue of a dark setup, the start-up pass that leaves a working setup alone) with Hyprland and the plug watcher, against a
+      **fake compositor that keeps state** (a Python script that prints the monitors it was last given and re-reads `monitors.lua` on `reload`, otherwise every apply
+      would wait the 4 s `SETTLE_SECONDS` and fail); the watch interval, `CONFIRM_SECONDS` and `SETTLE_SECONDS` get `COOLPILOT_*` variables, and the suite sets the
+      watcher to 3600 s except in the plug-in tests; (3) Sway, KDE and X11; (4) GNOME (a parser for `gdbus` GVariant text). KDE, GNOME and X11 are found through the
+      real `/proc` and `/tmp/.X11-unix` (`session.process_env`): they need a fake `/proc` under `COOLPILOT_SYSFS_ROOT` first.
+      **Known differences to write down when it is done:** saved layouts are trimmed to the last 20 by key order in C++ (Qt sorts the keys) and by insertion order in Python;
+      `transform: 1.0` is accepted in C++ (as `40.0` in a fan curve).
+      **Not yet checked:** that `QProcess::startDetached` runs the child modifier on **Qt 6.4** (proved on 6.12 only; a Debian 12 build was started, see below).
       **Left:** Displays (five backends, the 15 s keep-or-undo timer, the 3 s plug watcher), desktop GPU, alert
       delivery and `/api/alerts/test`; `/api/monitors/identify` starts a GTK window today: decide whether the service starts it or the window does (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.

@@ -71,6 +71,15 @@ def write(path: str, text: str, uid: int) -> None:
         _give(path, uid)
 
 
+def remove(path: str, uid: int) -> None:
+    """Delete a file in the user's home, with the user's rights; a file that is not there is fine."""
+    with as_user(uid):
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+
+
 def back_up(path: str, uid: int) -> str:
     """Copy `path` next to itself, with the time in the name -> the copy's path."""
     copy = f"{path}.bak.{int(time.time())}"

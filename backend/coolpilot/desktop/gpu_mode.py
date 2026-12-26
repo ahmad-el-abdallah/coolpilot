@@ -126,12 +126,9 @@ def _hyprland_env(uid: int) -> dict[str, str] | None:
     return None
 
 
-def _configured_mode(home: str) -> str:
-    path = os.path.join(home, UWSM_ENV_REL)
-    try:
-        with open(path) as f:
-            txt = f.read()
-    except OSError:
+def _configured_mode(home: str, uid: int) -> str:
+    txt = user_files.read(os.path.join(home, UWSM_ENV_REL), uid)
+    if txt is None:
         return "dgpu"
     if "Desktop GPU mode: igpu" in txt or "AQ_DRM_DEVICES=" in txt:
         return "igpu"
@@ -172,7 +169,7 @@ def desktop_mode() -> dict:
             "env_file": None,
         }
     uid, _gid, home, _rundir = user
-    configured = _configured_mode(home)
+    configured = _configured_mode(home, uid)
     active = _active_mode(uid, igpu, dgpu, display_owner)
     return {
         "available": True,
@@ -190,11 +187,9 @@ def _update_hypr_lua(home: str, uid: int, mode: str, vaapi: str) -> None:
     lua_path = os.path.join(home, HYPR_LUA_REL)
     if not os.path.exists(lua_path):
         return
-    try:
-        with open(lua_path) as f:
-            text = f.read()
-    except OSError as e:
-        raise GpuModeError(f"couldn't read hyprland.lua ({e.strerror or e})")
+    text = user_files.read(lua_path, uid)
+    if text is None:
+        raise GpuModeError("couldn't read hyprland.lua")
 
     if mode == "igpu":
         block = (
@@ -256,7 +251,7 @@ def set_desktop_mode(mode: str) -> dict:
             user_files.write(env_path, content, uid)
         else:
             if os.path.exists(env_path):
-                os.remove(env_path)
+                user_files.remove(env_path, uid)
     except OSError as e:
         raise GpuModeError(f"couldn't update {UWSM_ENV_REL} ({e.strerror or e})")
 

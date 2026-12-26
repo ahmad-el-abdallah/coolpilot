@@ -20,6 +20,8 @@ struct FileFailure : Failure {
 std::optional<QString> read(const QString &path, uint uid);
 // Writes it (folders made as needed). Throws FileFailure.
 void write(const QString &path, const QString &text, uint uid);
+// Deletes a file; one that is not there is fine. Throws FileFailure.
+void remove(const QString &path, uint uid);
 // Copies `path` next to itself with the time in the name; the path of the copy. Throws FileFailure.
 QString backUp(const QString &path, uint uid);
 

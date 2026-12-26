@@ -64,12 +64,8 @@ def _home(s: DesktopSession) -> str:
     return session.home(s.uid) or ""
 
 
-def _read_text(path: str) -> str:
-    try:
-        with open(path) as f:
-            return f.read()
-    except OSError:
-        return ""
+def _read_text(path: str, uid: int) -> str:
+    return user_files.read(path, uid) or ""
 
 
 def config_file(s: DesktopSession) -> tuple[str, bool]:
@@ -79,7 +75,7 @@ def config_file(s: DesktopSession) -> tuple[str, bool]:
     monitors = os.path.join(folder, "monitors.lua")
     if not os.path.exists(main) and os.path.exists(os.path.join(folder, "hyprland.conf")):
         return os.path.join(folder, "hyprland.conf"), False
-    if os.path.exists(main) and not re.search(r"""^[^-\n]*(require|dofile).*monitors""", _read_text(main), re.MULTILINE):
+    if os.path.exists(main) and not re.search(r"""^[^-\n]*(require|dofile).*monitors""", _read_text(main, s.uid), re.MULTILINE):
         return main, True  # nothing loads monitors.lua here
     return monitors, True
 
@@ -124,11 +120,11 @@ def _without_omarchys_choice(s: DesktopSession, live: list[dict]) -> dict[str, s
     changes: dict[str, str | None] = {
         p: None for p in (os.path.join(state, "toggles", "hypr", f) for f in OMARCHY_SWITCHES) if os.path.isfile(p)}
     settings = os.path.join(state, "monitors", "settings")
-    text = _read_text(settings)
+    text = _read_text(settings, s.uid)
     if text:
         # each line ends with the monitor's identity: its name in the workspaces file, else its description
         ours = {str(m["description"]) for m in live} | {str(m["name"]) for m in live}
-        for line in _read_text(os.path.join(state, "monitors", "workspaces")).splitlines():
+        for line in _read_text(os.path.join(state, "monitors", "workspaces"), s.uid).splitlines():
             parts = line.split("\t")
             if len(parts) >= 3 and parts[1] in {m["name"] for m in live}:
                 ours.add(parts[2])
@@ -140,10 +136,7 @@ def _without_omarchys_choice(s: DesktopSession, live: list[dict]) -> dict[str, s
 
 def _write(path: str, text: str | None, uid: int) -> None:
     if text is None:
-        try:
-            os.remove(path)
-        except FileNotFoundError:
-            pass
+        user_files.remove(path, uid)
     else:
         user_files.write(path, text, uid)
 
@@ -153,7 +146,7 @@ def apply(s: DesktopSession, layout: list[dict]) -> None:
     begin, end = (BEGIN, END) if lua else (CONF_BEGIN, CONF_END)
     body = lua_lines(layout) if lua else conf_lines(layout)
     errors_before = (_hyprctl(s, "configerrors") or "").strip()
-    text = _read_text(path)
+    text = _read_text(path, s.uid)
     block = f"{begin}\n{body}{end}\n"
     pattern = re.compile(re.escape(begin) + r".*?" + re.escape(end) + r"\n?", re.DOTALL)
     first_time = not pattern.search(text)
@@ -161,7 +154,7 @@ def apply(s: DesktopSession, layout: list[dict]) -> None:
         if first_time else pattern.sub(lambda _: block, text)
 
     changes = {path: new_text, **(_without_omarchys_choice(s, read(s)) if lua else {})}
-    before = {p: _read_text(p) if os.path.exists(p) else None for p in changes}
+    before = {p: _read_text(p, s.uid) if os.path.exists(p) else None for p in changes}
     try:
         if first_time and before[path] is not None:
             user_files.back_up(path, s.uid)  # the user's own file, once, before the first block goes in
