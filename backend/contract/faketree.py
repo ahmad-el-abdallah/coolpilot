@@ -143,11 +143,13 @@ def write_config(name="config.json", **keys):
 
 def fake_tool(name, answer="", code=0):
     """Puts a program called `name` on the service's PATH. It adds its arguments, one line per call, to
-    LOGS/<name>.log and prints `answer`. Returns the log path. Call again to change the answer."""
+    LOGS/<name>.log and prints `answer`. Returns the log path. Call again to change the answer.
+    (Only shell built-ins: the service's PATH holds nothing else.)"""
     log = os.path.join(LOGS, name + ".log")
     path = os.path.join(BIN, name)
+    quoted = "'" + answer.replace("'", "'\\''") + "'"
     with open(path, "w") as f:
-        f.write(f'#!/bin/sh\necho "$*" >> "{log}"\ncat <<\'COOLPILOT_END\'\n{answer}\nCOOLPILOT_END\nexit {code}\n')
+        f.write(f'#!/bin/sh\necho "$*" >> "{log}"\n[ -z {quoted} ] || printf \'%s\\n\' {quoted}\nexit {code}\n')
     os.chmod(path, 0o755)
     return log
 

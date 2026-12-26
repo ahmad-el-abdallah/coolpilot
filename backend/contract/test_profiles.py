@@ -142,3 +142,16 @@ def test_factory_defaults_follow_the_charger(client, apply_boot):
     w("sys/class/power_supply/ACAD/online", 0)                           # unplug
     apply_boot(reapply=True)
     assert read("sys/firmware/acpi/platform_profile") == "balanced"
+
+
+def test_epp_default_follows_the_mode_and_the_charger_with_power_profiles_daemon(client):
+    """"Default" for the energy preference is what power-profiles-daemon would pick for the mode the profile sets."""
+    fake_tool("powerprofilesctl")
+    cases = [("balanced", 0, "balance_power"), ("balanced", 1, "balance_performance"),
+             ("performance", 1, "performance"), ("quiet", 0, "power")]
+    for mode, ac, epp in cases:
+        with open(os.path.join(CONF, "profiles.json"), "w") as f:
+            json.dump({"Pick": {"settings": {"platform_profile": mode, "epp": "__default__"}}}, f)
+        w("sys/class/power_supply/ACAD/online", ac)
+        client.post("/api/profiles/Pick/apply")
+        assert read(EPP) == epp, (mode, ac)

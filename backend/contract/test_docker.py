@@ -50,3 +50,10 @@ def test_unknown_action_404(client):
 def test_available_without_docker(client):
     r = client.get("/api/docker/available")
     assert r.status_code == 200 and r.get_json() == {"available": False}
+
+
+def test_a_fake_tool_answers_and_logs(client):
+    from faketree import fake_tool
+    fake_tool("systemctl", "active")                      # the same answer to every question
+    assert client.get("/api/docker/daemon/status").get_json()["running"] is True
+    assert tool_calls("systemctl")[0].startswith("is-")

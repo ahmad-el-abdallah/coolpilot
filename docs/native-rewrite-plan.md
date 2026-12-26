@@ -185,7 +185,7 @@ Talks to `127.0.0.1:8787` through one class (`Client`), which later switches to 
 ### Phase 2: the service
 Built next to the Python one, which stays in charge of the hardware until phase 3.
 
-- [x] **2a. Contract tests.** `backend/contract/`: 96 tests that start a real service process and see it only through HTTP, the files it saves
+- [x] **2a. Contract tests.** `backend/contract/`: 98 tests that start a real service process and see it only through HTTP, the files it saves
       and a fake machine (sysfs tree, config and data folders, an empty `/run/user`, a `bin` folder that is the whole `PATH`). They pass on the
       **Python** service locally and in CI (job "Contract tests"); the old in-process tests (256) stay until phase 4 and guard Python.
       `COOLPILOT_CONTRACT_CMD` points the suite at another program. How to run it and every `COOLPILOT_*` variable: `development.md`.
@@ -199,6 +199,12 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       - Crashed sessions and history over time (a service killed without a clean shutdown, the minute roll-up, the crash alert): **2d**, with
         a seeded history, once the format below is decided.
       - The 24-hour timeout of "charge to 100% once": a C++ unit test.
+      - How the alert watcher decides (a short spike isn't enough, re-arm after cooling or plugging in, "already off at startup" stays quiet,
+        no duplicate at 10%): C++ unit tests of the watcher in 2d; the contract only checks that each alert is raised once from the machine's readings.
+      - How a notification is built (urgency, timeout, the Omarchy fullscreen bypass): **2e**, with delivery.
+      - Pruning and retention, journal against recorder for crash history, the `dmesg` fallback of the repair report: **2d**.
+      - The `coolpilot` command (`test_cli.py`): **2f**. The plan didn't mention it before; it is a client of the service, so it moves to
+        the socket with the rest.
       **Found on the way:** the Python service reached the real desktop when a test restored a night light (it looks in `/run/user`); the suite
       now points `COOLPILOT_RUN_USER` at an empty folder. The charge check interval was fixed at 30 s; `COOLPILOT_CHARGE_CHECK_INTERVAL` was added.
       **For 2b:** Qt HttpServer is packaged for Qt 6.4 on Ubuntu 24.04 (`qt6-httpserver-dev`), Debian stable and Arch; Fedora, openSUSE and
