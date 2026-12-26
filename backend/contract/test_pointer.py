@@ -211,3 +211,21 @@ exit 0""")
     assert r.status_code == 400
     assert r.get_json()["error"] == "that input.lua has a problem, so it wasn't applied - your previous file was restored (input.lua:1: bad)"
     assert open(path).read() == "-- good\n"
+
+
+def test_a_linked_input_lua_is_followed_and_the_link_stays(client):
+    """Dotfiles kept in a git folder and linked into ~/.config work: the file behind the link is the one that changes."""
+    hyprland()
+    real = home("dotfiles/input.lua")
+    os.makedirs(os.path.dirname(real))
+    with open(real, "w") as f:
+        f.write("-- mine\n")
+    os.makedirs(home(".config/hypr"))
+    link = home(".config/hypr/input.lua")
+    os.symlink(real, link)
+    assert client.get("/api/pointer/input-lua").get_json()["content"] == "-- mine\n"
+    client.post("/api/pointer/mouse", json={"value": 0.2})
+    assert os.path.islink(link) and open(real).read().startswith("-- mine\n") and "sensitivity = 0.2" in open(real).read()
+    r = client.post("/api/pointer/input-lua", json={"content": "-- replaced\n"})
+    assert r.status_code == 200 and os.path.islink(link) and open(real).read() == "-- replaced\n"
+    assert os.path.exists(r.get_json()["backup"])

@@ -1,4 +1,5 @@
 #include "session.h"
+#include "userfiles.h"
 
 #include "pyformat.h"
 #include "tools.h"
@@ -18,55 +19,6 @@
 #include <pwd.h>
 #include <unistd.h>
 
-namespace userFiles {
-
-// What Python raised as OSError: `message` is str(e) ("[Errno 13] Permission denied: '/path'"), `reason` is e.strerror
-struct FileFailure : Failure {
-    QString reason;
-};
-static FileFailure fileFailure(int err, const QString &path) {
-    FileFailure f;
-    f.reason = QString::fromLocal8Bit(std::strerror(err));
-    f.message = QStringLiteral("[Errno %1] %2: %3").arg(err).arg(f.reason, py::repr(path));
-    return f;
-}
-
-static void give(const QString &path, uint uid) {
-    if (::geteuid() != 0) return;
-    const passwd *pw = ::getpwuid(uid);
-    if (!pw) return;
-    // never through a link: it could point at a file that isn't the user's
-    if (::lchown(QFile::encodeName(path).constData(), uid, pw->pw_gid) != 0) { /* best effort, as in Python */ }
-}
-
-void write(const QString &path, const QString &text, uint uid) {
-    QStringList missing;
-    QString folder = QFileInfo(path).absolutePath();
-    while (!folder.isEmpty() && !QFileInfo::exists(folder)) {
-        missing.append(folder);
-        const QString up = QFileInfo(folder).absolutePath();
-        if (up == folder) break;
-        folder = up;
-    }
-    if (!QDir().mkpath(QFileInfo(path).absolutePath())) throw fileFailure(EACCES, QFileInfo(path).absolutePath());
-    for (auto it = missing.crbegin(); it != missing.crend(); ++it) give(*it, uid);
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) throw fileFailure(f.error() == QFileDevice::OpenError && !QFileInfo::exists(path) ? ENOENT : EACCES, path);
-    f.write(text.toUtf8());
-    f.close();
-    give(path, uid);
-}
-
-QString backUp(const QString &path, uint uid) {
-    const QString copy = QStringLiteral("%1.bak.%2").arg(path).arg(QDateTime::currentSecsSinceEpoch());
-    QFile::remove(copy);
-    if (!QFile::copy(path, copy)) throw fileFailure(EACCES, copy);
-    give(copy, uid);
-    return copy;
-}
-
-}  // namespace userFiles
-
 namespace pointer {
 
 namespace {
@@ -85,10 +37,8 @@ struct Found {
     QString rundir, name;
 };
 
-QString readFile(const QString &path) {
-    QFile f(path);
-    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
-}
+// A file in a user's home is read with that user's rights; uid 0 is a system file
+QString readFile(const QString &path, uint uid) { return userFiles::read(path, uid).value_or(QString()); }
 
 bool procRunning(uint uid, const QString &name) {
     if (QStandardPaths::findExecutable(QStringLiteral("pgrep")).isEmpty()) return false;
@@ -119,7 +69,7 @@ std::optional<Found> findSession() {
 
 // Replace (or append) the text between two marker lines, leaving everything else as it is
 void rewriteBlock(const QString &path, const QString &begin, const QString &end, const QString &body, uint uid) {
-    QString text = readFile(path);
+    QString text = readFile(path, uid);
     const QString block = QStringLiteral("%1\n%2%3\n").arg(begin, body, end);
     const QRegularExpression pattern(QRegularExpression::escape(begin) + QStringLiteral(".*?") + QRegularExpression::escape(end) + QStringLiteral("\\n?"),
                                      QRegularExpression::DotMatchesEverythingOption);
@@ -169,7 +119,7 @@ QMap<QString, QString> hyprDevices(uint uid, const QString &rundir) {
 QList<QPair<QString, double>> hyprSaved(uint uid) {
     QList<QPair<QString, double>> out;
     bool found = false;
-    const QString body = blockOf(readFile(hyprInputPath(uid)), HYPR_BEGIN, HYPR_END, &found);
+    const QString body = blockOf(readFile(hyprInputPath(uid), uid), HYPR_BEGIN, HYPR_END, &found);
     if (!found) return out;
     static const QRegularExpression re(QStringLiteral("name\\s*=\\s*\"([^\"]+)\"\\s*,\\s*sensitivity\\s*=\\s*(-?[\\d.]+)"));
     auto it = re.globalMatch(body);
@@ -234,7 +184,7 @@ QMap<QString, QString> swayInputs(uint uid, const QString &rundir) {
 QList<QPair<QString, double>> swaySaved(uint uid) {
     QList<QPair<QString, double>> out;
     bool found = false;
-    const QString body = blockOf(readFile(swayConfigPath(uid)), SWAY_BEGIN, SWAY_END, &found);
+    const QString body = blockOf(readFile(swayConfigPath(uid), uid), SWAY_BEGIN, SWAY_END, &found);
     if (!found) return out;
     static const QRegularExpression re(QStringLiteral("input\\s+\"([^\"]+)\"\\s*\\{[^}]*pointer_accel\\s+(-?[\\d.]+)"));
     auto it = re.globalMatch(body);
@@ -337,7 +287,7 @@ std::optional<double> x11Get(uint uid, const QString &rundir, const QString &kin
 QList<QPair<QString, double>> x11Saved() {
     QList<QPair<QString, double>> out;
     bool found = false;
-    const QString body = blockOf(readFile(x11Conf()), X11_BEGIN, X11_END, &found);
+    const QString body = blockOf(readFile(x11Conf(), 0), X11_BEGIN, X11_END, &found);
     if (!found) return out;
     static const QRegularExpression re(QStringLiteral("MatchProduct\\s+\"([^\"]+)\".*?Option\\s+\"AccelSpeed\"\\s+\"(-?[\\d.]+)\""), QRegularExpression::DotMatchesEverythingOption);
     auto it = re.globalMatch(body);
@@ -408,9 +358,9 @@ QJsonObject inputLua() {
     const auto found = findSession();
     if (!found || found->name != QLatin1String("hyprland")) return {{"available", false}, {"content", QJsonValue(QJsonValue::Null)}, {"path", QJsonValue(QJsonValue::Null)}};
     const QString path = hyprInputPath(found->uid);
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return {{"available", false}, {"content", QJsonValue(QJsonValue::Null)}, {"path", path}};
-    return {{"available", true}, {"content", QString::fromUtf8(f.readAll())}, {"path", path}};
+    const auto content = userFiles::read(path, found->uid);
+    if (!content) return {{"available", false}, {"content", QJsonValue(QJsonValue::Null)}, {"path", path}};
+    return {{"available", true}, {"content", *content}, {"path", path}};
 }
 
 QJsonObject setInputLua(const QJsonValue &contentValue) {
@@ -439,8 +389,11 @@ QJsonObject setInputLua(const QJsonValue &contentValue) {
     const QString newErrors = !after.isEmpty() && after != before ? after : QString();
     if (!r || r->exitCode != 0 || !newErrors.isEmpty()) {
         if (!backup.isEmpty()) {
-            QFile::remove(path);
-            QFile::copy(backup, path);
+            if (const auto old = userFiles::read(backup, uid)) {
+                try {
+                    userFiles::write(path, *old, uid);
+                } catch (const userFiles::FileFailure &) { /* the failure is reported below, as before */ }
+            }
             session::hyprctl(uid, rundir, {QStringLiteral("reload")});
         }
         throw Failure{QStringLiteral("that input.lua has a problem, so it wasn't applied - your previous file was restored (%1)").arg(newErrors.isEmpty() ? QStringLiteral("Hyprland didn't reload") : newErrors)};

@@ -1,6 +1,6 @@
 # Plan: CoolPilot in C++ and Qt Quick
 
-**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is half done: workspaces and pointer speed (PR #3, draft, branch `qt-window`). Next: the rest of 2e (night light, Displays, desktop GPU, alerts), then 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py` and `processes.py`.** Update the status of each phase here as it is done, and delete this file
+**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is half done: workspaces and pointer speed (PR #3, draft, branch `qt-window`). Next: the rest of 2e (night light, Displays, desktop GPU, alerts), then 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py`, `processes.py` and the `desktop/` files (`session.home`, `user_files`): nothing changes until the new variables are set, so it isn't urgent.** Update the status of each phase here as it is done, and delete this file
 when the last one is: by then the other docs describe the result.
 
 **Goal:** the same CoolPilot, using as little of the laptop as possible. React, Flask, Python and WebKitGTK go; C++20 and Qt 6
@@ -287,7 +287,7 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       **Found on the way:** run as a normal user, a contract test with a fake session would have written into the **real** `~/.config` (the Python code
       asked `pwd` for the home). Both services now ask `session.home(uid)` / `session::home(uid)`, which `COOLPILOT_SESSION_HOME` replaces, and the suite sets it.
       The X11 pointer snippet was fixed at `/etc/X11/xorg.conf.d/`: `COOLPILOT_X11_CONF` moves it (tests).
-      **Not tested:** that files end up owned by the user and not root (the tests don't run as root), `runAsUser` dropping rights (same reason).
+      **Files in the home** are read, written and copied with the user's own file rights (`setfsuid`, `userfiles.*` and `user_files.py`; see `docs/security.md`), so a link in the home can't make root read or write what the user couldn't. **Not tested** (the tests don't run as root): that files end up owned by the user and not root, `runAsUser` and `userFiles` dropping rights, a link to a root-only file or folder being refused. A link to the user's own file is tested (dotfiles kept in git).
       **Left:** night light (and its use at boot and in a backup restore), Displays (five backends, the 15 s keep-or-undo timer, the 3 s plug watcher), desktop GPU, alert
       delivery and `/api/alerts/test`; `/api/monitors/identify` starts a GTK window today: decide whether the service starts it or the window does (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.

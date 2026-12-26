@@ -227,7 +227,7 @@ hw/                      the hardware
 desktop/                 the logged-in user's session, reached from the root service
   session.py             finds the session and runs commands in it (D-Bus, compositor)
   target_user.py         the user CoolPilot was installed for
-  user_files.py          writes files in the user's home so they belong to the user, not root
+  user_files.py          reads and writes files in the user's home with the user's own rights, so they belong to the user, not root
   hyprland.py            finds the running Hyprland and calls hyprctl
   monitors.py            Displays page: checks, keep or undo, arrangement per set of monitors, plugging in and out
   display_layout.py      its arithmetic: scaled sizes, clean scales, no holes or overlaps
@@ -306,7 +306,7 @@ There are two dialogs on purpose: `EscapeModal` closes with Esc, `Modal` does no
 service/            C++ (Qt Core + Network) service, rewrite phase 2, not installed yet: src/main.cpp (env, socket, signals), server.* (socket, caller check,
                     JSON lines), api.* (the calls), sysfs.*, config.* (config.json), settings.* (whitelist), sensors.cpp, gpu.cpp, fans.cpp, keyboard.cpp, hardware.h,
                     tuning.h with profiles.cpp, fanmode.cpp, stability.cpp, chargelimit.cpp, backup.cpp; session.* (desktop sessions, night light setup, alert settings and recording, device name);
-                    blackbox.* + sqlite.* (recorder, history, crash events), crashdiag.* (crash history, crash tests), watcher.* (alert rules, tested by tests/watcher_test.cpp),
+                    userfiles.* (files in the user's home), pointer.cpp (pointer speed), blackbox.* + sqlite.* (recorder, history, crash events), crashdiag.* (crash history, crash tests), watcher.* (alert rules, tested by tests/watcher_test.cpp),
                     processes.*, system.* (/api/system, /api/status), report.cpp (repair report), tools.* (run journalctl, dmesg...)
 wipe/               C++ (Qt Core) helper for the Wipe files page, with its own README
 bar/                C++ (Qt Core) `coolpilot bar` for status bars: src/main.cpp, tests/compare.py (same output as the Python one)

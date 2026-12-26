@@ -60,15 +60,20 @@ def detect(uid: int, rundir: str) -> str | None:
     return None
 
 
+def _read_root(path: str) -> str | None:
+    """A file that belongs to the system (the X11 snippet), not to a user."""
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return None
+
+
 def _rewrite_block(path: str, begin: str, end: str, body: str, uid: int) -> None:
     """Replace (or append) the text between two marker lines in `path`,
     leaving everything else untouched. Creates the file/directory if needed.
     The file is handed to `uid` (0 for the ones in /etc)."""
-    try:
-        with open(path) as f:
-            text = f.read()
-    except OSError:
-        text = ""
+    text = (user_files.read(path, uid) if uid else _read_root(path)) or ""
     block = f"{begin}\n{body}{end}\n"
     pattern = re.compile(re.escape(begin) + r".*?" + re.escape(end) + r"\n?", re.DOTALL)
     if pattern.search(text):
@@ -111,10 +116,8 @@ def _hypr_input_path(uid: int) -> str:
 
 def _hypr_saved(uid: int) -> dict:
     """Parse our own marked block back out -> {device_name: sensitivity}."""
-    try:
-        with open(_hypr_input_path(uid)) as f:
-            text = f.read()
-    except OSError:
+    text = user_files.read(_hypr_input_path(uid), uid)
+    if text is None:
         return {}
     m = re.search(re.escape(HYPR_BEGIN) + r"(.*?)" + re.escape(HYPR_END), text, re.DOTALL)
     if not m:
@@ -183,10 +186,8 @@ def _sway_config_path(uid: int) -> str:
 
 
 def _sway_saved(uid: int) -> dict:
-    try:
-        with open(_sway_config_path(uid)) as f:
-            text = f.read()
-    except OSError:
+    text = user_files.read(_sway_config_path(uid), uid)
+    if text is None:
         return {}
     m = re.search(re.escape(SWAY_BEGIN) + r"(.*?)" + re.escape(SWAY_END), text, re.DOTALL)
     if not m:
@@ -393,11 +394,10 @@ def hypr_input_lua() -> dict:
         return {"available": False, "content": None, "path": None}
     uid, _rundir, _name = found
     path = _hypr_input_path(uid)
-    try:
-        with open(path) as f:
-            return {"available": True, "content": f.read(), "path": path}
-    except OSError:
+    content = user_files.read(path, uid)
+    if content is None:
         return {"available": False, "content": None, "path": path}
+    return {"available": True, "content": content, "path": path}
 
 
 def set_hypr_input_lua(content: str) -> dict:

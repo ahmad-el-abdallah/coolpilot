@@ -52,6 +52,15 @@ gone and only if it is still the file that was reviewed. See `docs/pages.md` §2
 on a path that must be an absolute regular file or block device, and only inode numbers that `fls` printed are passed on.
 It can't read a raw drive unless the user already could.
 
+## Files in the user's home
+
+The service is root and writes in the desktop user's home (`~/.config/hypr/input.lua`, `hyprsunset.conf`, `autostart.lua`, `monitors.lua`, the Sway
+config). A user could make one of those a link to a file only root can touch, so every read, write and copy there runs **with the user's own file
+rights** (`setfsuid` / `setfsgid`, for that thread and for the length of the call; the C++ service also drops root's extra groups, the Python one
+can't because its threads share them). The kernel then refuses what the user couldn't do, a link to the user's own files (dotfiles kept in a git
+folder) works, and what is created belongs to the user. `desktop/user_files.py` and `service/src/userfiles.*` are the only way into the home.
+**Not tested** (the tests don't run as root): that the rights really drop, and that a link to a root-only file or folder is refused.
+
 ## Sysfs Write Whitelist
 
 Only explicitly defined settings in `hw/sysfs.py::SETTINGS` can be written:
