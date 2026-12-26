@@ -328,7 +328,7 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       `COOLPILOT_DISPLAY_CONFIRM_SECONDS` (15), `COOLPILOT_DISPLAY_SETTLE_SECONDS` (4), `COOLPILOT_DISPLAY_WATCH_INTERVAL` (3); the suite sets the watcher to 3600 s except in
       `test_monitors_plug.py`. The C++ service passes **242** contract tests. Until step 3 the C++ `find()` knows Hyprland only: a Sway, KDE, GNOME or X11 session answers "not available".
       **Known differences:** a position beyond 1,000,000 is refused in C++ ("invalid position/scale"; Python took any whole number); with more than 20 remembered sets the oldest *by key
-      order* go in C++ (Qt sorts the keys) and the new one always stays; `/api/monitors/identify` answers an error until the window draws the numbers (phase 3).
+      order* go in C++ (Qt sorts the keys) and the new one always stays; `/api/monitors/identify` answers an error until the window draws the numbers (phase 3). `test_a_config_that_never_loads_monitors_lua` only checks where the block lands: the fake `reload` never reads `hyprland.lua`, so applying through it is not covered.
       **Left:** Displays (steps 3 and 4) (Sway, KDE, X11, GNOME), desktop GPU, alert
       delivery and `/api/alerts/test`; `/api/monitors/identify` starts a GTK window today: decide whether the service starts it or the window does (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.

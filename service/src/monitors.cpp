@@ -414,12 +414,11 @@ void remember(const Layout &layout, const Mons &monitors, const Layout &before) 
     // Python kept the last 20 in the order they were saved; here an object has its keys in order, so the oldest are the first and the new one stays
     const auto withThis = [&](const QString &name, const QJsonValue &value) {
         QJsonObject kept = current[name].toObject();
-        if (!value.isNull()) {
-            kept.remove(key);
-            QStringList keys = kept.keys();
-            for (int i = 0; i < keys.size() - (MAX_SAVED - 1); ++i) kept.remove(keys[i]);
-            kept[key] = value;
-        }
+        if (!value.isNull()) kept.remove(key);
+        const QStringList keys = kept.keys();
+        const int room = value.isNull() ? MAX_SAVED : MAX_SAVED - 1;   // Python trimmed even when it added nothing
+        for (int i = 0; i < keys.size() - room; ++i) kept.remove(keys[i]);
+        if (!value.isNull()) kept[key] = value;
         return kept;
     };
     QJsonValue extended = QJsonValue::Null;
@@ -647,23 +646,23 @@ void startWatcher(double everySeconds) {
     struct State {
         std::optional<QStringList> done, seen;
     };
-    auto *state = new State;
+    static State state;   // lives as long as the program: a watcher is never stopped
     auto *timer = new QTimer(QCoreApplication::instance());
     timer->setInterval(std::max(50, static_cast<int>(everySeconds * 1000)));
-    QObject::connect(timer, &QTimer::timeout, [state] {
+    QObject::connect(timer, &QTimer::timeout, [] {
         try {
             const QStringList nowSeen = connected();
-            if (!(state->done && *state->done == nowSeen) && state->seen && *state->seen == nowSeen) {   // the same twice: a monitor that's being plugged in has settled
-                const bool firstLook = !state->done.has_value();
-                state->done = nowSeen;   // set first: a restore that fails is not tried again until something changes
+            if (!(state.done && *state.done == nowSeen) && state.seen && *state.seen == nowSeen) {   // the same twice: a monitor that's being plugged in has settled
+                const bool firstLook = !state.done.has_value();
+                state.done = nowSeen;   // set first: a restore that fails is not tried again until something changes
                 restore(firstLook);      // when only the service started, leave a working setup alone
             }
-            state->seen = nowSeen;
+            state.seen = nowSeen;
         } catch (const Failure &e) {   // a watcher must survive whatever a half-started desktop answers
             std::fprintf(stderr, "displays: %s\n", qPrintable(e.message));
-            state->done = state->seen;
+            state.done = state.seen;
         } catch (...) {
-            state->done = state->seen;
+            state.done = state.seen;
         }
     });
     timer->start();
