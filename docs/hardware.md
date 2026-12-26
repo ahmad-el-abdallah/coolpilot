@@ -4,7 +4,7 @@
 
 | Setting | Sysfs Path |
 |---|---|
-| Perf mode | `/sys/firmware/acpi/platform_profile` (falls back to `powerprofilesctl`) |
+| Perf mode | `/sys/firmware/acpi/platform_profile` (`powerprofilesctl` is tried first when present) |
 | CPU boost/freq/EPP | `/sys/devices/system/cpu/cpu*/cpufreq/` |
 | CPU/GPU power limits | `/sys/class/firmware-attributes/asus-armoury/attributes/` |
 | Fan curves | hwmon `pwmN_auto_pointM_{temp,pwm}`, `pwmN_enable` |

@@ -78,7 +78,7 @@ cool and steady to reduce freezes until it is repaired.
 | **Set up Vibe** | Install, update, open or remove [Vibe](https://github.com/ahmad-el-abdallah/vibe), a desktop app for your code projects: all your GitHub repositories, cloned into one folder with its own icon. Removing it leaves your projects alone. |
 | **Omo Agent** | Set up and open [Omo Agent](https://github.com/ahmad-el-abdallah/omo-agent), a local LLM engine: what is installed, which models you have, and which one is the default. |
 | **Wipe files** | Overwrite files, folders, trash items or a drive's free space before deleting them, and see beforehand how sure it can be that they are gone. Needs the optional helper (see [Requirements](#requirements)). |
-| **Alerts** | Desktop notifications when the CPU gets too hot, when Stability mode turns off, and after a freeze or unexpected restart. Turn all alerts off at once or each one separately, set the temperature threshold, send a test alert, and see recent alerts. Works with any desktop that shows notifications (GNOME, KDE, Hyprland/mako, Sway, …). |
+| **Alerts** | Desktop notifications when the CPU gets too hot, when Stability mode turns off, when the battery is low, and after a freeze or unexpected restart. Turn all alerts off at once or each one separately, set the temperature threshold, send a test alert, and see recent alerts. Works with any desktop that shows notifications (GNOME, KDE, Hyprland/mako, Sway, …). |
 | **Profiles & backup** | Built-in Stability, Quiet, Balanced, Performance, **Gaming** (Turbo, full boost, highest power limits the firmware allows, maximum GPU boost, cooler fan curve) and **Factory defaults** (Balanced on battery, Turbo on the charger, switching by itself). Save your own, apply them, or set one to apply at every boot. **Export all settings to one file** and import them after a reinstall, on another distro or on another laptop (values are fitted to the new machine's limits). |
 | **History & black box** | An always-on recorder writes temperatures, load, fans and power to disk every 2 s. After a freeze or reset you see **what the laptop was doing in its last 2 minutes**, plus charts over 6 hours to 90 days with crash markers and Stability-mode periods. |
 | **Repair report** | One document for the service center: device & serial, warranty, your symptom description, crash timeline with black-box readings, CPU machine-check errors and stress-test results. Print / save as PDF or download as HTML. Sessions you powered off on purpose can be left out. |
@@ -302,6 +302,7 @@ backend/                 Flask API, runs as root
     security.py          host check and API token
     cli.py               the `coolpilot` command
     app_window.py        the CoolPilot window (GTK 3 + WebKitGTK)
+    identify_window.py   the number on each display (Displays page)
     apply_boot.py        re-applies settings at boot and after sleep
     omo_agent.py         Omo Agent page
     vibe_app.py          Set up Vibe page
