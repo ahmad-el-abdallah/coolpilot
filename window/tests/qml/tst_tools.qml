@@ -3,6 +3,7 @@ import QtTest
 import "../../src/qml"
 import "../../src/qml/Processes.js" as Rows
 import "../../src/qml/WipeText.js" as Wipe
+import "../../src/qml/Docker.js" as Docker
 
 // The words and lists of the tool pages (Processes, Wipe files, Docker). Run by tests/run-qml.sh.
 Item {
@@ -37,6 +38,34 @@ Item {
         return null
     }
 
+
+    // What the Docker page offers its parts, recording what they ask for.
+    QtObject {
+        id: dock
+        property string busyKey: ""
+        property var details: ({ id: "abc123", name: "web-1", status: "running", exit_code: 0, created: "yesterday", started_at: "today", restart_policy: "no", restart_count: 2,
+                                 ports: ["8080->80"], labels: { a: "b" }, env: ["X=1"], cmd: ["nginx"], entrypoint: [], working_dir: "", user: "",
+                                 networks: { default: { ip: "1.2.3.4", gateway: "1.2.3.1", mac: "aa" } }, mounts: [],
+                                 resources: { cpus: null, memory_limit: 0, memory_swap_limit: 0, cpuset_cpus: "", cpu_shares: 1024, blkio_weight: 0, oom_score_adj: 0 } })
+        property var container: ({ id: "abc123", name: "web-1" })
+        property string drawerTab: "overview"
+        property int logTail: 100
+        property bool logLive: false
+        property string logs: ""
+        property string execCmd: ""
+        property string execOutput: ""
+        property var calls: []
+        function openContainer(c) { calls.push(["open", c.id]) }
+        function closeContainer() { calls.push(["close"]) }
+        function containerAction(a, c) { calls.push([a, c.id]) }
+        function setAutostart(c, on) { calls.push(["autostart", c.id, on]) }
+        function setPolicy(c, p) { calls.push(["policy", p]) }
+        function updateLimits(id, l) { calls.push(["limits", id, l]) }
+        function loadLogs() { calls.push(["logs"]) }
+        function runExec() { calls.push(["exec", execCmd]) }
+    }
+    ContainerRow { id: crow; width: 800; y: 400; dock: dock; c: ({ id: "c1", name: "web-1", project: "shop", service: "web", image: "nginx", status: "running", ports: [], restart_policy: "no", oneoff: false }) }
+    DockerDrawer { id: ddrawer; dock: dock }
     WipePicker { id: picker }
     SignalSpy { id: chosen; target: picker; signalName: "chosen" }
 
@@ -125,6 +154,112 @@ Item {
             picker.chosen(picker.picked)
             compare(chosen.count, 1)
             picker.close()
+        }
+    }
+
+    TestCase {
+        name: "Docker"
+        readonly property var list: [
+            { id: "1", name: "web-1", service: "web", project: "shop", status: "exited", image: "nginx", working_dir: "/srv/shop" },
+            { id: "2", name: "db-1", service: "db", project: "shop", status: "running", image: "postgres", working_dir: "/srv/shop" },
+            { id: "3", name: "cache", service: "", project: "", status: "running", image: "redis" },
+            { id: "4", name: "blog-1", service: "app", project: "blog", status: "exited", image: "ghost" },
+            { id: "5", name: "api-1", service: "api", project: "shop", status: "restarting", image: "api" }]
+        function test_groups() {
+            const g = Docker.groupByApp(list)
+            compare(g.map(x => x.name).join(), "shop,blog,Standalone", "an app with something running first, standalone always last")
+        }
+        function test_groupDetails() {
+            const g = Docker.groupByApp(list)
+            const shop = g.find(x => x.key === "shop")
+            compare(shop.running, 1)
+            compare(shop.restarting, 1)
+            compare(shop.dir, "/srv/shop")
+            compare(shop.items.map(c => c.service).join(), "db,api,web", "running first, then by name")
+        }
+        function test_standaloneLast() {
+            const g = Docker.groupByApp([{ id: "a", name: "x", project: "", status: "running" }, { id: "b", name: "y", project: "zed", status: "running" }])
+            compare(g.map(x => x.name).join(), "zed,Standalone")
+        }
+        function test_filter() {
+            compare(Docker.filtered(list, "POSTGRES").length, 1)
+            compare(Docker.filtered(list, "shop").length, 3, "the app name counts")
+            compare(Docker.filtered(list, "").length, 5)
+            compare(Docker.sortedAll(list, "", "name", false).map(c => c.name).join(), "api-1,blog-1,cache,db-1,web-1")
+            compare(Docker.sortedAll(list, "", "name", true)[0].name, "web-1")
+            compare(Docker.sortedAll(list, "running", "name", false).length, 2)
+        }
+        function test_words() {
+            compare(Docker.formatBytes(0), "0 B")
+            compare(Docker.formatBytes(1536), "1.5 KB")
+            compare(Docker.formatBytes(5 * 1024 * 1024 * 1024), "5.0 GB")
+            compare(Docker.mem(512.4), "512 MB")
+            compare(Docker.mem(2048), "2.0 GB")
+            compare(Docker.mem(null), "—")
+            verify(Docker.canStart({ status: "exited" }))
+            verify(!Docker.canStart({ status: "paused" }))
+            verify(Docker.isUp({ status: "restarting" }))
+        }
+        function test_historyKeepsSixty() {
+            let h = {}
+            for (let i = 0; i < 70; ++i) h = Docker.addHistory(h, [{ id: "a", cpu_percent: i, memory_percent: 1 }])
+            compare(h.a.length, 60)
+            compare(h.a[59].cpu, 69)
+            compare(h.a[0].cpu, 10)
+        }
+        function test_limitsSendOnlyFilled() {
+            const o = Docker.filledOnly({ cpus: "", memory: "512m", cpu_shares: "1024" })
+            compare(Object.keys(o).join(), "memory,cpu_shares")
+        }
+    }
+
+    TestCase {
+        name: "DockerParts"
+        when: windowShown
+        function init() { dock.calls = [] }
+        function cleanup() { ddrawer.close() }
+        function test_rowButtonsAskTheirAction() {
+            const stop = root.find(crow, "stop")
+            verify(stop !== null && stop.visible, "a running container can be stopped")
+            verify(root.find(crow, "start") === null || !root.find(crow, "start").visible, "and cannot be started")
+            mouseClick(stop)
+            compare(dock.calls.length, 1)
+            compare(dock.calls[0][0], "stop")
+            compare(dock.calls[0][1], "c1")
+            mouseClick(root.find(crow, "remove"))
+            compare(dock.calls[1][0], "remove")
+        }
+        function test_rowSwitchSetsAutostart() {
+            mouseClick(root.find(crow, "autostart"))
+            compare(dock.calls[0][0], "autostart")
+            compare(dock.calls[0][2], true, "it was off, so it is switched on")
+        }
+        function test_drawerLimitsSendOnlyWhatWasFilled() {
+            ddrawer.open()
+            tryVerify(function () { return root.find(ddrawer.contentItem, "limit-memory") !== null })
+            dock.drawerTab = "resources"
+            const memory = root.find(ddrawer.contentItem, "limit-memory")
+            memory.forceActiveFocus()
+            memory.text = "512m"
+            memory.textEdited()
+            root.find(ddrawer.contentItem, "limits-apply").clicked()   // below the fold of the sheet, so not clicked with the mouse
+            const call = dock.calls.find(c => c[0] === "limits")
+            verify(call !== undefined, "Apply asks for the limits")
+            compare(call[1], "abc123")
+            compare(JSON.stringify(call[2]), JSON.stringify({ memory: "512m", cpu_shares: "1024", blkio_weight: "0" }), "empty fields are left out")
+            ddrawer.close()
+        }
+        function test_drawerExecAndLogs() {
+            ddrawer.open()
+            tryVerify(function () { return root.find(ddrawer.contentItem, "exec-cmd") !== null })
+            dock.drawerTab = "exec"
+            dock.execCmd = "ls /app"
+            mouseClick(root.find(ddrawer.contentItem, "exec-run"))
+            verify(dock.calls.some(c => c[0] === "exec" && c[1] === "ls /app"))
+            dock.drawerTab = "logs"
+            mouseClick(root.find(ddrawer.contentItem, "log-load"))
+            verify(dock.calls.some(c => c[0] === "logs"))
+            ddrawer.close()
         }
     }
 }

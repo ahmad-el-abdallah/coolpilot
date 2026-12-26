@@ -34,7 +34,15 @@ for name, path in (("settings", "/api/settings"), ("stability", "/api/stability"
                    ("blackbox-crashes", "/api/blackbox/crashes"), ("history-24h", "/api/history?range=24h"), ("report-30", "/api/report?days=30"),
                    ("diag", "/api/diag"), ("diag-logs", "/api/diag/logs"), ("diag-crashes", "/api/diag/crashes"),
                    ("processes", "/api/processes"), ("vibe", "/api/vibe"), ("omega-agent", "/api/omega-agent"), ("wipe-files", "/api/wipe-files"),
-                   ("wipe-files-trash", "/api/wipe-files/trash"), ("wipe-files-leftovers", "/api/wipe-files/leftovers"), ("wipe-files-drives", "/api/wipe-files/drives")):
+                   ("wipe-files-trash", "/api/wipe-files/trash"), ("wipe-files-leftovers", "/api/wipe-files/leftovers"), ("wipe-files-drives", "/api/wipe-files/drives"),
+                   ("docker-available", "/api/docker/available"),
+                   ("docker-daemon-status", "/api/docker/daemon/status"),
+                   ("docker-containers", "/api/docker/containers"),
+                   ("docker-stats", "/api/docker/stats"),
+                   ("docker-images", "/api/docker/images"),
+                   ("docker-networks", "/api/docker/networks"),
+                   ("docker-volumes", "/api/docker/volumes"),
+                   ("docker-system-df", "/api/docker/system/df")):
     with open(os.path.join(FIXTURES, name + ".json")) as f:
         ANSWERS[path] = json.load(f)
 # what the window asked for, as (path, status); and what it sent, as (path, body)
@@ -125,7 +133,7 @@ def main(binary):
     others = {"/api/settings", "/api/stability", "/api/fans", "/api/alerts", "/api/gpu/desktop-mode", "/api/monitors", "/api/workspaces",
               "/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/nightlight", "/api/alerts", "/api/history?range=24h",
               "/api/blackbox", "/api/report?days=30", "/api/diag", "/api/diag/logs", "/api/diag/crashes",
-              "/api/processes", "/api/vibe", "/api/omega-agent", "/api/wipe-files", "/api/wipe-files/trash", "/api/wipe-files/leftovers", "/api/wipe-files/drives"}
+              "/api/processes", "/api/vibe", "/api/omega-agent", "/api/wipe-files", "/api/wipe-files/trash", "/api/wipe-files/leftovers", "/api/wipe-files/drives", "/api/docker/available", "/api/docker/daemon/status", "/api/docker/containers", "/api/docker/stats", "/api/docker/images", "/api/docker/networks", "/api/docker/volumes", "/api/docker/system/df"}
     r, shot = run(binary, port)
     asked = {p for p, c in seen if c == 200 and p != "/"}
     failed += check("dashboard draws", r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000, r.stderr[-300:])
@@ -148,7 +156,9 @@ def main(binary):
              "diagnostics": {"/api/diag", "/api/diag/logs", "/api/diag/crashes"},
              # phase 1e: the tools
              "processes": {"/api/processes"}, "vibe": {"/api/vibe"}, "omega-agent": {"/api/omega-agent"},
-             "wipe": {"/api/wipe-files", "/api/wipe-files/trash", "/api/wipe-files/leftovers"}}
+             "wipe": {"/api/wipe-files", "/api/wipe-files/trash", "/api/wipe-files/leftovers"},
+             # no stats on the first tab: they are only asked for while the Resources tab or a drawer is open
+             "docker": {"/api/docker/available", "/api/docker/daemon/status", "/api/docker/containers"}}
     everything = set().union(*pages.values()) | {"/api/profiles", "/api/system", "/api/blackbox/crashes"}
     for page, wanted in pages.items():
         del seen[:]
@@ -164,14 +174,18 @@ def main(binary):
     ANSWERS["/api/monitors"] = real
     failed += check("a change waiting to be kept draws its sheet without warnings", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-400:])
 
-    # A page that isn't written yet opens its web page, and asks for nothing.
+    # Docker that isn't running: the page offers to start it, and asks for no containers.
+    real = ANSWERS["/api/docker/available"]
+    ANSWERS["/api/docker/available"] = {"available": False}
     del seen[:]
     r, shot = run(binary, port, "--page", "docker")
-    failed += check("page that isn't built yet", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-300:])
-    failed += check("a page that isn't built asks for nothing", not [p for p, c in seen if p.startswith("/api")], str(seen))
+    ANSWERS["/api/docker/available"] = real
+    asked = {p for p, c in seen if c == 200 and p != "/"}
+    failed += check("docker that isn't running draws without warnings", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-400:])
+    failed += check("and asks for no containers", "/api/docker/containers" not in asked, str(sorted(asked)))
 
     # Opening pages one after the other (and back) loads and drops them without a warning.
-    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TOUR": "stability,power,displays,input,workspaces,nightlight,history,report,diagnostics,alerts,profiles,system,fans", "OMARCHY_LOOK_DELAY_MS": "19000"})
+    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TOUR": "stability,power,displays,input,workspaces,nightlight,history,report,diagnostics,alerts,profiles,system,processes,docker,wipe,vibe,omega-agent,fans", "OMARCHY_LOOK_DELAY_MS": "26000"})
     failed += check("pages come and go without warnings", "page=fans" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-400:])
 
     # "/" opens the search; a setting found there takes you to its page, an action does what it says.
