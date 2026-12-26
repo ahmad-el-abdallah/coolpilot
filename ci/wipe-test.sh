@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds and tests the C++ programs on Arch Linux: the "Wipe files" helper (wipe/), the status bar
-# command (bar/), the Qt Quick window (window/) and the service (service/). Run as root inside
+# command (bar/), the `coolpilot` command (cli/), the Qt Quick window (window/) and the service (service/). Run as root inside
 # an archlinux container started with --privileged (the free-space tests use an
 # unprivileged user namespace, which the default container profile blocks; --tmpfs /tmp:exec
 # because the tests expect the plain filesystem a desktop has, not an overlay):
@@ -14,7 +14,7 @@ id tester >/dev/null 2>&1 || useradd -m tester
 # The source is mounted read-only: work in a copy the user owns.
 work=$(mktemp -d)
 cp -R /src/. "$work/"
-rm -rf "$work/wipe/build" "$work/bar/build" "$work/window/build" "$work/service/build"
+rm -rf "$work/wipe/build" "$work/bar/build" "$work/cli/build" "$work/window/build" "$work/service/build"
 chown -R tester "$work"
 
 su tester -c "
@@ -29,6 +29,9 @@ su tester -c "
   cmake -S bar -B bar/build -DCMAKE_BUILD_TYPE=Release
   cmake --build bar/build -j\$(nproc)
   python bar/tests/compare.py bar/build/coolpilot-bar
+  # The coolpilot command on the service socket (phase 2f), checked by the contract tests below; built with the checkers on too.
+  cmake -S cli -B cli/build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'
+  cmake --build cli/build -j\$(nproc)
   # The window draws offscreen against a fake service, and prints no QML warning.
   cmake -S window -B window/build -DCMAKE_BUILD_TYPE=Release
   cmake --build window/build -j\$(nproc)
@@ -40,5 +43,5 @@ su tester -c "
   cmake -S service -B service/build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'
   cmake --build service/build -j\$(nproc)
   (cd service/build && ctest --output-on-failure)
-  (cd backend && ASAN_OPTIONS=detect_leaks=0:exitcode=86 UBSAN_OPTIONS=halt_on_error=1:exitcode=86 COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD='$work/service/build/coolpilotd' COOLPILOT_CONTRACT_APPLY_CMD='$work/service/build/coolpilotd --apply' python -m pytest contract -q)
+  (cd backend && ASAN_OPTIONS=detect_leaks=0:exitcode=86 UBSAN_OPTIONS=halt_on_error=1:exitcode=86 COOLPILOT_CONTRACT_CLI_CMD='$work/cli/build/coolpilot-cli' COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD='$work/service/build/coolpilotd' COOLPILOT_CONTRACT_APPLY_CMD='$work/service/build/coolpilotd --apply' python -m pytest contract -q)
 "

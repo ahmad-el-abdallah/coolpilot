@@ -1,6 +1,6 @@
 # Plan: CoolPilot in C++ and Qt Quick
 
-**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is under way (PR #3, draft, branch `qt-window`): workspaces, pointer speed, night light, the display arithmetic and the Displays core with Hyprland, Sway, KDE, X11, GNOME and the plug watcher are done; the desktop GPU switch and alert delivery are done too (2e); next is 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py`, `processes.py` and the `desktop/` files, and it **does** change the running Python service: every file it writes in the user's home is now written with the user's own rights (`user_files.as_user`), which only fails on a file root owns (checked on this laptop, read-only: the only ones are 20 old `*.bak.*` copies and an unrelated Raspberry Pi Imager config, none of which is rewritten); `CLAUDE.md` is git-ignored, so its edits live on this machine only.** Update the status of each phase here as it is done, and delete this file
+**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2f are built, 2e and 2f are done on the C++ side (PR #3, draft, branch `qt-window`): workspaces, pointer speed, night light, the display arithmetic and the Displays core with Hyprland, Sway, KDE, X11, GNOME and the plug watcher are done; the desktop GPU switch and alert delivery are done too (2e); Docker and the `coolpilot` command are done (2f); next is the day-long comparison, then phase 3. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py`, `processes.py` and the `desktop/` files, and it **does** change the running Python service: every file it writes in the user's home is now written with the user's own rights (`user_files.as_user`), which only fails on a file root owns (checked on this laptop, read-only: the only ones are 20 old `*.bak.*` copies and an unrelated Raspberry Pi Imager config, none of which is rewritten); `CLAUDE.md` is git-ignored, so its edits live on this machine only.** Update the status of each phase here as it is done, and delete this file
 when the last one is: by then the other docs describe the result.
 
 **Goal:** the same CoolPilot, using as little of the laptop as possible. React, Flask, Python and WebKitGTK go; C++20 and Qt 6
@@ -360,7 +360,7 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       hangs does not stop it answering (a contract test with a notification tool that never ends). **Known difference:** the test button (`/api/alerts/test`) waits inside the request, so on a desktop whose tools all hang it
       holds the service for up to 5 s per tool.
       **Identify is decided:** the window draws it (phase 3).
-- [ ] **2f.** Docker. The rest of the `coolpilot` commands. **In progress (steps 1 to 4 of 5 done, registry login ported).**
+- [x] **2f.** Docker. The rest of the `coolpilot` commands. **Done on the C++ side (5 of 5: Docker reading, actions, logs and exec, changes, registry login, the `coolpilot` command).**
       **Order** (advisor, 2026-12-27): (1) the fake Engine and everything read-only, (2) container actions, (3) logs and exec with Docker's stream framing, (4) pull, prune, network and volume
       changes, (5) the rest of the `coolpilot` commands (`test_cli.py`).
       **Which Python is the reference:** the SDK path, because `install.sh` installs `docker>=7.0`; Python's `docker` command fallback is never what runs. The contract venv now has the SDK
@@ -394,6 +394,15 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       an image whose `RepoTags` is `null` is an error in Python and is left out in C++.
 - [ ] Spend less: remember where the sensors are instead of searching every 2 s, and wait for kernel events (udev, inotify) instead of
       looking at the monitors every 3 s.
+      **Step 5: the `coolpilot` command (`cli/`, target `coolpilot-cli`).** Every command of `cli.py` in C++ (status, bar, stability, mode, fans, profile, gaming, charge, display, alerts, export, import, open, help), talking to the service on its
+      socket (`COOLPILOT_SOCKET`, default `/run/coolpilot/socket`) with the same 20 s limit as the Python one. Not installed: the installed `coolpilot-bar` and the Python `coolpilot` still ask the Python service over TCP, so nothing
+      is switched before phase 3. `bar/src/statustext.*` holds `describe` and `bar_json` once for both C++ programs (the bar compare test still passes). 29 contract tests (`test_cli_command.py`) run the command as a program, Python first
+      (against the Python service over TCP, the token read from the page) and then C++ (against the C++ service); `COOLPILOT_CONTRACT_CLI_CMD` names the command, and CI's Arch job passes the sanitizer build of it. Output is UTF-8 whatever the locale.
+      A change made without a terminal shows a notification through `notify-send` as before.
+      **Known differences:** "CoolPilot isn't running" names the socket, not `http://127.0.0.1:8787`; a refusal without words is "HTTP 404", not Python's "HTTP Error 404: NOT FOUND"; `export` and `status --json` indent by 4 and sort their keys (Qt);
+      `open` starts `coolpilot-window` (from `COOLPILOT_WINDOW_CMD`, next to the command, or on the PATH) and `--browser` goes away with the web page; the profile name goes into the path as written (the service reads no percent coding).
+      **For phase 3:** the window has no single-instance or bring-to-front behavior yet (the GTK one asks the compositor to focus its window), so `coolpilot open` twice opens two windows; and a connection answers its requests in order,
+      so the window's client must not send a pull or a stop on the connection its pollers use, or the dashboard freezes for that call.
 - [ ] Run it for a day beside the Python one, reading only, and compare the readings.
 
 ### Phase 3: the switch

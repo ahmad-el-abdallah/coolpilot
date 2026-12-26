@@ -60,3 +60,4 @@ test_docker_actions.py
 test_docker_logs_exec.py
 test_docker_changes.py
 test_docker_registry_login.py
+test_cli_command.py
