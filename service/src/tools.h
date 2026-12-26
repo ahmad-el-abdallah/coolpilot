@@ -15,6 +15,7 @@ std::optional<int> status(const QString &program, const QStringList &args, int t
 
 struct Output {
     QString out, err;
+    int code = -1;   // the exit code (-1 when it did not exit by itself)
 };
 
 // The same, with standard output and standard error apart, in a working folder and with `env` ("NAME=value") added to the service's own environment.

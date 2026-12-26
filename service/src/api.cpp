@@ -1,4 +1,5 @@
 #include "api.h"
+#include "docker.h"
 
 #include "blackbox.h"
 #include "config.h"
@@ -483,6 +484,17 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
     } catch (const HardwareError &e) {
         return error(e.message);
     }
+}
+
+void handleAsync(const QString &method, const QString &pathAndQuery, const QJsonValue &body, Done done) {
+    const QString path = pathAndQuery.section(QLatin1Char('?'), 0, 0);
+    const QStringList seg = path.split(QLatin1Char('/'));
+    if (seg.size() >= 4 && seg[0].isEmpty() && seg[1] == QLatin1String("api") && seg[2] == QLatin1String("docker")) {
+        const QUrlQuery query(pathAndQuery.contains(QLatin1Char('?')) ? pathAndQuery.section(QLatin1Char('?'), 1) : QString());
+        docker::handle(method, seg, query, body, std::move(done));
+        return;
+    }
+    done(handle(method, pathAndQuery, body));
 }
 
 }  // namespace api

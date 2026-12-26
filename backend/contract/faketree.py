@@ -8,6 +8,7 @@ import os
 import shutil
 import sys
 import tempfile
+import atexit
 
 _BASE = tempfile.mkdtemp(prefix="coolpilot-contract-sysfs-")
 ROOT = os.path.join(_BASE, "machine")   # a link to the tree in use: reset() puts a whole new tree in its place in one step, so a service reading
@@ -126,6 +127,7 @@ def reset():
     """A fresh machine: the tree rebuilt from nothing (what an earlier test added is gone), the service's saved settings and history gone, no fake programs."""
     global _target, _trees
     _trees += 1
+    stop_engine()
     new = os.path.join(_BASE, f"tree-{_trees}")
     _target = new
     try:
@@ -149,6 +151,111 @@ def reset():
     for f in os.listdir(DATA):
         if not f.startswith("blackbox.db"):   # the recorder holds this open; its tests clear it through the API
             os.remove(os.path.join(DATA, f))
+
+
+_engine = None
+atexit.register(lambda: stop_engine())
+ENGINE_SOCKET = os.path.join(RUN_USER, "no-docker.sock")   # where DOCKER_HOST points (see conftest.py)
+ENGINE_STATE = os.path.join(LOGS, "engine-state.json")
+ENGINE_LOG = os.path.join(LOGS, "engine-requests.log")
+
+
+def stop_engine():
+    global _engine
+    if _engine is not None:
+        _engine.kill()
+        _engine.wait()
+        _engine = None
+    try:
+        os.remove(ENGINE_SOCKET)
+    except OSError:
+        pass
+
+
+def fake_engine(containers=(), images=(), networks=(), volumes=(), stats=None, df=None, **more):
+    """Starts a fake Docker Engine (fakeengine.py) on the socket DOCKER_HOST names, with this state; the previous one is stopped.
+    `stall={"/images/create": 3}` makes it wait that many seconds before answering a path. Returns the state."""
+    import socket
+    import subprocess
+    import time
+    stop_engine()
+    state = {"containers": list(containers), "images": list(images), "networks": list(networks), "volumes": list(volumes),
+             "stats": stats or {}, "df": df or {"LayersSize": 0, "Images": [], "Containers": [], "Volumes": [], "BuildCache": []}, **more}
+    engine_write(state)
+    open(ENGINE_LOG, "w").close()
+    global _engine
+    _engine = subprocess.Popen([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "fakeengine.py"),
+                                ENGINE_SOCKET, ENGINE_STATE, ENGINE_LOG])
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        try:
+            with socket.socket(socket.AF_UNIX) as c:
+                c.connect(ENGINE_SOCKET)
+            return state
+        except OSError:
+            time.sleep(0.02)
+    raise RuntimeError("the fake Engine did not start")
+
+
+def engine_read():
+    with open(ENGINE_STATE) as f:
+        return json.load(f)
+
+
+def engine_write(state):
+    tmp = ENGINE_STATE + ".part"
+    with open(tmp, "w") as f:
+        json.dump(state, f)
+    os.replace(tmp, ENGINE_STATE)
+
+
+def engine_requests(skip=("/_ping", "/version")):
+    """What the service asked the fake Engine so far: [{method, path, query, body}]."""
+    try:
+        with open(ENGINE_LOG) as f:
+            rows = [json.loads(l) for l in f if l.strip()]
+    except OSError:
+        return []
+    return [r for r in rows if r["path"] not in skip]
+
+
+def _hex(seed):
+    import hashlib
+    return hashlib.sha256(seed.encode()).hexdigest()
+
+
+def engine_container(name, image="nginx:latest", status="running", labels=None, ports=None, restart="no", created="2026-12-20T10:11:12.123456789Z",
+                     mounts=(), networks=None, env=(), **host):
+    """A container as `docker inspect` shows it."""
+    running = status in ("running", "paused", "restarting")
+    return {
+        "Id": _hex("c-" + name), "Created": created, "Name": "/" + name,
+        "State": {"Status": status, "Running": running, "Paused": status == "paused", "ExitCode": 0 if running else 137,
+                  "StartedAt": "2026-12-21T08:00:01.5Z" if running else "2026-12-21T08:00:01.5Z", "FinishedAt": "0001-01-01T00:00:00Z" if running else "2026-12-22T09:30:00.25Z"},
+        "Config": {"Image": image, "Labels": labels if labels is not None else {}, "Env": list(env) or ["PATH=/usr/bin"], "Cmd": ["nginx", "-g", "daemon off;"],
+                   "Entrypoint": ["/docker-entrypoint.sh"], "WorkingDir": "/", "User": "", "Hostname": _hex("h-" + name)[:12], "Domainname": ""},
+        "HostConfig": {"RestartPolicy": {"Name": restart, "MaximumRetryCount": 0}, "NanoCpus": 0, "Memory": 0, "MemorySwap": 0, "CpusetCpus": "",
+                       "CpuShares": 0, "BlkioWeight": 0, "OomScoreAdj": 0, "OomKillDisable": False, **host},
+        "NetworkSettings": {"Ports": ports if ports is not None else {}, "Networks": networks if networks is not None else
+                            {"bridge": {"IPAddress": "172.17.0.2", "Gateway": "172.17.0.1", "MacAddress": "02:42:ac:11:00:02"}}},
+        "Mounts": list(mounts),
+    }
+
+
+def engine_image(tags, size=50 * 1024 * 1024, created="2026-12-01T00:00:00.5Z", seed=None):
+    return {"Id": "sha256:" + _hex("i-" + (seed or ",".join(tags))), "RepoTags": list(tags), "Size": size, "Created": created}
+
+
+def engine_network(name, driver="bridge", scope="local", containers=()):
+    return {"Id": _hex("n-" + name), "Name": name, "Driver": driver, "Scope": scope,
+            "Containers": {cid: {"Name": "x"} for cid in containers}, "Options": {}}
+
+
+def engine_volume(name, driver="local", size=None):
+    v = {"Name": name, "Driver": driver, "Mountpoint": f"/var/lib/docker/volumes/{name}/_data", "Labels": None, "Scope": "local", "Options": None}
+    if size is not None:
+        v["UsageData"] = {"Size": size, "RefCount": 1}
+    return v
 
 
 def config(name="config.json"):

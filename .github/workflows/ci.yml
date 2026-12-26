@@ -36,7 +36,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install flask waitress pytest
+      - run: pip install flask waitress pytest docker
       - run: python -m pytest contract -q
         working-directory: backend
 

@@ -63,7 +63,7 @@ std::optional<Output> runSeparate(const QString &program, const QStringList &arg
     }
     out += p.readAllStandardOutput();
     err += p.readAllStandardError();
-    return Output{QString::fromUtf8(out), QString::fromUtf8(err)};
+    return Output{QString::fromUtf8(out), QString::fromUtf8(err), p.exitStatus() == QProcess::NormalExit ? p.exitCode() : -1};
 }
 
 }  // namespace tools

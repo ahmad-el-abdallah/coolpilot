@@ -87,13 +87,13 @@ def _parse_stats_sdk(container_id: str, name: str, stats: dict) -> ContainerStat
 
     # Network
     net_rx = net_tx = 0
-    for iface in stats.get("networks", {}).values():
+    for iface in (stats.get("networks") or {}).values():
         net_rx += iface.get("rx_bytes", 0)
         net_tx += iface.get("tx_bytes", 0)
 
     # Block I/O
     blk_read = blk_write = 0
-    for blk in stats.get("blkio_stats", {}).get("io_service_bytes_recursive", []):
+    for blk in (stats.get("blkio_stats") or {}).get("io_service_bytes_recursive") or []:
         if blk.get("op") == "Read":
             blk_read += blk.get("value", 0)
         elif blk.get("op") == "Write":

@@ -1,0 +1,426 @@
+#include "docker.h"
+
+#include "engine.h"
+#include "pyformat.h"
+#include "tools.h"
+
+#include <QDateTime>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QStandardPaths>
+#include <QTimer>
+#include <memory>
+
+namespace docker {
+namespace {
+
+using api::Done;
+using engine::Response;
+
+void say(const Done &done, int status, const QJsonValue &body) { done(Reply{status, body}); }
+void fail(const Done &done, const QString &message, int status = 400) { say(done, status, QJsonObject{{"error", message}}); }
+
+double nowSeconds() { return static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0; }
+
+// dict.get(key, fallback): the value when the key is there (even null), the fallback when it is not
+QJsonValue get(const QJsonObject &o, const char *key, const QJsonValue &fallback = QJsonValue(QJsonValue::Null)) {
+    const QString k = QLatin1String(key);
+    return o.contains(k) ? o.value(k) : fallback;
+}
+QJsonObject obj(const QJsonValue &v) { return v.toObject(); }
+// `value or fallback`
+QJsonValue orElse(const QJsonValue &v, const QJsonValue &fallback) { return py::truthy(v) ? v : fallback; }
+
+// "2026-12-20T10:11:12.123456789Z" -> "2026-12-20 10:11:12"
+QString shortTime(const QJsonValue &v) { return v.toString().left(19).replace(QLatin1Char('T'), QLatin1Char(' ')); }
+
+QString whatItIs(const Response &r) { return r.failure(); }
+
+// What to tell the person when a call failed; `missing` names what was looked up
+QString apiError(const Response &r, const QString &missing) {
+    if (r.status == 404) return QStringLiteral("%1 not found").arg(missing);
+    return QStringLiteral("Docker API error: %1").arg(r.failure());
+}
+
+QJsonArray parsePorts(const QJsonValue &portsValue) {
+    QJsonArray out;
+    const QJsonObject ports = portsValue.toObject();
+    for (auto it = ports.begin(); it != ports.end(); ++it) {
+        const QJsonValue bindings = it.value();
+        if (py::truthy(bindings)) {
+            for (const QJsonValue &bv : bindings.toArray()) {
+                const QJsonObject b = bv.toObject();
+                const QString ip = get(b, "HostIp", QString()).toString(), port = get(b, "HostPort", QString()).toString();
+                if (!ip.isEmpty() && ip != QLatin1String("0.0.0.0")) out.append(QStringLiteral("%1:%2->%3").arg(ip, port, it.key()));
+                else out.append(QStringLiteral("%1->%2").arg(port, it.key()));
+            }
+        } else {
+            out.append(QStringLiteral("%1 (not published)").arg(it.key()));
+        }
+    }
+    return out;
+}
+
+QJsonObject composeMeta(const QJsonValue &labelsValue) {
+    const QJsonObject labels = labelsValue.toObject();
+    return {{"project", get(labels, "com.docker.compose.project", QString())},
+            {"service", get(labels, "com.docker.compose.service", QString())},
+            {"working_dir", get(labels, "com.docker.compose.project.working_dir", QString())},
+            {"oneoff", py::str(get(labels, "com.docker.compose.oneoff", QString())).toLower() == QLatin1String("true")}};
+}
+
+QString shortId(const QJsonObject &attrs) { return attrs["Id"].toString().left(12); }
+QString containerName(const QJsonObject &attrs) { QString n = attrs["Name"].toString(); while (n.startsWith(QLatin1Char('/'))) n.remove(0, 1); return n; }
+QString containerStatus(const QJsonObject &attrs) { return obj(attrs["State"])["Status"].toString(); }
+
+// The containers the Engine lists, each looked at one by one (what the SDK does); `done(objects, error)`
+void inspectAll(bool all, std::function<void(QList<QJsonObject>, QString)> done) {
+    engine::get(QStringLiteral("/containers/json"), [done](const Response &list) {
+        if (!list.ok()) return done({}, list.failure());
+        std::vector<std::pair<QString, engine::Query>> gets;
+        for (const QJsonValue &c : list.json().toArray()) gets.push_back({QStringLiteral("/containers/%1/json").arg(engine::quote(c.toObject()["Id"].toString())), {}});
+        engine::all(gets, [done](std::vector<Response> answers) {
+            QList<QJsonObject> out;
+            for (const Response &r : answers) {
+                if (!r.ok()) return done({}, r.failure());
+                out.append(r.json().toObject());
+            }
+            done(out, QString());
+        });
+    }, {{QStringLiteral("all"), all ? QStringLiteral("1") : QStringLiteral("0")}});
+}
+
+void listContainers(bool all, Done done) {
+    inspectAll(all, [done](QList<QJsonObject> found, QString err) {
+        if (!err.isEmpty()) return fail(done, QStringLiteral("Failed to list containers: ") + err);
+        QJsonArray rows;
+        for (const QJsonObject &a : found) {
+            const QJsonObject config = obj(a["Config"]), host = obj(a["HostConfig"]), state = obj(a["State"]);
+            QJsonObject row{{"id", shortId(a)}, {"name", containerName(a)}, {"image", get(config, "Image", QString())}, {"status", containerStatus(a)},
+                            {"state", get(state, "Status", QString())}, {"ports", parsePorts(get(obj(a["NetworkSettings"]), "Ports", QJsonObject()))},
+                            {"created", shortTime(get(a, "Created", QString()))},
+                            {"restart_policy", get(obj(host["RestartPolicy"]), "Name", QStringLiteral("no"))},
+                            {"labels", orElse(get(config, "Labels", QJsonObject()), QJsonObject())}};
+            const QJsonObject meta = composeMeta(config["Labels"]);
+            for (auto it = meta.begin(); it != meta.end(); ++it) row.insert(it.key(), it.value());
+            rows.append(row);
+        }
+        say(done, 200, rows);
+    });
+}
+
+// One container as the SDK's containers.get() gives it, or the words for why not
+void oneContainer(const QString &ref, std::function<void(QJsonObject, QString)> done) {
+    engine::get(QStringLiteral("/containers/%1/json").arg(engine::quote(ref)), [done, ref](const Response &r) {
+        if (!r.ok()) return done({}, apiError(r, QStringLiteral("Container %1").arg(ref)));
+        done(r.json().toObject(), QString());
+    });
+}
+
+void inspectContainer(const QString &ref, Done done) {
+    oneContainer(ref, [done](QJsonObject a, QString err) { err.isEmpty() ? say(done, 200, a) : fail(done, err); });
+}
+
+void containerDetails(const QString &ref, Done done) {
+    oneContainer(ref, [done](QJsonObject a, QString err) {
+        if (!err.isEmpty()) return fail(done, err);
+        const QJsonObject state = obj(a["State"]), config = obj(a["Config"]), host = obj(a["HostConfig"]), net = obj(a["NetworkSettings"]);
+        const QJsonObject health = obj(get(state, "Health", QJsonObject()));
+        QJsonObject networks;
+        const QJsonObject nets = obj(get(net, "Networks", QJsonObject()));
+        for (auto it = nets.begin(); it != nets.end(); ++it) {
+            const QJsonObject n = it.value().toObject();
+            networks[it.key()] = QJsonObject{{"ip", get(n, "IPAddress", QString())}, {"gateway", get(n, "Gateway", QString())}, {"mac", get(n, "MacAddress", QString())}};
+        }
+        QJsonArray mounts;
+        for (const QJsonValue &mv : a["Mounts"].toArray()) {
+            const QJsonObject m = mv.toObject();
+            mounts.append(QJsonObject{{"type", get(m, "Type", QString())}, {"source", get(m, "Source", QString())}, {"destination", get(m, "Destination", QString())},
+                                      {"mode", get(m, "Mode", QString())}, {"rw", get(m, "RW", false)}, {"propagation", get(m, "Propagation", QString())}});
+        }
+        QJsonArray log;
+        const QJsonArray hl = health["Log"].toArray();
+        if (py::truthy(health["Log"])) for (int i = qMax(0, hl.size() - 5); i < hl.size(); ++i) log.append(hl[i]);
+        const double nano = host["NanoCpus"].toDouble();
+        const QJsonObject retry = obj(get(host, "RestartPolicy", QJsonObject()));
+        say(done, 200, QJsonObject{
+            {"id", shortId(a)}, {"name", containerName(a)}, {"status", containerStatus(a)},
+            {"image", get(config, "Image", QString())}, {"state", get(state, "Status", QString())}, {"created", shortTime(get(a, "Created", QString()))},
+            {"started_at", shortTime(get(state, "StartedAt", QString()))}, {"finished_at", shortTime(get(state, "FinishedAt", QString()))},
+            {"exit_code", get(state, "ExitCode", 0)}, {"restart_policy", get(retry, "Name", QStringLiteral("no"))}, {"restart_count", get(retry, "MaximumRetryCount", 0)},
+            {"ports", parsePorts(get(net, "Ports", QJsonObject()))}, {"labels", orElse(get(config, "Labels", QJsonObject()), QJsonObject())},
+            {"env", get(config, "Env", QJsonArray())}, {"cmd", get(config, "Cmd", QJsonArray())}, {"entrypoint", get(config, "Entrypoint", QJsonArray())},
+            {"working_dir", get(config, "WorkingDir", QString())}, {"user", get(config, "User", QString())},
+            {"networks", networks}, {"mounts", mounts},
+            {"health", QJsonObject{{"status", get(health, "Status", QStringLiteral("none"))}, {"log", log}}},
+            {"resources", QJsonObject{{"cpus", py::truthy(host["NanoCpus"]) ? QJsonValue(nano / 1e9) : QJsonValue(QJsonValue::Null)},
+                                      {"memory_limit", get(host, "Memory", 0)}, {"memory_swap_limit", get(host, "MemorySwap", 0)},
+                                      {"cpuset_cpus", get(host, "CpusetCpus", QString())}, {"cpu_shares", get(host, "CpuShares", 0)},
+                                      {"blkio_weight", get(host, "BlkioWeight", 0)}, {"oom_score_adj", get(host, "OomScoreAdj", 0)},
+                                      {"oom_kill_disable", get(host, "OomKillDisable", false)}}},
+            {"hostname", get(config, "Hostname", QString())}, {"domainname", get(config, "Domainname", QString())}});
+    });
+}
+
+// ------------------------------------------------------------------ images, networks, volumes, disk use
+
+QString imageShortId(const QString &id) { return id.startsWith(QLatin1String("sha256:")) ? id.left(19) : id.left(12); }
+
+void listImages(Done done) {
+    engine::get(QStringLiteral("/images/json"), [done](const Response &list) {
+        if (!list.ok()) return fail(done, QStringLiteral("Failed to list images: ") + list.failure());
+        std::vector<std::pair<QString, engine::Query>> gets;
+        for (const QJsonValue &i : list.json().toArray()) gets.push_back({QStringLiteral("/images/%1/json").arg(engine::quote(i.toObject()["Id"].toString())), {}});
+        engine::all(gets, [done](std::vector<Response> answers) {
+            QJsonArray rows;
+            for (const Response &r : answers) {
+                if (!r.ok()) return fail(done, QStringLiteral("Failed to list images: ") + r.failure());
+                const QJsonObject a = r.json().toObject();
+                // a missing RepoTags is one untagged row; an empty list is no row at all
+                const QJsonArray tags = a.contains(QStringLiteral("RepoTags")) ? a["RepoTags"].toArray() : QJsonArray{QStringLiteral("<none>:<none>")};
+                for (const QJsonValue &tag : tags)
+                    rows.append(QJsonObject{{"id", imageShortId(a["Id"].toString())}, {"repo_tags", QJsonArray{tag}},
+                                            {"size_mb", py::round(get(a, "Size", 0).toDouble() / 1024 / 1024, 1)}, {"created", shortTime(get(a, "Created", QString()))}});
+            }
+            say(done, 200, rows);
+        });
+    }, {{QStringLiteral("only_ids"), QStringLiteral("0")}, {QStringLiteral("all"), QStringLiteral("0")}});
+}
+
+void listNetworks(Done done) {
+    engine::get(QStringLiteral("/networks"), [done](const Response &r) {
+        if (!r.ok()) return fail(done, QStringLiteral("Failed to list networks: ") + r.failure());
+        QJsonArray rows;
+        for (const QJsonValue &nv : r.json().toArray()) {
+            const QJsonObject n = nv.toObject();
+            QJsonArray containers;
+            for (const QString &k : obj(get(n, "Containers", QJsonObject())).keys()) containers.append(k);
+            rows.append(QJsonObject{{"id", n["Id"].toString().left(12)}, {"name", get(n, "Name", QString())}, {"driver", get(n, "Driver", QString())},
+                                    {"scope", get(n, "Scope", QString())}, {"containers", containers}});
+        }
+        say(done, 200, rows);
+    }, {{QStringLiteral("filters"), QStringLiteral("{}")}});
+}
+
+void listVolumes(Done done) {
+    engine::get(QStringLiteral("/volumes"), [done](const Response &r) {
+        if (!r.ok()) return fail(done, QStringLiteral("Failed to list volumes: ") + r.failure());
+        const QJsonArray vols = obj(r.json())["Volumes"].toArray();
+        std::vector<std::pair<QString, engine::Query>> gets;
+        for (const QJsonValue &v : vols) gets.push_back({QStringLiteral("/volumes/%1").arg(engine::quote(v.toObject()["Name"].toString())), {}});
+        engine::all(gets, [done, vols](std::vector<Response> answers) {
+            QJsonArray rows;
+            for (int i = 0; i < vols.size(); ++i) {
+                const QJsonObject v = vols[i].toObject();
+                double size = 0;   // the size is a bonus: whatever goes wrong looking it up, the volume is still listed
+                if (answers[i].ok()) {
+                    const QJsonObject usage = obj(answers[i].json())["UsageData"].toObject();
+                    if (usage.contains(QStringLiteral("Size"))) size = usage["Size"].toDouble();
+                }
+                rows.append(QJsonObject{{"name", v["Name"]}, {"driver", get(v, "Driver", QString())}, {"mountpoint", get(v, "Mountpoint", QString())},
+                                        {"size_mb", py::round(size / 1024 / 1024, 1)}});
+            }
+            say(done, 200, rows);
+        });
+    });
+}
+
+void systemDf(Done done) {
+    engine::get(QStringLiteral("/system/df"), [done](const Response &r) {
+        if (!r.ok()) return fail(done, QStringLiteral("Docker system df failed: ") + r.failure());
+        const QJsonObject df = obj(r.json());
+        const QJsonArray images = df["Images"].toArray(), containers = df["Containers"].toArray(), volumes = df["Volumes"].toArray(), cache = df["BuildCache"].toArray();
+        double imageSum = 0, containerSum = 0, volumeSum = 0, cacheSum = 0;
+        for (const QJsonValue &i : images) imageSum += i.toObject()["Size"].toDouble();
+        for (const QJsonValue &c : containers) containerSum += c.toObject()["SizeRw"].toDouble();
+        for (const QJsonValue &v : volumes) volumeSum += v.toObject()["UsageData"].toObject()["Size"].toDouble();
+        for (const QJsonValue &b : cache) cacheSum += b.toObject()["Size"].toDouble();
+        say(done, 200, QJsonObject{{"images_size", df["LayersSize"].toDouble() != 0 ? df["LayersSize"].toDouble() : imageSum},
+                                   {"containers_size", containerSum}, {"volumes_size", volumeSum}, {"build_cache_size", cacheSum},
+                                   {"images", images.size()}, {"containers", containers.size()}, {"volumes", volumes.size()}, {"build_cache", cache.size()}});
+    });
+}
+
+// ------------------------------------------------------------------ live stats
+
+QJsonValue statsOf(const QJsonObject &s, const QString &id, const QString &name) {
+    const QJsonObject cpu = obj(get(s, "cpu_stats", QJsonObject())), pre = obj(get(s, "precpu_stats", QJsonObject()));
+    const double cpuDelta = obj(cpu["cpu_usage"])["total_usage"].toDouble() - obj(pre["cpu_usage"])["total_usage"].toDouble();
+    const double systemDelta = cpu["system_cpu_usage"].toDouble() - pre["system_cpu_usage"].toDouble();
+    double ncpu = cpu["online_cpus"].toDouble();
+    if (ncpu == 0) ncpu = obj(cpu["cpu_usage"])["percpu_usage"].toArray().size();
+    if (ncpu == 0) ncpu = 1;
+    double cpuPercent = 0;
+    if (systemDelta > 0 && cpuDelta > 0) cpuPercent = (cpuDelta / systemDelta) * ncpu * 100;
+
+    const QJsonObject mem = obj(get(s, "memory_stats", QJsonObject())), memStats = obj(mem["stats"]);
+    double cache = memStats["inactive_file"].toDouble();
+    if (cache == 0) cache = memStats["cache"].toDouble();
+    const double usage = qMax(mem["usage"].toDouble() - cache, 0.0), limit = mem["limit"].toDouble();
+    const double memPercent = limit > 0 ? usage / limit * 100 : 0.0;
+
+    double rx = 0, tx = 0;
+    const QJsonObject nets = obj(s["networks"]);
+    for (auto it = nets.begin(); it != nets.end(); ++it) {
+        rx += it.value().toObject()["rx_bytes"].toDouble();
+        tx += it.value().toObject()["tx_bytes"].toDouble();
+    }
+    double read = 0, write = 0;
+    for (const QJsonValue &bv : obj(s["blkio_stats"])["io_service_bytes_recursive"].toArray()) {
+        const QJsonObject b = bv.toObject();
+        if (b["op"].toString() == QLatin1String("Read")) read += b["value"].toDouble();
+        else if (b["op"].toString() == QLatin1String("Write")) write += b["value"].toDouble();
+    }
+    const double mb = 1024.0 * 1024.0;
+    return QJsonObject{{"id", id}, {"name", name}, {"cpu_percent", py::round(cpuPercent, 1)}, {"memory_usage_mb", py::round(usage / mb, 1)},
+                       {"memory_limit_mb", py::round(limit / mb, 1)}, {"memory_percent", py::round(memPercent, 1)},
+                       {"network_rx_mb", py::round(rx / mb, 1)}, {"network_tx_mb", py::round(tx / mb, 1)},
+                       {"block_read_mb", py::round(read / mb, 1)}, {"block_write_mb", py::round(write / mb, 1)},
+                       {"pids", get(obj(s["pids_stats"]), "current", 0)}, {"timestamp", nowSeconds()}};
+}
+
+// One answer shared by whoever asks within two seconds, and one trip to the Engine at a time (the Python service holds a lock)
+struct StatsCache {
+    double at = 0;
+    QJsonArray data;
+    bool busy = false;
+    QList<Done> waiting;
+};
+StatsCache &statsCache() {
+    static StatsCache c;
+    return c;
+}
+
+void finishStats(const QJsonArray &rows, const QString &err) {
+    StatsCache &c = statsCache();
+    if (err.isEmpty()) {
+        c.at = nowSeconds();
+        c.data = rows;
+    }
+    c.busy = false;
+    const QList<Done> waiting = c.waiting;
+    c.waiting.clear();
+    for (const Done &d : waiting) err.isEmpty() ? say(d, 200, rows) : fail(d, err);
+}
+
+void containerStats(Done done) {
+    StatsCache &c = statsCache();
+    if (c.busy) {
+        c.waiting.append(done);
+        return;
+    }
+    if (nowSeconds() - c.at < 2.0) return say(done, 200, c.data);
+    c.busy = true;
+    c.waiting.append(done);
+    inspectAll(false, [](QList<QJsonObject> running, QString err) {
+        if (!err.isEmpty()) return finishStats({}, QStringLiteral("Failed to get stats: ") + err);
+        std::vector<std::pair<QString, engine::Query>> gets;
+        for (const QJsonObject &a : running) gets.push_back({QStringLiteral("/containers/%1/stats").arg(a["Id"].toString()), {{QStringLiteral("stream"), QStringLiteral("False")}}});
+        engine::all(gets, [running](std::vector<Response> answers) {
+            QJsonArray rows;
+            for (size_t i = 0; i < answers.size(); ++i)   // a container whose numbers can't be had is left out
+                if (answers[i].ok() && answers[i].json().isObject()) rows.append(statsOf(answers[i].json().toObject(), shortId(running[i]), containerName(running[i])));
+            finishStats(rows, QString());
+        });
+    });
+}
+
+// ------------------------------------------------------------------ the Docker service itself
+
+QString initSystem() {
+    if (!QStandardPaths::findExecutable(QStringLiteral("systemctl")).isEmpty()) return QStringLiteral("systemd");
+    if (!QStandardPaths::findExecutable(QStringLiteral("rc-service")).isEmpty()) return QStringLiteral("openrc");
+    return {};
+}
+
+QString runOut(const QString &program, const QStringList &args, int timeoutMs) {
+    const auto o = tools::runSeparate(program, args, timeoutMs);
+    return o ? o->out : QString();
+}
+
+QJsonObject daemonState() {
+    const QString init = initSystem();
+    bool running = false, socketActive = false, enabled = false;
+    if (init == QLatin1String("systemd")) {
+        auto q = [](const char *verb, const char *unit) { return runOut(QStringLiteral("systemctl"), {QLatin1String(verb), QLatin1String(unit)}, 5000).trimmed(); };
+        running = q("is-active", "docker") == QLatin1String("active");
+        socketActive = q("is-active", "docker.socket") == QLatin1String("active");
+        enabled = q("is-enabled", "docker") == QLatin1String("enabled") || q("is-enabled", "docker.socket") == QLatin1String("enabled");   // at boot, or through its socket
+    } else if (init == QLatin1String("openrc")) {
+        running = runOut(QStringLiteral("rc-service"), {QStringLiteral("docker"), QStringLiteral("status")}, 5000).contains(QLatin1String("started"));
+        enabled = runOut(QStringLiteral("rc-update"), {QStringLiteral("show"), QStringLiteral("default")}, 5000).contains(QLatin1String("docker"));
+    }
+    return {{"running", running}, {"socket_active", socketActive}, {"enabled", enabled}, {"init", init.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(init)}};
+}
+
+// start/stop act now; enable/disable control start-at-boot. docker.socket goes along (left enabled, a `docker` call after boot would start the daemon again;
+// left running, stopping the service would be undone at once) but is best-effort: some distros have no such unit.
+QString daemonControl(const QString &action) {
+    const QString init = initSystem();
+    if (init.isEmpty()) return QStringLiteral("No supported init system found");
+    QList<QStringList> cmds;
+    if (init == QLatin1String("systemd")) {
+        const QStringList sc{QStringLiteral("systemctl")};
+        auto c = [&](const char *verb, const char *unit) { return QStringList{QStringLiteral("systemctl"), QLatin1String(verb), QLatin1String(unit)}; };
+        if (action == QLatin1String("start")) cmds = {c("start", "docker.socket"), c("start", "docker")};
+        if (action == QLatin1String("stop")) cmds = {c("stop", "docker"), c("stop", "docker.socket")};
+        if (action == QLatin1String("enable")) cmds = {c("enable", "docker"), c("enable", "docker.socket")};
+        if (action == QLatin1String("disable")) cmds = {c("disable", "docker"), c("disable", "docker.socket")};
+    } else {
+        if (action == QLatin1String("start")) cmds = {{"rc-service", "docker", "start"}};
+        if (action == QLatin1String("stop")) cmds = {{"rc-service", "docker", "stop"}};
+        if (action == QLatin1String("enable")) cmds = {{"rc-update", "add", "docker", "default"}};
+        if (action == QLatin1String("disable")) cmds = {{"rc-update", "del", "docker", "default"}};
+    }
+    for (const QStringList &cmd : cmds) {
+        const bool optional = cmd.last() == QLatin1String("docker.socket");
+        const auto o = tools::runSeparate(cmd.first(), cmd.mid(1), 30000);
+        if (!o) {
+            if (optional) continue;
+            return QStringLiteral("Docker %1 failed: %2 did not run").arg(action, cmd.first());
+        }
+        if (o->code != 0 && !optional) return QStringLiteral("Docker %1 failed: %2").arg(action, (o->err.isEmpty() ? o->out : o->err).trimmed());
+    }
+    return {};
+}
+
+void available(Done done) {
+    engine::get(QStringLiteral("/_ping"), [done](const Response &r) { say(done, 200, QJsonObject{{"available", r.ok() && r.body.trimmed() == "OK"}}); });
+}
+
+}  // namespace
+
+void handle(const QString &method, const QStringList &seg, const QUrlQuery &query, const QJsonValue &body, Done done) {
+    Q_UNUSED(body);
+    auto is = [&](const char *m) { return method == QLatin1String(m); };
+    auto wrong = [&] { fail(done, QStringLiteral("method not allowed"), 405); };
+    const QString what = seg.value(3);
+    const int n = seg.size();
+    if (what == QLatin1String("containers") && n == 4) {
+        if (!is("GET")) return wrong();
+        const bool all = !query.hasQueryItem(QStringLiteral("all")) || query.queryItemValue(QStringLiteral("all"), QUrl::FullyDecoded).toLower() == QLatin1String("true");
+        return listContainers(all, done);
+    }
+    if (what == QLatin1String("containers") && n == 5) return is("GET") ? inspectContainer(seg[4], done) : wrong();
+    if (what == QLatin1String("containers") && n == 6 && seg[5] == QLatin1String("details")) return is("GET") ? containerDetails(seg[4], done) : wrong();
+    if (what == QLatin1String("stats") && n == 4) return is("GET") ? containerStats(done) : wrong();
+    if (what == QLatin1String("images") && n == 4) return is("GET") ? listImages(done) : wrong();
+    if (what == QLatin1String("networks") && n == 4) return is("GET") ? listNetworks(done) : wrong();
+    if (what == QLatin1String("volumes") && n == 4) return is("GET") ? listVolumes(done) : wrong();
+    if (what == QLatin1String("system") && n == 5 && seg[4] == QLatin1String("df")) return is("GET") ? systemDf(done) : wrong();
+    if (what == QLatin1String("available") && n == 4) return is("GET") ? available(done) : wrong();
+    if (what == QLatin1String("daemon") && n == 5 && seg[4] == QLatin1String("status")) return is("GET") ? say(done, 200, daemonState()) : wrong();
+    if (what == QLatin1String("daemon") && n == 5) {
+        if (!is("POST")) return wrong();
+        static const QStringList actions{QStringLiteral("start"), QStringLiteral("stop"), QStringLiteral("enable"), QStringLiteral("disable")};
+        if (!actions.contains(seg[4])) return fail(done, QStringLiteral("not found"), 404);
+        const QString problem = daemonControl(seg[4]);
+        if (!problem.isEmpty()) return fail(done, problem);
+        QJsonObject out = daemonState();
+        out["ok"] = true;
+        return say(done, 200, out);
+    }
+    fail(done, QStringLiteral("not found"), 404);
+}
+
+}  // namespace docker

@@ -360,7 +360,18 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       hangs does not stop it answering (a contract test with a notification tool that never ends). **Known difference:** the test button (`/api/alerts/test`) waits inside the request, so on a desktop whose tools all hang it
       holds the service for up to 5 s per tool.
       **Identify is decided:** the window draws it (phase 3).
-- [ ] **2f.** Docker. The rest of the `coolpilot` commands.
+- [ ] **2f.** Docker. The rest of the `coolpilot` commands. **In progress (step 1 of 5 done).**
+      **Order** (advisor, 2026-12-27): (1) the fake Engine and everything read-only, (2) container actions, (3) logs and exec with Docker's stream framing, (4) pull, prune, network and volume
+      changes, (5) the rest of the `coolpilot` commands (`test_cli.py`).
+      **Which Python is the reference:** the SDK path, because `install.sh` installs `docker>=7.0`; Python's `docker` command fallback is never what runs. The contract venv now has the SDK
+      (`uv add --dev docker`, and CI's contract job installs it), or Python would have taken the fallback and the "Python first" tests would have tested nothing. The C++ service speaks the Engine's HTTP API
+      over `DOCKER_HOST` itself (`engine.*`), asynchronously: a slow pull or a container that takes ten seconds to stop must not stop the service answering the window (a contract test stalls the fake Engine).
+      To make that possible a connection now answers one line at a time, in order, and an answer may come later (`api::handleAsync`; a connection waiting for one is not closed as idle).
+      **Step 1 is done:** `GET /api/docker/` `available`, `containers`, `containers/<id>`, `containers/<id>/details`, `images`, `networks`, `volumes`, `system/df`, `stats` (the 2 s shared answer, one trip at a time), and
+      the daemon switch (`daemon/status`, `daemon/<action>`; its 6 contract tests were left out until now). 16 new contract tests (`test_docker_read.py`, Python first); the C++ service passes **336**.
+      **Fixed in both on the way:** a container whose `networks` or `blkio_stats.io_service_bytes_recursive` is `null` was left out of the stats entirely (Python raised); it now counts as 0.
+      **Known differences:** the words of an Engine failure after "Docker API error: " or "Failed to list containers: " are the SDK's in Python (a URL with the API version) and plain in C++ ("404 Client Error: Not Found (\"...\")");
+      an image whose `RepoTags` is `null` is an error in Python and is left out in C++.
 - [ ] Spend less: remember where the sensors are instead of searching every 2 s, and wait for kernel events (udev, inotify) instead of
       looking at the monitors every 3 s.
 - [ ] Run it for a day beside the Python one, reading only, and compare the readings.
