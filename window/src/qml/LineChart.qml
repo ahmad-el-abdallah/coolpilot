@@ -232,6 +232,7 @@ ColumnLayout {
                 Repeater { model: chart.series.length; delegate: Words { required property int index; width: 90; text: chart.series[index].label; color: theme.dim; font.pixelSize: 12 } }
             }
             delegate: Row {
+                id: tableRow
                 required property int index
                 height: 22; spacing: 12
                 Words { width: 110; text: chart.span > 2 * 86400 ? Fmt.dateTime(chart.times[index]) : C.timeLabel(chart.times[index], chart.span); color: theme.body; font.pixelSize: 12; font.family: monoFont }
@@ -239,7 +240,8 @@ ColumnLayout {
                     model: chart.series.length
                     delegate: Words {
                         required property int index
-                        readonly property var v: chart.series[index].values[parent.parent.index]
+                        objectName: "cell-" + tableRow.index + "-" + index
+                        readonly property var v: chart.series[index].values[tableRow.index]
                         width: 90; text: v === null || v === undefined ? "—" : chart.format(v); color: theme.foreground; font.pixelSize: 12; font.family: monoFont
                     }
                 }

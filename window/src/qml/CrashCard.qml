@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Layouts
-import CoolPilot
 import "Format.js" as Fmt
 
 // One crash found in the system log, with what the black box recorded in its last two minutes.
@@ -62,6 +61,7 @@ Rectangle {
         }
         // the charts are built only once opened
         Loader {
+            objectName: "crash-charts"
             Layout.fillWidth: true
             active: card.open && card.samples !== null
             visible: active
