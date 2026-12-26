@@ -39,5 +39,5 @@ su tester -c "
   # built with the address and undefined-behaviour checkers on, so a memory mistake fails here and not on a laptop.
   cmake -S service -B service/build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'
   cmake --build service/build -j\$(nproc)
-  (cd backend && ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD='$work/service/build/coolpilotd' python -m pytest contract -q)
+  (cd backend && ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD='$work/service/build/coolpilotd' COOLPILOT_CONTRACT_APPLY_CMD='$work/service/build/coolpilotd --apply' python -m pytest contract -q)
 "

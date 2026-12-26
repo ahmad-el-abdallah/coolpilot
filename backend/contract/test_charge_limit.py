@@ -2,7 +2,7 @@
 import os
 import time
 
-from faketree import BATTERY, ROOT, config, read, w
+from faketree import BATTERY, ROOT, config, read, w, write_config
 
 
 def wait_for(check, seconds=5):
@@ -27,6 +27,18 @@ def test_charge_full_once_lifts_and_restores(client):
     w(f"{BATTERY}/capacity", 100)
     assert wait_for(lambda: read(f"{BATTERY}/charge_control_end_threshold") == "80")
     assert client.get("/api/battery/full-once").get_json()["last"]["reason"] == "full"
+
+
+def test_charge_full_once_ends_after_its_time_even_if_the_battery_never_fills(client):
+    """The 24 hours are kept as a time in the saved choices, so a service that was off for a day still ends it."""
+    client.post("/api/settings/charge_limit", json={"value": 80})
+    client.post("/api/battery/full-once", json={"enabled": True})
+    w(f"{BATTERY}/capacity", 60)
+    once = config()["charge_full_once"]
+    write_config(charge_full_once={**once, "since": time.time() - 25 * 3600, "until": time.time() - 3600})
+    assert wait_for(lambda: read(f"{BATTERY}/charge_control_end_threshold") == "80")
+    st = client.get("/api/battery/full-once").get_json()
+    assert st["active"] is False and st["last"]["reason"] == "timeout"
 
 
 def test_charge_full_once_survives_reapply(client, apply_boot):

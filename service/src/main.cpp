@@ -4,6 +4,7 @@
 #include "tuning.h"
 #include <QJsonDocument>
 #include "server.h"
+#include "session.h"
 #include "sysfs.h"
 
 #include <QCoreApplication>
@@ -30,6 +31,7 @@ int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
 
     sysfs::setRoot(env("COOLPILOT_SYSFS_ROOT", QStringLiteral("/")));
+    session::setRunUser(env("COOLPILOT_RUN_USER", QStringLiteral("/run/user")));
     config::setDir(env("COOLPILOT_CONFIG_DIR", QStringLiteral("/etc/coolpilot")));
 
     // `--apply [--reapply]`: what the boot and resume units run. It puts the saved choices back and exits; it never touches the socket.

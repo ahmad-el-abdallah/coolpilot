@@ -3,6 +3,7 @@
 #include "config.h"
 #include "hardware.h"
 #include "pyformat.h"
+#include "session.h"
 #include "settings.h"
 #include "sysfs.h"
 #include "tuning.h"
@@ -225,6 +226,38 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
             const QJsonObject body = objectBody(rawBody);
             if (!body.contains(QStringLiteral("enabled")) || py::truthy(body["enabled"])) return ok(chargeLimit::startFullOnce());
             return ok(chargeLimit::stopFullOnce(QStringLiteral("cancelled")));
+        }
+
+        // ---- backup
+        if (seg.size() >= 3 && area == QLatin1String("backup")) {
+            if (seg.size() == 3) return is("GET") ? ok(backup::exportAll()) : wrong();
+            if (seg.size() == 4 && seg[3] == QLatin1String("inspect")) {
+                if (!is("POST")) return wrong();
+                return ok(backup::inspect(objectBody(rawBody)["data"]));
+            }
+            if (seg.size() == 4 && seg[3] == QLatin1String("restore")) {
+                if (!is("POST")) return wrong();
+                const QJsonObject body = objectBody(rawBody);
+                QJsonValue parts = body.contains(QStringLiteral("parts")) ? body["parts"] : QJsonValue(QJsonArray{"profiles", "stability", "preferences"});
+                if (!parts.isArray()) return error(QStringLiteral("parts must be a list"));
+                return ok(backup::restore(body["data"], parts.toArray()));
+            }
+        }
+
+        // ---- alerts (the settings; the watching and showing come with the black box)
+        if (area == QLatin1String("alerts")) {
+            if (seg.size() == 3) {
+                if (is("GET")) return ok(alerts::state());
+                if (!is("POST")) return wrong();
+                const QJsonObject body = objectBody(rawBody);
+                objectField(body, QStringLiteral("items"));
+                return ok(alerts::update(body));
+            }
+            if (seg.size() == 4 && seg[3] == QLatin1String("recent")) {
+                if (!is("DELETE")) return wrong();
+                alerts::clearRecent();
+                return ok(alerts::state());
+            }
         }
         return error(QStringLiteral("not found"), 404);
     } catch (const Failure &e) {

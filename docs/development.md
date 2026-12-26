@@ -59,13 +59,13 @@ COOLPILOT_CONTRACT_CMD="/path/to/coolpilot-service" COOLPILOT_CONTRACT_APPLY_CMD
 
 ```bash
 cmake -S service -B service/build && cmake --build service/build          # Qt 6.4+, Core and Network
-cd backend && COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD=$PWD/../service/build/coolpilotd uv run pytest contract
+cd backend && B=$PWD/../service/build/coolpilotd COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD=$B COOLPILOT_CONTRACT_APPLY_CMD="$B --apply" uv run pytest contract
 ```
 
 With `COOLPILOT_CONTRACT_SOCKET=1` the suite talks to the service over its Unix socket (one JSON line each way, see the plan) and runs only the
 tests listed in `contract/socket_allowlist.txt` (a whole file, or `file::test`); the list grows with each phase, and a test is never edited so the
 C++ service passes it. The token and Host tests (`test_security_tcp.py`) are skipped there and `test_security_socket.py` runs instead.
-`contract/test_shapes.py` compares the shape of the main answers with `contract/golden/*.json`; make them again from the Python service with
+`COOLPILOT_CONTRACT_APPLY_CMD` is the program the boot and resume units run (`coolpilotd --apply`; it gets `--reapply` added after sleep or a charger change): it puts the saved choices back and exits, and must not start listening, or it would delete the running service's socket. `contract/test_shapes.py` compares the shape of the main answers with `contract/golden/*.json`; make them again from the Python service with
 `COOLPILOT_CONTRACT_WRITE_GOLDEN=1 uv run pytest contract/test_shapes.py`. To try the service by hand as a normal user:
 `COOLPILOT_SOCKET=/tmp/cp.sock COOLPILOT_CONFIG_DIR=/tmp/cp-conf service/build/coolpilotd`.
 
@@ -297,7 +297,8 @@ There are two dialogs on purpose: `EscapeModal` closes with Esc, `Modal` does no
 
 ```
 service/            C++ (Qt Core + Network) service, rewrite phase 2, not installed yet: src/main.cpp (env, socket, signals), server.* (socket, caller check,
-                    JSON lines), api.* (the calls), sysfs.*, config.* (config.json), settings.* (whitelist), sensors.cpp, gpu.cpp, fans.cpp, keyboard.cpp, hardware.h
+                    JSON lines), api.* (the calls), sysfs.*, config.* (config.json), settings.* (whitelist), sensors.cpp, gpu.cpp, fans.cpp, keyboard.cpp, hardware.h,
+                    tuning.h with profiles.cpp, fanmode.cpp, stability.cpp, chargelimit.cpp, backup.cpp; session.* (desktop sessions, night light setup, alert settings, device name)
 wipe/               C++ (Qt Core) helper for the Wipe files page, with its own README
 bar/                C++ (Qt Core) `coolpilot bar` for status bars: src/main.cpp, tests/compare.py (same output as the Python one)
 window/             the CoolPilot window in Qt Quick (work in progress, runs from its build folder): src/ (client.* asks the service, poller.* asks one address again and again for the pages, dashboard.* is the Dashboard's data, theme.* follows Omarchy), src/qml/ (one file per page and component; SettingsStore.qml, SettingControl.qml, ValueSlider.qml, FanCurve.qml, SearchPalette.qml, Select.qml, TimeField.qml, ColorPicker.qml, DisplayArrangement.qml + DisplayPlacement.js are shared; files.* reads text files, saves into Downloads and writes the PDF of the repair report; LineChart.qml + Chart.js draw the History charts; Report.js builds the report's HTML; Confirm.qml is the yes/no sheet; WipeText.js, Docker.js and Processes.js hold the words and sums of those pages, so QtQuickTest can run them), tests/ (smoke.py, run-qml.sh, fixtures/)

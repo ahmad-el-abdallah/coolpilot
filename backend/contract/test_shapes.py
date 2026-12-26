@@ -74,3 +74,30 @@ def test_the_words_and_values_of_the_settings_are_unchanged(client):
     for key, fields in want.items():
         for name, value in fields.items():
             assert got[key].get(name) == value, (key, name)
+
+
+EXACT = {"stability": "/api/stability", "profiles": "/api/profiles", "full_once": "/api/battery/full-once", "alerts": "/api/alerts"}
+
+
+def _plain(v):
+    """Whole numbers as ints, so 3000 and 3000.0 are the same (the window can't tell them apart)."""
+    if isinstance(v, float) and v == int(v):
+        return int(v)
+    if isinstance(v, dict):
+        return {k: _plain(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_plain(x) for x in v]
+    return v
+
+
+@pytest.mark.parametrize("name", sorted(EXACT))
+def test_the_answer_on_a_fresh_machine_is_the_same(client, name):
+    """Everything the page shows, on the fake machine in its first state: the words, ranges and values, as the Python service answered."""
+    got = _plain(client.get(EXACT[name]).get_json())
+    file = os.path.join(GOLDEN, name + "_exact.json")
+    if os.environ.get("COOLPILOT_CONTRACT_WRITE_GOLDEN"):
+        with open(file, "w") as f:
+            json.dump(got, f, indent=1, sort_keys=True, ensure_ascii=False)
+        return
+    with open(file) as f:
+        assert got == json.load(f)

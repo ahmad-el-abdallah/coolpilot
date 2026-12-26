@@ -59,6 +59,14 @@ QJsonObject readAll() {
     return {{"available", true}, {"fans", list}, {"presets", presets()}};
 }
 
+static QList<QPair<qint64, qint64>> validate(const QJsonValue &points);
+
+QJsonArray checkPoints(const QJsonValue &points) {
+    QJsonArray out;
+    for (const auto &p : validate(points)) out.append(QJsonArray{p.first, p.second});
+    return out;
+}
+
 static QList<QPair<qint64, qint64>> validate(const QJsonValue &points) {
     if (!points.isArray() || points.toArray().size() != POINTS)
         throw HardwareError{QStringLiteral("curve needs exactly %1 points").arg(POINTS)};

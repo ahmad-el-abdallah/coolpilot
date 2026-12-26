@@ -226,13 +226,27 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       against `golden/*.json`, so a service that passes the other tests can't break a page), `test_security_socket.py`.
       The words and values of `/api/settings` (`label`, `help`, `unit`, `keywords`, ranges, defaults) are held in `golden/settings_text.json`; the
       sensor values were compared with the Python service once, by hand, and matched (only `15.0` against `15`: the window doesn't tell them apart).
-      **Not yet in the C++ service, and where it goes:** after a performance-mode change the chosen fan mode is not put back (2c: it needs
-      `fan_mode.enforce`); `charge_limit` doesn't end "100% once" (2c); `/api/fans/mode`, `/api/system`, `/api/status` (2c, 2d);
-      "who decides" in the fan answer is always the fan mode (Stability mode is 2c); `apply_boot` and the keyboard replay at boot (2c).
-      **Known differences:** `40.0` as a fan-curve point is accepted (Qt doesn't keep the difference between `40` and `40.0`; Python refused it);
+      **Gaps of this step, closed in 2c.** **Known differences:** `40.0` as a fan-curve point is accepted (Qt doesn't keep the difference between `40` and `40.0`; Python refused it);
       a slow `nvidia-smi` (3 s limit) and the 0.2 s wait after a mode change block the one thread, so it answers nobody meanwhile. Moving
       those to a worker comes with "spend less".
-- [ ] **2c.** Profiles, Stability, fan mode, charge limit, backup, boot and resume.
+- [x] **2c.** Profiles, Stability mode, the fan mode that sticks, the charge limit (and "charge to 100% once", with its watcher), backup, factory
+      reset, the keyboard colours at boot, and `coolpilotd --apply [--reapply]`, which is what the boot and resume units will run: it puts the
+      saved choices back and exits, and never touches the socket. Same saved keys (`config.json`, `profiles.json`, `stability.json`, including the
+      hidden `_before_stability` profile), so going back to Python loses nothing. The 2b gaps are closed: a performance-mode change puts the
+      fan mode back, a hand-picked charge limit ends "100% once", `controlled_by` follows Stability mode.
+      **Tests:** the C++ service passes **95** contract tests (the allowlist now holds whole files: fans, profiles, stability, charge limit,
+      backup, shapes, GPU, socket security). New, written against Python first: the 24-hour timeout of "charge to 100% once" is **not** a C++
+      unit test after all (it is a time kept in `config.json`, so a contract test seeds an old one and waits for the watcher), and
+      `golden/*_exact.json` holds every word and value of `/api/stability`, `/api/profiles`, `/api/battery/full-once` and `/api/alerts`
+      on the fake machine. The fake machine is rebuilt from nothing for each test now (leftovers of one test showed up in the next).
+      **Pulled in from later phases, because backup needs them:** the alert *settings* (`/api/alerts` GET, POST and DELETE `recent`; no
+      watching or showing yet: 2d), the night light's saved setup (checked and saved; **switching it on a desktop is 2e**, the service
+      answers `error: this service can't switch the night light yet` when a Hyprland session exists), `device_name()`.
+      **Left out, and where it goes:** `/api/alerts/test` and alert delivery (2d, 2e); `/api/system`, `/api/status` (2d); the night light
+      at boot (2e); the warranty route (2d). The charge watcher wakes every `COOLPILOT_CHARGE_CHECK_INTERVAL` (30 s) and reads `config.json`
+      even when nothing is active: "spend less" replaces it with a timer that exists only while "100% once" is on.
+      **Known differences:** `40.0` as a fan-curve point is accepted (see 2b); `results` objects list their keys in alphabetical order, not in
+      the order things were applied (nothing reads the order).
 - [ ] **2d.** Black box, history, crash detection (journal and OpenRC), alerts, processes, crash tests, repair report.
 - [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU.
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.

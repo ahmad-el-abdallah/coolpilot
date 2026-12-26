@@ -24,3 +24,7 @@ test_other_laptops.py::test_intel_cpu_temperature
 test_fans.py
 test_profiles.py
 test_keyboard_rgb.py::test_keyboard_rgb_reapplies_at_boot
+test_stability.py
+test_charge_limit.py
+test_other_laptops.py::test_low_power_named_models
+test_backup.py

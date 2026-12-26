@@ -74,3 +74,9 @@ QJsonObject setSection(const QString &section, const QString &mode);            
 void setBoot(bool enabled);
 QJsonObject state();
 }  // namespace stability
+
+namespace backup {
+QJsonObject exportAll();
+QJsonObject inspect(const QJsonValue &data);                               // throws Failure
+QJsonObject restore(const QJsonValue &data, const QJsonArray &parts);      // throws Failure
+}  // namespace backup

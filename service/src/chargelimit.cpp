@@ -46,11 +46,12 @@ QJsonObject fullOnceState() {
     bool available = true;
     try { limitSetting(); } catch (const Failure &) { available = false; }
     const auto pct = bat ? sysfs::readInt(*bat + QStringLiteral("/capacity")) : std::nullopt;
+    const QJsonValue last = config::get().value(QStringLiteral("charge_full_once_last"));
     return {{"available", available}, {"active", o.has_value()},
             {"since", o ? (*o)["since"] : QJsonValue(QJsonValue::Null)}, {"until", o ? (*o)["until"] : QJsonValue(QJsonValue::Null)},
             {"back_to", o ? QJsonValue(normalLimit(o)) : QJsonValue(QJsonValue::Null)},
             {"percent", pct ? QJsonValue(*pct) : QJsonValue(QJsonValue::Null)},
-            {"last", config::get().value(QStringLiteral("charge_full_once_last"))}};
+            {"last", last.isUndefined() ? QJsonValue(QJsonValue::Null) : last}};
 }
 
 QJsonObject startFullOnce() {
