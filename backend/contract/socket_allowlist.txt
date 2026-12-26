@@ -44,3 +44,4 @@ test_system_info.py
 test_system.py
 test_workspaces.py
 test_session_isolation.py
+test_pointer.py

@@ -12,6 +12,10 @@ QString repr(const QString &s);
 QString repr(const QStringList &list);
 // str(value) of a JSON value, as Python prints it (True, None, 5, 2.5, text)
 QString str(const QJsonValue &v);
+// repr(float) as Python writes it: the shortest text that reads back the same (0.5, -0.3, 1.0)
+QString floatRepr(double d);
+// float(value) of a JSON value (a number, true, or text that reads as one; anything else is Python's error)
+bool floatFromValue(const QJsonValue &v, double *out, QString *error);
 // bool(value) of a JSON value
 bool truthy(const QJsonValue &v);
 // round(x, digits) for the readings

@@ -374,6 +374,26 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
             return ok(QJsonObject{{"boots", crashdiag::crashHistory()}, {"now", static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0}});
         }
 
+        // ---- pointer speed
+        if (area == QLatin1String("pointer")) {
+            if (seg.size() == 3) return is("GET") ? ok(pointer::describe()) : wrong();
+            if (seg.size() == 4 && seg[3] == QLatin1String("input-lua")) {
+                if (is("GET")) return ok(pointer::inputLua());
+                if (!is("POST")) return wrong();
+                const QJsonObject body = objectBody(rawBody);
+                return ok(pointer::setInputLua(body.contains(QStringLiteral("content")) ? body["content"] : QJsonValue(QString())));
+            }
+            if (seg.size() == 4 && !seg[3].isEmpty()) {
+                if (!is("POST")) return wrong();
+                const QJsonObject body = objectBody(rawBody);
+                if (!body.contains(QStringLiteral("value"))) return error(QStringLiteral("missing 'value'"));
+                double v = 0;
+                QString why;
+                if (!py::floatFromValue(body["value"], &v, &why)) return error(why);
+                return ok(pointer::set(seg[3], v));
+            }
+        }
+
         // ---- workspaces (Hyprland only)
         if (area == QLatin1String("workspaces")) {
             if (seg.size() == 3) return is("GET") ? ok(workspaces::describe()) : wrong();

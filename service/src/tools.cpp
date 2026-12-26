@@ -67,3 +67,23 @@ std::optional<Output> runSeparate(const QString &program, const QStringList &arg
 }
 
 }  // namespace tools
+
+namespace tools {
+
+std::optional<int> status(const QString &program, const QStringList &args, int timeoutMs) {
+    const QString path = QStandardPaths::findExecutable(program);
+    if (path.isEmpty()) return std::nullopt;
+    QProcess p;
+    p.setStandardInputFile(QProcess::nullDevice());
+    p.setStandardOutputFile(QProcess::nullDevice());
+    p.setStandardErrorFile(QProcess::nullDevice());
+    p.start(path, args);
+    if (!p.waitForFinished(timeoutMs)) {
+        p.kill();
+        p.waitForFinished(500);
+        return std::nullopt;
+    }
+    return p.exitStatus() == QProcess::NormalExit ? std::optional<int>(p.exitCode()) : std::nullopt;
+}
+
+}  // namespace tools

@@ -95,3 +95,40 @@ bool intFromValue(const QJsonValue &v, qint64 *out, QString *error) {
 }
 
 }  // namespace py
+
+#include <charconv>
+namespace py {
+
+QString floatRepr(double d) {
+    char buf[64];
+    const auto r = std::to_chars(buf, buf + sizeof buf, d);
+    QString s = QString::fromLatin1(buf, static_cast<qsizetype>(r.ptr - buf));
+    if (!s.contains(QLatin1Char('.')) && !s.contains(QLatin1Char('e')) && !s.contains(QLatin1Char('n')) && !s.contains(QLatin1Char('i'))) s += QStringLiteral(".0");
+    return s;
+}
+
+}  // namespace py
+
+namespace py {
+
+bool floatFromValue(const QJsonValue &v, double *out, QString *error) {
+    switch (v.type()) {
+    case QJsonValue::Double: *out = v.toDouble(); return true;
+    case QJsonValue::Bool: *out = v.toBool() ? 1.0 : 0.0; return true;
+    case QJsonValue::String: {
+        bool ok = false;
+        const double d = v.toString().trimmed().toDouble(&ok);
+        if (!ok) {
+            *error = QStringLiteral("could not convert string to float: %1").arg(repr(v.toString()));
+            return false;
+        }
+        *out = d;
+        return true;
+    }
+    case QJsonValue::Array: *error = QStringLiteral("float() argument must be a string or a real number, not 'list'"); return false;
+    case QJsonValue::Object: *error = QStringLiteral("float() argument must be a string or a real number, not 'dict'"); return false;
+    default: *error = QStringLiteral("float() argument must be a string or a real number, not 'NoneType'"); return false;
+    }
+}
+
+}  // namespace py

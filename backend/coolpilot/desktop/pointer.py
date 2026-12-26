@@ -277,7 +277,7 @@ def _kde_set(uid: int, rundir: str, kind: str, value: float) -> None:
 # Generic X11 (xinput + libinput) - fallback for anything else
 # --------------------------------------------------------------------------- #
 
-X11_CONF = "/etc/X11/xorg.conf.d/91-coolpilot-pointer.conf"
+X11_CONF = os.environ.get("COOLPILOT_X11_CONF") or "/etc/X11/xorg.conf.d/91-coolpilot-pointer.conf"   # tests: COOLPILOT_X11_CONF
 X11_BEGIN = "# BEGIN COOLPILOT POINTER (managed by CoolPilot - edits only this block) #"
 X11_END = "# END COOLPILOT POINTER #"
 

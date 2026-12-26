@@ -70,6 +70,8 @@ std::optional<QPair<uint, QString>> findHyprland() {
     return std::nullopt;
 }
 
+std::optional<QString> hyprSignaturePublic(const QString &rundir) { return hyprSignature(rundir); }
+
 QString home(uint uid) {
     const QByteArray over = qgetenv("COOLPILOT_SESSION_HOME");
     if (!over.isEmpty()) return QString::fromLocal8Bit(over);

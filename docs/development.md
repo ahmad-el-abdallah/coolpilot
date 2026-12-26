@@ -48,6 +48,10 @@ COOLPILOT_CONTRACT_CMD="/path/to/coolpilot-service" COOLPILOT_CONTRACT_APPLY_CMD
 - **The fake machine** (`contract/faketree.py`) is made of temporary folders: a sysfs tree, the config, data and diagnostics folders, an empty
   `/run/user`, and a `bin` folder that is the service's **whole `PATH`**. A fake program is a script in `bin` (`fake_tool(name, answer)`) that logs
   its arguments and prints what the test told it to; the test reads the log (`tool_calls(name)`).
+- **A fake desktop session** (`faketree.add_session()`): a logged-in user (the test's own, since the service isn't root there) with a session bus, and
+  with `hypr=True` a running Hyprland. Its programs (`hyprctl`, `swaymsg`, `gsettings`, `xinput`, `pgrep`...) are `fake_script(name, shell)` scripts that log
+  their arguments (`tool_calls(name)`). The service's environment is built from nothing (`test_session_isolation.py` checks that no desktop variable gets in),
+  and `COOLPILOT_SESSION_HOME` keeps every file the service writes for the user inside a temporary folder.
 - **TCP only:** the token and Host tests (`test_security_tcp.py`). The caller check of the socket has its own file (`test_security_socket.py`).
 - **A test file can change the service's environment** with `SERVICE_ENV = {...}` (the recorder and alert tests use a 0.1 s interval).
 - **Left out on purpose:** Vibe, Omo Agent, Wipe files and the user's files (phase 3 moves them into the window, the C++ service won't serve
@@ -86,6 +90,8 @@ C++ service passes it. The token and Host tests (`test_security_tcp.py`) are ski
 | `COOLPILOT_DIST` * | `frontend/dist` | the built UI the service serves |
 | `COOLPILOT_BLACKBOX_INTERVAL` * | `2` | seconds between recorder readings |
 | `COOLPILOT_CHARGE_CHECK_INTERVAL` * | `30` | seconds between looks at the battery for "charge once" |
+| `COOLPILOT_SESSION_HOME` * | the user's own home | the home folder of every desktop session user: where `~/.config/hypr/input.lua`, `hyprsunset.conf` and the like are read and written. Tests set it so nothing reaches the real home |
+| `COOLPILOT_X11_CONF` | `/etc/X11/xorg.conf.d/91-coolpilot-pointer.conf` | where the X11 pointer speed is saved (tests) |
 | `COOLPILOT_USER` | `$SUDO_USER`, else the user running it | the desktop user the service works for; the C++ service answers only this user and root |
 | `COOLPILOT_NVCC`, `COOLPILOT_OMEGA_HOME`, `COOLPILOT_VIBE_HOME`, `COOLPILOT_WIPE_HELPER`, `COOLPILOT_WIPE_TRASH_TOPS` | | Omo Agent, Vibe and Wipe files (not part of the contract) |
 

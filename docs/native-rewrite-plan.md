@@ -1,6 +1,6 @@
 # Plan: CoolPilot in C++ and Qt Quick
 
-**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built (PR #3, draft, branch `qt-window`). Next: 2e (the user's session), then 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py` and `processes.py`.** Update the status of each phase here as it is done, and delete this file
+**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is half done: workspaces and pointer speed (PR #3, draft, branch `qt-window`). Next: the rest of 2e (night light, Displays, desktop GPU, alerts), then 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py` and `processes.py`.** Update the status of each phase here as it is done, and delete this file
 when the last one is: by then the other docs describe the result.
 
 **Goal:** the same CoolPilot, using as little of the laptop as possible. React, Flask, Python and WebKitGTK go; C++20 and Qt 6
@@ -276,7 +276,20 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       waits meanwhile; the answer for each finished boot is remembered, so only the first History visit is slow. The recorder writes with
       `synchronous=FULL` on the same thread (milliseconds). Both go to a worker with "spend less". A bad date line in a crash test log
       is skipped by the report (Python answered 400).
-- [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU.
+- [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU, alert delivery. **In progress (2 of 6 done).**
+      **Done:** the fake desktop session in the contract suite (`faketree.add_session()` makes a logged-in user and, with `hypr=True`, a running Hyprland;
+      `fake_script(name, shell)` is a fake program that decides its answer from its arguments; `test_session_isolation.py` fails if the service's
+      environment holds `WAYLAND_DISPLAY`, `HYPRLAND_INSTANCE_SIGNATURE`, `DISPLAY`, `SWAYSOCK`, `DBUS_SESSION_BUS_ADDRESS`, `XDG_RUNTIME_DIR` and the like),
+      **workspaces** and **pointer speed** (Hyprland, Sway, GNOME, KDE, X11, and Hyprland's `input.lua` with its backup and rollback), 21 new contract
+      tests, written against Python first, all passing on both services (the C++ one now passes **174**). C++: `session::runAsUser` (an environment built
+      from nothing; as root it drops the supplementary groups, then the group, then the user, in the child before `exec`), `session::hyprctl`,
+      `userFiles::write` (hands folders and the file to the user, never through a link), `py::floatRepr` (Python's shortest `repr(float)`).
+      **Found on the way:** run as a normal user, a contract test with a fake session would have written into the **real** `~/.config` (the Python code
+      asked `pwd` for the home). Both services now ask `session.home(uid)` / `session::home(uid)`, which `COOLPILOT_SESSION_HOME` replaces, and the suite sets it.
+      The X11 pointer snippet was fixed at `/etc/X11/xorg.conf.d/`: `COOLPILOT_X11_CONF` moves it (tests).
+      **Not tested:** that files end up owned by the user and not root (the tests don't run as root), `runAsUser` dropping rights (same reason).
+      **Left:** night light (and its use at boot and in a backup restore), Displays (five backends, the 15 s keep-or-undo timer, the 3 s plug watcher), desktop GPU, alert
+      delivery and `/api/alerts/test`; `/api/monitors/identify` starts a GTK window today: decide whether the service starts it or the window does (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.
 - [ ] Spend less: remember where the sensors are instead of searching every 2 s, and wait for kernel events (udev, inotify) instead of
       looking at the monitors every 3 s.
