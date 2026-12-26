@@ -27,6 +27,8 @@ def cli_command():
 @pytest.fixture
 def cli(client):
     """run(*args) -> (exit code, stdout, stderr), on the fake machine, with only the fake programs on the PATH."""
+    if SOCKET_MODE and not os.environ.get("COOLPILOT_CONTRACT_CLI_CMD"):
+        pytest.fail("on the socket this needs the C++ command: build cli/ and set COOLPILOT_CONTRACT_CLI_CMD=<path to coolpilot-cli>")
     os.makedirs(os.path.join(faketree.ROOT, "dist"), exist_ok=True)   # the Python command reads its token from the page
     with open(os.path.join(faketree.ROOT, "dist", "index.html"), "w") as f:
         f.write("<html><head></head><body></body></html>")
@@ -141,7 +143,7 @@ def test_fans(cli, client):
 
 
 def test_profiles_are_listed_and_applied_by_name_in_any_case(cli, client):
-    names = ["Quiet work", "Café Büro", "Gaming"]
+    names = ["Quiet work", "Café Büro", "Gaming", "Q? 100% #1"]
     for n in names:
         if n != "Gaming":
             assert client.post("/api/profiles", json={"name": n}).status_code == 200
@@ -151,6 +153,7 @@ def test_profiles_are_listed_and_applied_by_name_in_any_case(cli, client):
     assert ok(cli("profile", "quiet", "WORK")) == "Profile applied: Quiet work\n"
     assert ok(cli("profile", "Café", "Büro")) == "Profile applied: Café Büro\n"
     assert any(line == "* Café Büro" for line in ok(cli("profile")).splitlines())
+    assert ok(cli("profile", "Q?", "100%", "#1")) == "Profile applied: Q? 100% #1\n"      # characters that mean something in a path
     fails(cli("profile", "nope"), "no profile called 'nope' (see: coolpilot profile)")
 
 

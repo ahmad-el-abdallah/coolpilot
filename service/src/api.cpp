@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QUrl>
 #include <QUrlQuery>
 
 namespace {
@@ -120,11 +121,23 @@ Reply setKeyboard(const QJsonObject &body) {
 
 }  // namespace
 
+namespace {
+
+// "/api/profiles/Caf%C3%A9/apply" -> "", "api", "profiles", "Café", "apply": the path split at "/" first, then each piece read as a URL does (like Flask)
+QStringList splitPath(const QString &path) {
+    QStringList seg = path.split(QLatin1Char('/'));
+    for (QString &s : seg)
+        if (s.contains(QLatin1Char('%'))) s = QUrl::fromPercentEncoding(s.toUtf8());
+    return seg;
+}
+
+}  // namespace
+
 namespace api {
 
 Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValue &rawBody) {
     const QString path = pathAndQuery.section(QLatin1Char('?'), 0, 0);
-    const QStringList seg = path.split(QLatin1Char('/'));  // "", "api", ...
+    const QStringList seg = splitPath(path);  // "", "api", ...
     auto is = [&](const char *m) { return method == QLatin1String(m); };
     auto wrong = [&] { return error(QStringLiteral("method not allowed"), 405); };
     try {
@@ -488,7 +501,7 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
 
 void handleAsync(const QString &method, const QString &pathAndQuery, const QJsonValue &body, Done done) {
     const QString path = pathAndQuery.section(QLatin1Char('?'), 0, 0);
-    const QStringList seg = path.split(QLatin1Char('/'));
+    const QStringList seg = splitPath(path);
     if (seg.size() >= 4 && seg[0].isEmpty() && seg[1] == QLatin1String("api") && seg[2] == QLatin1String("docker")) {
         const QUrlQuery query(pathAndQuery.contains(QLatin1Char('?')) ? pathAndQuery.section(QLatin1Char('?'), 1) : QString());
         docker::handle(method, seg, query, body, std::move(done));

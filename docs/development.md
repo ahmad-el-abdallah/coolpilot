@@ -71,7 +71,8 @@ COOLPILOT_CONTRACT_CMD="/path/to/coolpilot-service" COOLPILOT_CONTRACT_APPLY_CMD
 ```bash
 cmake -S service -B service/build && cmake --build service/build          # Qt 6.4+ (Core, Network, Test for ctest) and sqlite3
 (cd service/build && ctest)                                              # the alert rules (tests/watcher_test.cpp), the display arithmetic (tests/layout_test.cpp) and GNOME's text reader (tests/gvariant_test.cpp)
-cd backend && B=$PWD/../service/build/coolpilotd COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD=$B COOLPILOT_CONTRACT_APPLY_CMD="$B --apply" uv run pytest contract
+cmake -S cli -B cli/build && cmake --build cli/build   # the command contract/test_cli_command.py runs
+cd backend && B=$PWD/../service/build/coolpilotd COOLPILOT_CONTRACT_CLI_CMD=$PWD/../cli/build/coolpilot-cli COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD=$B COOLPILOT_CONTRACT_APPLY_CMD="$B --apply" uv run pytest contract
 ```
 
 With `COOLPILOT_CONTRACT_SOCKET=1` the suite talks to the service over its Unix socket (one JSON line each way, see the plan) and runs only the

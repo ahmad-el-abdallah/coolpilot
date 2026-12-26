@@ -16,6 +16,7 @@
 #include <QStandardPaths>
 #include <QString>
 #include <QStringList>
+#include <QUrl>
 
 #include <cerrno>
 #include <cmath>
@@ -267,8 +268,8 @@ int run(const QStringList &argvIn) {
         for (const QJsonValue &pv : profs)
             if (pv.toObject()["name"].toString().toLower() == name.toLower()) { match = pv.toObject()["name"].toString(); break; }
         if (match.isEmpty()) throw CliError{QStringLiteral("no profile called '%1' (see: coolpilot profile)").arg(name)};
-        // the service reads the name as it is written in the path (no percent coding on its socket)
-        const QJsonObject r = api(QStringLiteral("POST"), QStringLiteral("/api/profiles/%1/apply").arg(match)).toObject();
+        const QString coded = QString::fromLatin1(QUrl::toPercentEncoding(match));   // "/", "?", "#" and "%" in a name must not mean anything in the path
+        const QJsonObject r = api(QStringLiteral("POST"), QStringLiteral("/api/profiles/%1/apply").arg(coded)).toObject();
         notify(QStringLiteral("Profile applied: %1").arg(match), problems(r["results"]));
         return 0;
     }
