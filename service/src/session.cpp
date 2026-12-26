@@ -22,9 +22,13 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <algorithm>
+#include <cerrno>
+#include <fcntl.h>
 #include <grp.h>
 #include <pwd.h>
 #include <sys/types.h>
+#include <sys/wait.h>
+#include <vector>
 #include <unistd.h>
 
 namespace session {
@@ -107,20 +111,58 @@ bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const 
     if (!pw || homeDir.isEmpty()) return false;
     const QString program = QStandardPaths::findExecutable(cmd.first());
     if (program.isEmpty()) return false;
-    // Not QProcess::startDetached: before Qt 6.12 it doesn't run the child modifier (tried on Qt 6.4.2), so the program would start as root.
-    // A normal start, left to run: the object lives until the program ends and then goes (the event loop reaps it).
-    auto *p = new QProcess(QCoreApplication::instance());
-    p->setProgram(program);
-    p->setArguments(cmd.mid(1));
-    p->setProcessEnvironment(sessionEnvironment(homeDir, rundir, extraEnv));
-    p->setStandardInputFile(QProcess::nullDevice());
-    p->setStandardOutputFile(QProcess::nullDevice());
-    p->setStandardErrorFile(QProcess::nullDevice());
-    if (const auto drop = dropToUser(uid, pw->pw_gid)) p->setChildProcessModifier(drop);
-    QObject::connect(p, &QProcess::finished, p, &QObject::deleteLater);
-    QObject::connect(p, &QProcess::errorOccurred, p, [p](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) p->deleteLater(); });
-    p->start();
-    return p->waitForStarted(3000);
+    const gid_t gid = pw->pw_gid;
+    const bool drop = ::geteuid() == 0 && uid != 0;
+
+    // Everything the child needs is made before the fork: after it only plain system calls are safe.
+    // Plain POSIX and not a QProcess: a QProcess that is still running is killed when it is destroyed (when the service or `--apply` ends), and Qt's
+    // startDetached doesn't run the privilege drop before Qt 6.12 (tried on 6.4.2). Python's Popen(start_new_session=True) outlives its parent too.
+    QList<QByteArray> argvStore, envStore;
+    argvStore.append(QFile::encodeName(program));
+    for (const QString &a : cmd.mid(1)) argvStore.append(a.toLocal8Bit());
+    for (const QString &kv : sessionEnvironment(homeDir, rundir, extraEnv).toStringList()) envStore.append(kv.toLocal8Bit());
+    std::vector<char *> argv, envp;
+    for (QByteArray &a : argvStore) argv.push_back(a.data());
+    argv.push_back(nullptr);
+    for (QByteArray &e : envStore) envp.push_back(e.data());
+    envp.push_back(nullptr);
+
+    int report[2];   // the child writes its errno here if the program can't be started; the pipe closes by itself when it can
+    if (::pipe2(report, O_CLOEXEC) != 0) return false;
+    const pid_t first = ::fork();
+    if (first < 0) {
+        ::close(report[0]);
+        ::close(report[1]);
+        return false;
+    }
+    if (first == 0) {
+        // a session of its own, then a second fork so nothing is left for the service to wait for or to kill
+        ::setsid();
+        const pid_t second = ::fork();
+        if (second != 0) ::_exit(second < 0 ? 127 : 0);
+        const int nul = ::open("/dev/null", O_RDWR);
+        if (nul >= 0) {
+            ::dup2(nul, 0);
+            ::dup2(nul, 1);
+            ::dup2(nul, 2);
+        }
+        int err = 0;
+        if (drop && (::setgroups(0, nullptr) != 0 || ::setgid(gid) != 0 || ::setuid(uid) != 0)) err = EPERM;
+        else {
+            ::execve(argv[0], argv.data(), envp.data());
+            err = errno;
+        }
+        const ssize_t ignored = ::write(report[1], &err, sizeof err);
+        (void)ignored;
+        ::_exit(127);
+    }
+    ::close(report[1]);
+    int status = 0;
+    while (::waitpid(first, &status, 0) < 0 && errno == EINTR) {}
+    int err = 0;
+    const ssize_t got = ::read(report[0], &err, sizeof err);   // returns when the program has been started (the pipe closes on exec)
+    ::close(report[0]);
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0 && got <= 0;
 }
 
 std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv, int timeoutMs) {

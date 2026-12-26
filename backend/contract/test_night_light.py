@@ -1,5 +1,7 @@
 """Night light on Hyprland: hyprsunset's own config block, its autostart line, the daemon, and the temperature pushed to it."""
 import os
+import signal
+import sys
 import time
 
 import faketree
@@ -191,3 +193,29 @@ def test_a_restored_backup_switches_the_night_light_when_there_is_a_desktop(clie
     assert r["warnings"] == [] and r["results"]["nightlight"] == "ok"
     assert read(".config/hypr/hyprsunset.conf") == block(("00:00", "temperature = 3500")) and "hyprsunset temperature 3500" in tool_calls("hyprctl")
     assert config()["nightlight"]["mode"] == "permanent" and config()["nightlight"]["permanent_temp"] == 3500
+
+
+def test_the_daemon_keeps_running_after_the_program_that_started_it_has_ended(client, apply_boot):
+    """`--apply` starts hyprsunset in the user's session and exits; the daemon must not go with it (nor when the service is stopped)."""
+    write_config(nightlight=settings(mode="permanent", permanent_temp=3300))
+    sunset()
+    pid_file = os.path.join(faketree.LOGS, "sunset-pid")
+    path = os.path.join(faketree.BIN, "setsid")
+    with open(path, "w") as f:   # a program that stays: records its process id, says it runs, and waits
+        f.write(f"#!{sys.executable} -I\nimport os, time\nopen({pid_file!r}, 'w').write(str(os.getpid()))\nopen({RUNNING!r}, 'w').write('1')\ntime.sleep(60)\n")
+    os.chmod(path, 0o755)
+    try:
+        assert apply_boot().returncode == 0
+        deadline = time.time() + 5
+        while not os.path.exists(pid_file) and time.time() < deadline:
+            time.sleep(0.05)
+        pid = int(open(pid_file).read())
+        time.sleep(0.3)
+        os.kill(pid, 0)   # still there: raises if it is not
+        # and it is in a session of its own, so a signal to the service's group doesn't reach it
+        assert os.getsid(pid) == pid or os.getsid(pid) != os.getsid(0)
+    finally:
+        try:
+            os.kill(int(open(pid_file).read()), signal.SIGKILL)
+        except (OSError, ValueError):
+            pass

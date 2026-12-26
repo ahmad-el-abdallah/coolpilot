@@ -1,6 +1,6 @@
 # Plan: CoolPilot in C++ and Qt Quick
 
-**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is half done: workspaces and pointer speed (PR #3, draft, branch `qt-window`). Next: the rest of 2e (Displays, desktop GPU, alerts), then 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py`, `processes.py` and the `desktop/` files (`session.home`, `user_files`): nothing changes until the new variables are set, so it isn't urgent.** Update the status of each phase here as it is done, and delete this file
+**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is under way (PR #3, draft, branch `qt-window`): workspaces, pointer speed, night light and the display arithmetic are done; next are the Displays core with Hyprland and the plug watcher, Sway/KDE/X11, GNOME, desktop GPU, alert delivery, then 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py`, `processes.py` and the `desktop/` files, and it **does** change the running Python service: every file it writes in the user's home is now written with the user's own rights (`user_files.as_user`), which only fails on a file root owns (checked on this laptop, read-only: the only ones are 20 old `*.bak.*` copies and an unrelated Raspberry Pi Imager config, none of which is rewritten); `CLAUDE.md` is git-ignored, so its edits live on this machine only.** Update the status of each phase here as it is done, and delete this file
 when the last one is: by then the other docs describe the result.
 
 **Goal:** the same CoolPilot, using as little of the laptop as possible. React, Flask, Python and WebKitGTK go; C++20 and Qt 6
@@ -306,15 +306,18 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       would wait the 4 s `SETTLE_SECONDS` and fail); the watch interval, `CONFIRM_SECONDS` and `SETTLE_SECONDS` get `COOLPILOT_*` variables, and the suite sets the
       watcher to 3600 s except in the plug-in tests; (3) Sway, KDE and X11; (4) GNOME (a parser for `gdbus` GVariant text). KDE, GNOME and X11 are found through the
       real `/proc` and `/tmp/.X11-unix` (`session.process_env`): they need a fake `/proc` under `COOLPILOT_SYSFS_ROOT` first.
-      **Known differences to write down when it is done:** saved layouts are trimmed to the last 20 by key order in C++ (Qt sorts the keys) and by insertion order in Python;
+      **Known differences to write down when it is done:** modes of equal area (2560x1080 and 1920x1440, say) in `with_common_modes`: C++ takes the first size the
+      source offers, Python takes whichever its set orders first; saved layouts are trimmed to the last 20 by key order in C++ (Qt sorts the keys) and by insertion order in Python;
       `transform: 1.0` is accepted in C++ (as `40.0` in a fan curve).
       **Found on Qt 6.4.2 (Debian 12 container): `QProcess::startDetached` does not run the child modifier** (it does on 6.12), so a program started that way
-      would have run as root in the user's session. `session::startAsUser` uses a normal `start()` that is left running (the object goes when the program ends);
-      `start()` runs the modifier on 6.4.2 (tried). The whole `service/` also builds on Qt 6.4.2 and its ctest passes there; the contract suite was run on Qt 6.12 only.
+      would have run as root in the user's session. `startAsUser` is plain POSIX now (no `QProcess`, which would also kill a program that is still running when it is destroyed, that is when `--apply`
+      or the service ends): `fork`, `setsid`, a second `fork`, then in the grandchild `setgroups`, `setgid`, `setuid` and `execve`, with a pipe that reports an
+      exec failure; the program is an orphan at once, as Python's `Popen(start_new_session=True)` is. A contract test keeps a fake `setsid` alive and checks it
+      outlives `--apply` (written against Python first; it failed on the first C++ version). Passes under ASan and UBSan. The whole `service/` also builds on Qt 6.4.2 and its ctest passes there; the contract suite was run on Qt 6.12 only.
       **Displays, step 1 of 4 is done: `service/src/displaylayout.*`**, the whole of `display_layout.py` as a pure class (lists in Python's order, `nearbyint` for
       `round`, the same words for every `LayoutError`), and `service/tests/layout_test.cpp` (ctest "layout"), which compares it with **1,000 cases Python answered**
       (`service/tests/golden/layout.json`, made by `service/tests/make_layout_golden.py`, seeded: running it again gives the same file; cases that depend on set order
-      are left out). Checked that it can fail: changing one constant in `shared()` fails it.
+      are left out), which cover **every statement and branch** of `display_layout.py` (`coverage run --branch`). Checked that it can fail: changing one constant in `shared()` fails it.
       **Left:** Displays (steps 2 to 4) (five backends, the 15 s keep-or-undo timer, the 3 s plug watcher), desktop GPU, alert
       delivery and `/api/alerts/test`; `/api/monitors/identify` starts a GTK window today: decide whether the service starts it or the window does (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.
