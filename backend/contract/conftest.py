@@ -91,6 +91,7 @@ def service_environment(port):
         "COOLPILOT_DATA_DIR": faketree.DATA,
         "COOLPILOT_DIAG_DIR": faketree.DIAG,
         "COOLPILOT_RUN_USER": faketree.RUN_USER,
+        "DOCKER_HOST": "unix://" + os.path.join(faketree.RUN_USER, "no-docker.sock"),   # Docker is not there unless a test puts it there
         "COOLPILOT_DIST": os.path.join(faketree.ROOT, "dist"),
         "COOLPILOT_BLACKBOX_INTERVAL": os.environ.get("COOLPILOT_BLACKBOX_INTERVAL", "3600"),
         "COOLPILOT_CHARGE_CHECK_INTERVAL": "0.2",
@@ -100,32 +101,61 @@ def service_environment(port):
     return env
 
 
-@pytest.fixture(scope="module")
-def service():
-    """One service for each test file, on a free port, on the fake machine."""
-    faketree.reset()
-    port = free_port()
-    log = open(os.path.join(faketree.LOGS, "service.log"), "w")
-    proc = subprocess.Popen(service_command(), env=service_environment(port), cwd=BACKEND, stdout=log, stderr=subprocess.STDOUT)
-    client = Client(port)
-    deadline = time.time() + 20
-    while time.time() < deadline:
-        if proc.poll() is not None:
-            pytest.fail("the service stopped at start: " + open(log.name).read()[-800:])
-        try:
-            client.get("/api/settings")
-            break
-        except OSError:
-            time.sleep(0.1)
-    else:
-        proc.kill()
+class Running:
+    """A started service: `client` talks to it, `kill()` ends it the hard way (no clean shutdown), `stop()` the normal way."""
+    def __init__(self, overrides=None):
+        self.port = free_port()
+        env = service_environment(self.port)
+        env.update(overrides or {})
+        self.log = open(os.path.join(faketree.LOGS, f"service-{self.port}.log"), "w")
+        self.proc = subprocess.Popen(service_command(), env=env, cwd=BACKEND, stdout=self.log, stderr=subprocess.STDOUT)
+        self.client = Client(self.port)
+        deadline = time.time() + 20
+        while time.time() < deadline:
+            if self.proc.poll() is not None:
+                pytest.fail("the service stopped at start: " + open(self.log.name).read()[-800:])
+            try:
+                self.client.get("/api/settings")
+                return
+            except OSError:
+                time.sleep(0.1)
+        self.proc.kill()
         pytest.fail("the service did not answer within 20 s")
-    yield client
-    proc.terminate()
-    try:
-        proc.wait(10)
-    except subprocess.TimeoutExpired:
-        proc.kill()
+
+    def stop(self):
+        self.proc.terminate()
+        try:
+            self.proc.wait(10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+
+    def kill(self):
+        self.proc.kill()
+        self.proc.wait(10)
+
+
+@pytest.fixture(scope="module")
+def service(request):
+    """One service for each test file, on a free port, on the fake machine. A file can set SERVICE_ENV = {...} to change its environment."""
+    faketree.reset()
+    running = Running(getattr(request.module, "SERVICE_ENV", None))
+    running.client.running = running
+    yield running.client
+    running.stop()
+
+
+@pytest.fixture
+def start_service():
+    """Starts another service (for a restart, or after a kill); stopped at the end of the test."""
+    started = []
+
+    def start(overrides=None):
+        r = Running(overrides)
+        started.append(r)
+        return r
+    yield start
+    for r in started:
+        r.stop()
 
 
 @pytest.fixture(autouse=True)
