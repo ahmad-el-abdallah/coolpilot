@@ -6,6 +6,7 @@ pointed at another implementation. The environment it gets is part of the contra
 """
 import http.client
 import json
+import urllib.parse
 import os
 import shlex
 import socket
@@ -47,7 +48,7 @@ class Client:
             h["Content-Type"] = content_type or "application/octet-stream"
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         try:
-            conn.request(method, path, body=body, headers=h)
+            conn.request(method, urllib.parse.quote(path, safe="/?&=%"), body=body, headers=h)
             r = conn.getresponse()
             return Response(r.status, dict(r.getheaders()), r.read())
         finally:
@@ -89,6 +90,7 @@ def service_environment(port):
         "COOLPILOT_CONFIG_DIR": faketree.CONF,
         "COOLPILOT_DATA_DIR": faketree.DATA,
         "COOLPILOT_DIAG_DIR": faketree.DIAG,
+        "COOLPILOT_RUN_USER": faketree.RUN_USER,
         "COOLPILOT_DIST": os.path.join(faketree.ROOT, "dist"),
         "COOLPILOT_BLACKBOX_INTERVAL": os.environ.get("COOLPILOT_BLACKBOX_INTERVAL", "3600"),
         "COOLPILOT_CHARGE_CHECK_INTERVAL": "0.2",

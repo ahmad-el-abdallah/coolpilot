@@ -12,6 +12,7 @@ CONF = tempfile.mkdtemp(prefix="coolpilot-contract-conf-")
 DATA = tempfile.mkdtemp(prefix="coolpilot-contract-data-")
 DIAG = tempfile.mkdtemp(prefix="coolpilot-contract-diag-")
 BIN = tempfile.mkdtemp(prefix="coolpilot-contract-bin-")   # fake programs (nvidia-smi, docker, ...) go here, and this is the service's whole PATH
+RUN_USER = tempfile.mkdtemp(prefix="coolpilot-contract-run-")  # an empty /run/user: the service must never find the real desktop
 LOGS = tempfile.mkdtemp(prefix="coolpilot-contract-logs-")  # what the fake programs were asked
 
 ARM = "sys/class/firmware-attributes/asus-armoury/attributes"
@@ -138,3 +139,23 @@ def write_config(name="config.json", **keys):
     data.update(keys)
     with open(os.path.join(CONF, name), "w") as f:
         json.dump(data, f)
+
+
+def fake_tool(name, answer="", code=0):
+    """Puts a program called `name` on the service's PATH. It adds its arguments, one line per call, to
+    LOGS/<name>.log and prints `answer`. Returns the log path. Call again to change the answer."""
+    log = os.path.join(LOGS, name + ".log")
+    path = os.path.join(BIN, name)
+    with open(path, "w") as f:
+        f.write(f'#!/bin/sh\necho "$*" >> "{log}"\ncat <<\'COOLPILOT_END\'\n{answer}\nCOOLPILOT_END\nexit {code}\n')
+    os.chmod(path, 0o755)
+    return log
+
+
+def tool_calls(name):
+    """The argument lines a fake tool was called with so far."""
+    try:
+        with open(os.path.join(LOGS, name + ".log")) as f:
+            return f.read().splitlines()
+    except OSError:
+        return []
