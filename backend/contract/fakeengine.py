@@ -68,10 +68,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def stream(self, data, upgrade=False, chunk=7):
         """A stream of frames: chunked in small pieces the way the Engine writes logs (so a frame can be cut anywhere), or after a 101 when the client asked to upgrade."""
-        self.answer = (101 if upgrade else 200, data, "application/vnd.docker.raw-stream", "upgrade" if upgrade else chunk)
+        self.answer = (101 if upgrade else 200, data, "application/vnd.docker.raw-stream", "hijack" if upgrade == "hijack" else "upgrade" if upgrade else chunk)
 
     def send_answer(self):
         status, data, ctype, how = self.answer
+        if how == "hijack":
+            # what dockerd writes to a command's output when the client did not ask to upgrade: a bare 200, no length and no chunks, the bytes, then the connection closes
+            self.wfile.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/vnd.docker.multiplexed-stream\r\n\r\n")
+            self.wfile.flush()
+            time.sleep(0.1)
+            self.wfile.write(data)
+            return
         if how == "upgrade":
             self.wfile.write(b"HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n")
             self.wfile.flush()
@@ -113,7 +120,8 @@ class Handler(BaseHTTPRequestHandler):
             body = None
         with LOCK:
             with open(LOG, "a") as f:
-                f.write(json.dumps({"method": self.command, "path": path, "query": query, "body": body}) + "\n")
+                f.write(json.dumps({"method": self.command, "path": path, "query": query, "body": body,
+                                    "auth": self.headers.get("X-Registry-Auth")}) + "\n")
             state = load()
         stall = state.get("stall", {})
         for prefix, seconds in stall.items():
@@ -415,7 +423,7 @@ def exec_start(h, s, m, q, b):
         data = b"".join(d for _, d in parts)
     else:
         data = frames(parts)
-    h.stream(data, upgrade=self_upgrade(h))
+    h.stream(data, upgrade=True if self_upgrade(h) else "hijack")
 
 
 def self_upgrade(h):

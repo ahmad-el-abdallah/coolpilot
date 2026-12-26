@@ -360,7 +360,7 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       hangs does not stop it answering (a contract test with a notification tool that never ends). **Known difference:** the test button (`/api/alerts/test`) waits inside the request, so on a desktop whose tools all hang it
       holds the service for up to 5 s per tool.
       **Identify is decided:** the window draws it (phase 3).
-- [ ] **2f.** Docker. The rest of the `coolpilot` commands. **In progress (steps 1 to 4 of 5 done).**
+- [ ] **2f.** Docker. The rest of the `coolpilot` commands. **In progress (steps 1 to 4 of 5 done, registry login ported).**
       **Order** (advisor, 2026-12-27): (1) the fake Engine and everything read-only, (2) container actions, (3) logs and exec with Docker's stream framing, (4) pull, prune, network and volume
       changes, (5) the rest of the `coolpilot` commands (`test_cli.py`).
       **Which Python is the reference:** the SDK path, because `install.sh` installs `docker>=7.0`; Python's `docker` command fallback is never what runs. The contract venv now has the SDK
@@ -383,10 +383,12 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       **Step 4 is done:** `POST images/pull` (name, `name:tag`, `host:port/name`, `name@digest`; asks the Engine, then looks the image up, as the SDK does), `images/<id>/remove`, `images/prune` (the
       filters written the way Docker's library writes them: `{"dangling": false}` -> `{"dangling": ["false"]}`), `networks` (create), `networks/<id>/remove|connect|disconnect`, `volumes` (create), `volumes/<name>/remove`
       and `system/prune` (containers, images, networks, volumes, build cache, in that order; what ran before a failure stays done). 19 contract tests (`test_docker_changes.py`), one with a pull that stalls;
-      the C++ service passes **393**. The fake Engine learned to pull (from a `registry` in its state), remove, prune, connect and disconnect, and reads `%40` in a path as `@` as the real one does.
+      the C++ service passes **400** with the registry login. The fake Engine learned to pull (from a `registry` in its state), remove, prune, connect and disconnect, and reads `%40` in a path as `@` as the real one does.
       **Known differences:** the words after "Docker pull failed: ", "Docker create network failed: " and the like are the Docker library's in Python (with a URL and the API version) and plain in C++;
-      **the C++ service sends no registry login when it pulls**: the Python service reads `~/.docker/config.json` through the SDK, so a pull from a private registry works there and not here yet (public images,
-      and images on a registry that wants no login, are fine). Decide before phase 3 whether to port the file's `auths` entries (credential helpers need programs this service does not run).
+      **Registry login (done):** a pull sends `X-Registry-Auth` from the `auths` of `$DOCKER_CONFIG/config.json`, else `~/.docker/config.json`, read again for every pull (the Docker library keeps the first file it read), found the way
+      the library finds it (Hub aliases `docker.io`, `index.docker.io`, `https://index.docker.io/v1/`; `identitytoken`; a password with colons; an entry without `auth` sends nothing; a name with `://` or an index with a hyphen at its end is refused before any request).
+      7 tests (`test_docker_registry_login.py`). **Still a gap:** `credsStore`, `credHelpers` and `~/.dockercfg` (they need programs this service does not run).
+      The fake Engine also answers a plain exec start like dockerd (a bare 200, raw bytes until the connection closes), and the C++ service reads that.
       **Fixed in both on the way:** a container whose `networks` or `blkio_stats.io_service_bytes_recursive` is `null` was left out of the stats entirely (Python raised); it now counts as 0.
       **Known differences:** the words of an Engine failure after "Docker API error: " or "Failed to list containers: " are the SDK's in Python (a URL with the API version) and plain in C++ ("404 Client Error: Not Found (\"...\")");
       an image whose `RepoTags` is `null` is an error in Python and is left out in C++.

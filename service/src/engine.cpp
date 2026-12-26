@@ -56,13 +56,14 @@ namespace {
 // One call: connects, writes the request, reads until the answer is whole, then tells `done` once and goes away.
 class Call : public QObject {
 public:
-    Call(const QString &method, const QString &path, const Query &query, const QByteArray &body, int idleMs, Done done)
+    Call(const QString &method, const QString &path, const Query &query, const QByteArray &body, int idleMs, Done done, const Headers &headers)
         : QObject(QCoreApplication::instance()), done_(std::move(done)) {   // the app owns it: stopping the service frees it
         QByteArray target = path.toUtf8();
         for (int i = 0; i < query.size(); ++i)
             target += (i == 0 ? '?' : '&') + QUrl::toPercentEncoding(query[i].first) + '=' + QUrl::toPercentEncoding(query[i].second);
         request_ = method.toUtf8() + ' ' + target + " HTTP/1.1\r\nHost: docker\r\nUser-Agent: coolpilot\r\nConnection: close\r\nAccept: application/json\r\n";
         if (!body.isEmpty()) request_ += "Content-Type: application/json\r\n";
+        for (const auto &header : headers) request_ += header.first + ": " + header.second + "\r\n";
         request_ += "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
         timer_.setSingleShot(true);
         timer_.setInterval(idleMs);
@@ -165,8 +166,8 @@ private:
 
 }  // namespace
 
-void request(const QString &method, const QString &path, const Query &query, const QByteArray &body, int idleMs, Done done) {
-    new Call(method, path, query, body, idleMs, std::move(done));
+void request(const QString &method, const QString &path, const Query &query, const QByteArray &body, int idleMs, Done done, const Headers &headers) {
+    new Call(method, path, query, body, idleMs, std::move(done), headers);
 }
 
 void all(const std::vector<std::pair<QString, Query>> &gets, std::function<void(std::vector<Response>)> done) {

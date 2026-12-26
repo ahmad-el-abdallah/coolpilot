@@ -22,11 +22,12 @@ struct Response {
 };
 using Done = std::function<void(const Response &)>;
 using Query = QList<QPair<QString, QString>>;
+using Headers = QList<QPair<QByteArray, QByteArray>>;
 
 // The socket DOCKER_HOST names (unix://...), /var/run/docker.sock when it is not set
 QString socketPath();
 // `idleMs`: how long the Engine may stay silent before the call is given up (the SDK's timeout is 15 s per read)
-void request(const QString &method, const QString &path, const Query &query, const QByteArray &body, int idleMs, Done done);
+void request(const QString &method, const QString &path, const Query &query, const QByteArray &body, int idleMs, Done done, const Headers &headers = {});
 inline void get(const QString &path, Done done, const Query &query = {}) { request(QStringLiteral("GET"), path, query, {}, 15000, std::move(done)); }
 // Several calls at once; `done` gets the answers in the order asked
 void all(const std::vector<std::pair<QString, Query>> &gets, std::function<void(std::vector<Response>)> done);

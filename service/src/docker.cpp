@@ -5,6 +5,9 @@
 #include "tools.h"
 
 #include <QDate>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QDateTime>
 #include <QRegularExpression>
 #include <QTime>
@@ -591,6 +594,67 @@ void systemDf(Done done) {
     });
 }
 
+// ------------------------------------------------------------------ the login Docker keeps for registries
+
+QString hostOf(QString url) {
+    url.replace(QLatin1String("http://"), QString()).replace(QLatin1String("https://"), QString());
+    return url.section(QLatin1Char('/'), 0, 0);
+}
+
+QString indexName(const QString &name) {   // docker.utils: "https://index.docker.io/v1/" and "index.docker.io" are "docker.io"
+    const QString host = hostOf(name);
+    return host == QLatin1String("index.docker.io") ? QStringLiteral("docker.io") : host;
+}
+
+// The registry a repository lives on, as the SDK works it out ("nginx" and "ann/app" are Docker Hub; "ghcr.io/o/a" is ghcr.io); false with its words when the name is not one
+bool registryOf(const QString &repository, QString *registry, QString *error) {
+    if (repository.contains(QLatin1String("://"))) {
+        *error = QStringLiteral("Repository name cannot contain a scheme (%1)").arg(repository);
+        return false;
+    }
+    const int slash = repository.indexOf(QLatin1Char('/'));
+    QString index = QStringLiteral("docker.io");
+    if (slash >= 0) {
+        const QString first = repository.left(slash);
+        if (first.contains(QLatin1Char('.')) || first.contains(QLatin1Char(':')) || first == QLatin1String("localhost")) index = first;
+    }
+    if (index.startsWith(QLatin1Char('-')) || index.endsWith(QLatin1Char('-'))) {
+        *error = QStringLiteral("Invalid index name (%1). Cannot begin or end with a hyphen.").arg(index);
+        return false;
+    }
+    *registry = indexName(index);
+    return true;
+}
+
+// The login for a registry out of $DOCKER_CONFIG/config.json or ~/.docker/config.json (read again for every pull; the Docker library keeps the first one it read).
+// Only the "auths" section: a credential store or helper is a program this service does not run. Empty when there is none.
+QJsonObject registryLogin(const QString &registry) {
+    QStringList paths;
+    const QString dir = qEnvironmentVariable("DOCKER_CONFIG");
+    if (!dir.isEmpty()) paths << dir + QStringLiteral("/config.json");
+    paths << QDir::homePath() + QStringLiteral("/.docker/config.json");
+    QJsonObject auths;
+    for (const QString &path : paths) {
+        QFile f(path);
+        if (!QFileInfo::exists(path) || !f.open(QIODevice::ReadOnly)) continue;
+        auths = QJsonDocument::fromJson(f.readAll()).object()["auths"].toObject();
+        break;
+    }
+    auto entryOf = [](const QString &key, const QJsonObject &entry) -> QJsonObject {
+        if (entry.contains(QStringLiteral("identitytoken"))) return {{"IdentityToken", entry["identitytoken"]}};
+        if (!entry.contains(QStringLiteral("auth"))) return {};       // "look in the credential store"
+        const QByteArray plain = QByteArray::fromBase64(entry["auth"].toString().toLatin1());
+        const int colon = plain.indexOf(':');
+        if (colon < 0) return {};
+        return {{"username", QString::fromUtf8(plain.left(colon))}, {"password", QString::fromUtf8(plain.mid(colon + 1))},
+                {"email", get(entry, "email")}, {"serveraddress", key}};
+    };
+    if (auths.contains(registry)) return entryOf(registry, auths[registry].toObject());
+    for (auto it = auths.begin(); it != auths.end(); ++it)
+        if (indexName(it.key()) == registry) return entryOf(it.key(), it.value().toObject());
+    return {};
+}
+
 // ------------------------------------------------------------------ pulling, removing and pruning
 
 // docker.utils.convert_filters: {"dangling": false, "label": ["a"], "n": 3} -> {"dangling": ["false"], "label": ["a"], "n": ["3"]}
@@ -623,6 +687,11 @@ void pullImage(const QString &image, const Done &done) {
         tag = image.mid(colon + 1);
     }
     if (tag.isEmpty()) tag = QStringLiteral("latest");
+    QString registry, why;
+    if (!registryOf(repository, &registry, &why)) return fail(done, QStringLiteral("Docker pull failed: ") + why);
+    engine::Headers headers;
+    const QJsonObject login = registryLogin(registry);
+    if (!login.isEmpty()) headers.append({"X-Registry-Auth", QJsonDocument(login).toJson(QJsonDocument::Compact).toBase64(QByteArray::Base64UrlEncoding)});
     engine::request(QStringLiteral("POST"), QStringLiteral("/images/create"), {{QStringLiteral("tag"), tag}, {QStringLiteral("fromImage"), repository}}, {}, 15000, [=](const Response &pulled) {
         if (!pulled.ok()) return problem(pulled);
         // the progress it streams says nothing the next call does not: is the image there now
@@ -631,7 +700,7 @@ void pullImage(const QString &image, const Done &done) {
             if (!r.ok()) return problem(r);
             say(done, 200, QJsonObject{{"ok", true}, {"image", image}});
         });
-    });
+    }, headers);
 }
 
 void removeImage(const QString &ref, bool force, const Done &done) {
