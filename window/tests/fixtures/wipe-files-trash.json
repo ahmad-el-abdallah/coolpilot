@@ -1,0 +1,45 @@
+{
+    "items": [
+        {
+            "bytes": 812000,
+            "deleted": "2026-12-20T09:14:02",
+            "kind": "freedesktop",
+            "name": "tax-return-2025.pdf",
+            "origin": "/home/demo/Documents/tax-return-2025.pdf",
+            "path": "/home/demo/.local/share/Trash/files/tax-return-2025.pdf",
+            "type": "file",
+            "where": "home"
+        },
+        {
+            "bytes": 0,
+            "deleted": "2026-12-18T17:40:11",
+            "kind": "freedesktop",
+            "name": "old-project",
+            "origin": "/home/demo/Projects/old-project",
+            "path": "/home/demo/.local/share/Trash/files/old-project",
+            "type": "folder",
+            "where": "home"
+        },
+        {
+            "bytes": 3100000,
+            "deleted": "2026-12-02T08:00:00",
+            "kind": "freedesktop",
+            "name": "photo.jpg",
+            "origin": "/run/media/demo/USB/DCIM/photo.jpg",
+            "path": "/run/media/demo/USB/.Trash-1000/files/photo.jpg",
+            "type": "file",
+            "where": "/run/media/demo/USB"
+        },
+        {
+            "bytes": 44000,
+            "deleted": "2026-11-11T12:30:00",
+            "kind": "windows",
+            "name": "$RK3J1.docx",
+            "origin": "C:/Users/Demo/Documents/cv.docx",
+            "path": "/run/media/demo/Archive/$RECYCLE.BIN/S-1-5-21-1/$RK3J1.docx",
+            "type": "file",
+            "where": "/run/media/demo/Archive ($RECYCLE.BIN S-1-5-21-1)"
+        }
+    ],
+    "truncated": false
+}

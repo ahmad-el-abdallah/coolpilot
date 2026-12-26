@@ -15,9 +15,9 @@ Measured on the FA507NVR, 2026-12-26. CPU is in percent of **one** core.
 | `coolpilot bar` (status bar, every 5 s) | always | 1.2% CPU: each run starts Python, 62 ms of CPU. **Now 0.16%** (7.8 ms, measured through the `coolpilot` wrapper the bar calls), done in phase 0 | 0.2% |
 | Service, CPU | always | 0.9% | under 0.4% |
 | Service, memory | always | 54 MB (RSS) | under 20 MB (RSS) |
-| Window, memory | while open | 230 MB (PSS, 3 processes) | under 100 MB |
-| Window, CPU on the Dashboard | while open | 2% | under 1% |
-| Service, extra CPU for the Dashboard | while open | 1.9%: 28 ms per `/api/sensors`, every 1.5 s | under 0.5% |
+| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 86–95 MB** after opening the pages of phases 1a to 1e (95 MB: one tour of all 21 pages, ending on Stability, the heaviest) (70 MB with only the Dashboard; 57 MB with `QT_QUICK_BACKEND=software` earlier) | under 100 MB |
+| Window, CPU on the Dashboard | while open | 2%. **Now 0.3%**, and 0 while hidden | under 1% |
+| Service, extra CPU for the Dashboard | while open | 1.9%: 28 ms per `/api/sensors`, every 1.5 s. Measured again with the new window: 2.1%, back to idle when the window is hidden | under 0.5% (phase 2) |
 | Installed size | on disk | 27 MB, plus WebKitGTK (137 MB) | under 10 MB, plus Qt |
 
 What the targets rest on:
@@ -77,15 +77,17 @@ coolpilot-wipe    as the user              exists already, stays as it is
 
 ### Source layout
 
+One top-level folder per program, each with its own `CMakeLists.txt`, as `wipe/` and `bar/` already are. The service joins
+them in phase 2, and the folders may merge into one CMake project at the end.
+
 ```
-src/
-  common/        JSON lines, running programs, paths           (from Vibe: proc, util)
-  service/       hw/ desktop/ tuning/ monitoring/ docker/ calls/   the folders of backend/coolpilot, one to one
-  window/        backend, models, theme                        (from Vibe: models, theme)
-  cli/           the terminal commands
-  qml/           Main, one file per page, our own components   (from Vibe: AppButton, AppField, Tabs, Toggle, Sheet, Dropdown, …)
-tests/           contract/ (against a running service), unit tests, window tests
+window/          the window (phase 1)
+  src/           main.cpp, client.* (all HTTP), dashboard.* (a page's data and actions), theme.* and icons.*
+  src/qml/       Main, SideBar, one file per page, our own components (copied from Vibe: AppButton, Sheet, Toggle, ...)
+  tests/         smoke.py: offscreen, against a fake service
+bar/             coolpilot bar for status bars (phase 0)
 wipe/            unchanged
+service/         the root service (phase 2): src/ has the socket (`server`), the calls (`api`), `sysfs`, `config`, `settings`, sensors, GPU, fans, keyboard; later desktop/ tuning/ monitoring/ docker/ and SQLite for the history
 ```
 
 Vibe's files are copied, not shared as a library: two apps with their own release dates shouldn't break each other.
@@ -114,25 +116,166 @@ Every phase ends with something that works, installed and used on this laptop be
 ### Phase 1: the window, on today's service
 Talks to `127.0.0.1:8787` through one class (`Client`), which later switches to the socket without touching a page.
 
-- [ ] **1a. Frame and Dashboard.** Sidebar, page switching, `Ctrl+K`, messages, light and dark, the "service isn't running" state, sparklines.
-      **Then measure. If the open Dashboard isn't under 100 MB and 1%, find out why before building more pages.**
-- [ ] **1b. Power:** Stability, Power & CPU, Fans (curve editor), GPU, Battery & Display.
-- [ ] **1c. Desktop:** Displays (canvas), Workspaces (drag and drop), Input & Keyboard (color picker), Night Light.
-- [ ] **1d. Records:** History (charts), Alerts, Profiles & backup, Repair report (PDF), Crash diagnostics, System.
-- [ ] **1e. Tools:** Processes, Docker (6 tabs and the detail drawer), Wipe files, Set up Vibe, Omo Agent.
+- [x] **1a. Frame and Dashboard.** Sidebar with all 21 pages (the ones not built yet open the web page), light and dark with the
+      Omarchy theme, messages, the "service isn't running" state, sparklines drawn as one path, the same data, intervals and words as
+      the web Dashboard. Nothing is asked while the window is hidden or another page is open.
+      **Measured on a hidden Sway session: 74 MB and 0.3% of a core with the Dashboard open (57 MB with the software renderer);
+      0 CPU while the window is on another workspace, and it picks up again when it comes back; no NVIDIA device or library
+      opened by the window (the card was already awake for other reasons, so "stays asleep" is not proved). Under 100 MB and 1%:
+      carry on. Not yet seen on Hyprland.** Programs the window starts don't inherit the Mesa variables it sets for itself.
+      The window runs from its build folder (`cmake -S window -B window/build`); `install.sh` and `coolpilot open` are not touched until phase 1 ends.
+- [x] **1b. Power:** Stability (presets, per-section Default/Stability, every protection with its own slider), Power & CPU, Fans (mode tiles,
+      drag-to-edit curve with keyboard arrows, presets, apply), GPU (readings, power limits, Desktop GPU switch), Battery & Display
+      (charge limit, charge to 100% once, low-battery warning). `Ctrl+K` (or `/`) searches pages, every setting and the actions, then
+      scrolls to the setting and lets it glow. The same words as the web pages, except that emoji became plain words and icons.
+      One `Poller` type asks the service for the pages (only while its page is open and the window can be seen, never twice at once),
+      and one settings store does what `App.tsx` does for the web page.
+      **Measured with every 1a/1b page opened one after another (hidden Sway, real service): 91 MB and 0.25% of a core with Stability open (the
+      heaviest page), 90 MB and 0.15% with Fans; 0 CPU on another workspace. With hidden pages kept loaded it was 106 MB, so only the open
+      page is loaded now. The live readings on these pages come every 2 s (the web page asks every 1.5 s): the service is the costly part.**
+      Tests: each page loads without a warning and asks for exactly its own endpoints (fixtures copied from the demo server), `/` finds
+      a setting and opens its page, an action posts what it says, pages come and go, and `window/tests/run-qml.sh` drags the slider and
+      the fan curve with the mouse and the keyboard (QtQuickTest). Not yet checked with the real laptop's buttons, on Hyprland, or on Qt 6.4.
+- [x] **1c. Desktop:** Displays (the canvas, a card per display, "Keep these display settings?" with its countdown), Workspaces (drag a window
+      card to another workspace, or use its "…" list from the keyboard), Input & Keyboard (touchpad and mouse speed, the Hyprland input.lua,
+      keyboard lighting with swatches and R/G/B sliders), Night Light (draft, Apply, hyprsunset restart note). Shared new parts: `Select`
+      (drop-down), `TimeField` (HH:MM), `DisplayPlacement.js` (where a dragged display may land, a port of `displayPlacement.ts`), and a small
+      `Files` object for input.lua: **no file dialog**, since `QtQuick.Dialogs` is a separate package on Debian and Ubuntu. "Download" saves
+      into Downloads; "Apply a file…" asks for the path in a sheet; there is no custom-colour dialog (the sliders reach every colour).
+      Every Displays change is sent with `confirm: true`, so the service undoes it unless it is kept.
+      **A bug from 1b found on the way:** the Fans curve (and the new display boxes) lose their drag when the page scrolls under the mouse,
+      because the page's `Flickable` steals vertical drags. Fixed with `preventStealing`; the tests drag inside a scrolling page and fail without it.
+      **Measured (hidden Sway, real service, 1c's four pages opened in turn, ending on Stability, still the heaviest page): 89 MB and 0.35% of a core; 84 MB ending on Displays; 70 MB with only the Dashboard. Under the 100 MB goal, but 11 pages are still to come.**
+      Tests: the four pages load without a warning and ask for exactly their own endpoints, `/touchpad speed` finds Input, pages come and go
+      (11 in one tour); QtQuickTest covers the placement rules, a drag inside a scrolling page (display and fan curve), `Select`, `TimeField`
+      and a slider that only fills in a draft. Not yet checked: real clicks on the laptop (Apply on Displays moves the real screens), Hyprland,
+      Qt 6.4.
+- [x] **1d. Records:** History (black box card, crash cards that build their charts only when opened, 6 h to 90 days of temperatures, battery power and
+      fans with a pointer crosshair and a "show as table" list), Alerts, Profiles & backup, Repair report, Crash diagnostics (tests, the laptop-top
+      pad, logs), System (warranty form). New shared parts: `LineChart` (one path per line, nothing moving), `Chart.js` (axis steps, gaps where the
+      laptop was off), `Table`, `Console`, `Field`, `Chip`, `CrashCard`, and `Report.js`. **Choices to know about:** the report's "Print / Save as PDF"
+      is now **"Save as PDF"** (Qt lays the same words out on A4 with `QPdfWriter`, in QtGui, so no print module and no dialog; saved into Downloads)
+      next to "Download as HTML"; backups are exported into Downloads and imported by typing the path (like the Hyprland input.lua).
+      The client now sends `DELETE` (it silently became a `GET` before: Alerts "Clear" and deleting a profile would have done nothing), and a
+      `Poller` whose address changes drops the old answer and asks again at once (the History range and the report length).
+      Search gained "Clear recent alerts" (it also tests `DELETE`).
+      **Measured (hidden Sway, real service): 83 MB with History or the report open, 86 MB ending on Stability (still the heaviest page).**
+      Tests: each page loads without a warning and asks for exactly its own endpoints, `/backup` finds Profiles, search can send a `DELETE`,
+      a 14-page tour; QtQuickTest covers the axis steps, line gaps, stability bands, and that the report holds the serial and the left-out note
+      and escapes what it prints. I opened the saved PDF (two pages, tables intact). Not yet checked: real clicks on the laptop, Hyprland, Qt 6.4.
+      **Found on the way:** `stability.json` is git-ignored, so the 1b fixture never reached CI; fixed in 1c.
+- [x] **1e. Tools:** Processes (filter, sortable columns, Clean RAM, swap), Docker (daemon bar, 6 tabs, the container drawer with 7 tabs), Wipe files
+      (list, picker, trash, find deleted, free-space wipe, the badge legend), Set up Vibe, Omo Agent. All 21 pages are native now.
+      New shared parts: `Confirm` (one question, two answers), `WipeText.js` (the wipe wording, ported from `wipeText.ts`), `Docker.js` (app groups, filters,
+      history), `Processes.js`, `Table` cells that stay on one line (`elide`), and ten icons. **Choices to know about:** the Docker drawer is a centred
+      sheet, not a side panel; the Docker view and which groups are closed are kept while the window is open but not between runs (the web page uses
+      the browser's storage); files and folders for Wipe are chosen in a list the service provides (`/wipe-files/browse`) or by typing a path, as
+      in the web page; Vibe and Omo Agent, which poll every 2 s on the web, poll every 2 s only while their installer runs and every 10 s otherwise,
+      and Wipe polls every second only while something is happening (otherwise every 5 s); Docker stats are only asked for on the Resources tab or
+      with a drawer open, so the first tab asks for the daemon, availability and containers only (the smoke test checks it).
+      Installer logs lose their colour codes. **Measured (hidden Sway, real service): 77 MB on Docker, 73 MB on Wipe, 85 MB on Stability then Docker,
+      95 MB on one tour of all 21 pages ending on Stability** (measured again after `Table` stopped building a badge and a button in every cell: the Processes page alone had kept 22 MB behind it, 120 MB on the full tour; those cells are now built only when a cell needs them, 92 MB with Processes added to the 1d tour). Today's runs on the 1d tour read about 98 MB where I measured 86 MB then, so compare numbers from the same day only. Tests: every page asks for exactly its own endpoints, Docker that isn't running,
+      a 18-page tour; QtQuickTest covers the process filter and sort, the wipe wording, the picker, the Docker grouping and filters, the stats history,
+      the drawer's limits (only filled fields are sent), a container row's buttons, and the exec and log buttons. Not yet checked: real clicks on
+      the laptop (Docker, Wipe, Clean RAM and the installers act on the real machine; the demo server on `--port 8790` fakes Wipe and Vibe only, so Docker, Omo Agent and Processes there are the real ones too), Hyprland, Qt 6.4.
 - [ ] `coolpilot open` starts the native window. The web page still works next to it.
 
-**Decision point.** Most of the gain is there now. Continue with the service, or stop here and only trim the Python one.
+**Decision point.** Most of the gain is there now. Continue with the service, or stop here and only trim the Python one. *Decided: continue (phase 2 started).*
 
 ### Phase 2: the service
 Built next to the Python one, which stays in charge of the hardware until phase 3.
 
-- [ ] **2a. Contract tests.** Turn the tests that go through the API into tests of any running service: fake sysfs
-      (`COOLPILOT_SYSFS_ROOT`), and fake `hyprctl`, `docker`, `nvidia-smi` as small scripts on `PATH`. They must pass on the **Python**
-      service first. Tests that replace Python functions from inside can't be reused and are rewritten this way.
-- [ ] **2b.** Socket, caller check, settings whitelist, sensors, fans, keyboard, GPU.
-- [ ] **2c.** Profiles, Stability, fan mode, charge limit, backup, boot and resume.
-- [ ] **2d.** Black box, history, crash detection (journal and OpenRC), alerts, processes, crash tests, repair report.
+- [x] **2a. Contract tests.** `backend/contract/`: 98 tests that start a real service process and see it only through HTTP, the files it saves
+      and a fake machine (sysfs tree, config and data folders, an empty `/run/user`, a `bin` folder that is the whole `PATH`). They pass on the
+      **Python** service locally and in CI (job "Contract tests"); the old in-process tests (256) stay until phase 4 and guard Python.
+      `COOLPILOT_CONTRACT_CMD` points the suite at another program. How to run it and every `COOLPILOT_*` variable: `development.md`.
+      **Covered:** security (TCP: token, Host, token in the page), settings and ranges, other laptops, system, sensors, fans, charge limit
+      (once, boot, Stability), Stability, profiles, backup, keyboard RGB, the Docker daemon switch, the recorder, alerts, the repair report.
+      **Left out, and where it goes:**
+      - Vibe, Omo Agent, Wipe files, the user's files: phase 3 moves them into the window, the C++ service won't serve them.
+      - Everything that needs a desktop session (monitors, pointer, workspaces, night light, desktop GPU, alert delivery, the night light at
+        backup restore): **2e**, with a fake compositor socket and a fake session bus.
+      - What Docker answers (containers, logs, exec, limits, stats): **2f**, with a fake Engine on a socket. Only the daemon switch is here.
+      - Crashed sessions and history over time (a service killed without a clean shutdown, the minute roll-up, the crash alert): **2d**, with
+        a seeded history, once the format below is decided.
+      - The 24-hour timeout of "charge to 100% once": a C++ unit test.
+      - How the alert watcher decides (a short spike isn't enough, re-arm after cooling or plugging in, "already off at startup" stays quiet,
+        no duplicate at 10%): C++ unit tests of the watcher in 2d; the contract only checks that each alert is raised once from the machine's readings.
+      - How a notification is built (urgency, timeout, the Omarchy fullscreen bypass): **2e**, with delivery.
+      - Pruning and retention, journal against recorder for crash history, the `dmesg` fallback of the repair report: **2d**.
+      - The `coolpilot` command (`test_cli.py`): **2f**. The plan didn't mention it before; it is a client of the service, so it moves to
+        the socket with the rest.
+      **Found on the way:** the Python service reached the real desktop when a test restored a night light (it looks in `/run/user`); the suite
+      now points `COOLPILOT_RUN_USER` at an empty folder. The charge check interval was fixed at 30 s; `COOLPILOT_CHARGE_CHECK_INTERVAL` was added.
+      **For 2b:** Qt HttpServer is packaged for Qt 6.4 on Ubuntu 24.04, Debian stable and Arch, but binds only a `QTcpServer`, and the socket
+      speaks JSON lines (decision table above), so it isn't used.
+      **For 2d:** history stays in SQLite (decision 2 above, same `blackbox.db`), so the Python service can read it again if we go back.
+- [x] **2b.** `service/` (`coolpilotd`): Qt Core and Network only, one thread, built next to the Python service, **not installed** and
+      without unit files. It listens on `COOLPILOT_SOCKET` (default `/run/coolpilot/socket`) and answers the same API paths.
+      **Wire format** (one JSON object per line each way, as the table says):
+      `{"method": "POST", "path": "/api/fans/1", "body": {...}}` gets `{"status": 200, "body": {...}}`. A body that isn't JSON is sent
+      as `"text"` and counts as no body, as Flask's `get_json(silent=True)` did. A connection may ask any number of times. A line over 1 MiB is
+      thrown away as it arrives and answered `413`; bad JSON is `400`. At most 64 connections are open (the next gets `503`), one that is silent for 120 s is closed, and a refused caller is answered at its first line or cut off after 5 s. The socket file is open to everybody; the caller's user id
+      (`SO_PEERCRED`) decides: root and `COOLPILOT_USER` (else `SUDO_USER`, else whoever runs it) are answered, anybody else gets `403`.
+      **Done:** the caller check, the settings whitelist (all 15 settings, same ranges, same messages), sensors, the NVIDIA readings (not
+      while the card sleeps), fan curves (read, write, validate, reset), keyboard lighting, `config.json` (written beside and renamed).
+      **Tests:** `socket_allowlist.txt` holds the contract tests the C++ service must pass: **36**, of the 117 in the suite. Run it with
+      `COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD=service/build/coolpilotd pytest contract` (`development.md`). CI builds it on Arch
+      with the address and undefined-behaviour checkers and runs the list. New for this step, written against Python first: `test_gpu.py`
+      (fake `nvidia-smi`), `test_shapes.py` (every key and kind of value in `/api/settings`, `/api/sensors`, `/api/fans`, `/api/keyboard`
+      against `golden/*.json`, so a service that passes the other tests can't break a page), `test_security_socket.py`.
+      The words and values of `/api/settings` (`label`, `help`, `unit`, `keywords`, ranges, defaults) are held in `golden/settings_text.json`; the
+      sensor values were compared with the Python service once, by hand, and matched (only `15.0` against `15`: the window doesn't tell them apart).
+      **Gaps of this step, closed in 2c.** **Known differences:** `40.0` as a fan-curve point is accepted (Qt doesn't keep the difference between `40` and `40.0`; Python refused it);
+      a slow `nvidia-smi` (3 s limit) and the 0.2 s wait after a mode change block the one thread, so it answers nobody meanwhile. Moving
+      those to a worker comes with "spend less".
+- [x] **2c.** Profiles, Stability mode, the fan mode that sticks, the charge limit (and "charge to 100% once", with its watcher), backup, factory
+      reset, the keyboard colours at boot, and `coolpilotd --apply [--reapply]`, which is what the boot and resume units will run: it puts the
+      saved choices back and exits, and never touches the socket. Same saved keys (`config.json`, `profiles.json`, `stability.json`, including the
+      hidden `_before_stability` profile), so going back to Python loses nothing. The 2b gaps are closed: a performance-mode change puts the
+      fan mode back, a hand-picked charge limit ends "100% once", `controlled_by` follows Stability mode.
+      **Tests:** the C++ service passes **99** contract tests (the allowlist now holds whole files: fans, profiles, stability, charge limit,
+      backup, shapes, GPU, socket security). New, written against Python first: the 24-hour timeout of "charge to 100% once" is **not** a C++
+      unit test after all (it is a time kept in `config.json`, so a contract test seeds an old one and waits for the watcher), and
+      `golden/*_exact.json` holds every word and value of `/api/stability`, `/api/profiles`, `/api/battery/full-once` and `/api/alerts`
+      on the fake machine. The fake machine is rebuilt from nothing for each test now (leftovers of one test showed up in the next).
+      **Pulled in from later phases, because backup needs them:** the alert *settings* (`/api/alerts` GET, POST and DELETE `recent`; no
+      watching or showing yet: 2d), the night light's saved setup (checked and saved; **switching it on a desktop is 2e**, the service
+      answers `error: this service can't switch the night light yet` when a Hyprland session exists), `device_name()`.
+      **Left out, and where it goes:** `/api/alerts/test` and alert delivery (2d, 2e); `/api/system`, `/api/status` (2d); the night light
+      at boot (2e); the warranty route (2d). The charge watcher wakes every `COOLPILOT_CHARGE_CHECK_INTERVAL` (30 s) and reads `config.json`
+      even when nothing is active: "spend less" replaces it with a timer that exists only while "100% once" is on.
+      **Known differences:** `40.0` as a fan-curve point is accepted (see 2b); `results` objects list their keys in alphabetical order, not in
+      the order things were applied (checked: the window never lists them by key). User profiles are listed in the order they were made, as before: the service sorts them by `created`, because a JSON object in C++ keeps its keys sorted.
+- [x] **2d.** Black box, history, crash detection (journal and OpenRC), the alert rules, processes, crash tests, repair report, `/api/system`,
+      `/api/status`, the warranty. The recorder runs every `COOLPILOT_BLACKBOX_INTERVAL` seconds (2), writes the same `blackbox.db`
+      (SQLite through the system `libsqlite3`, not Qt Sql, whose plugin is a separate package on Debian and Ubuntu; same `CREATE TABLE`
+      text, `journal_mode=WAL`, `synchronous=FULL`), rolls finished minutes up, prunes hourly, keeps the last two minutes of each crashed
+      session, and writes the clean-shutdown marker when SIGTERM ends the loop (`--apply` opens no database and clears no marker).
+      **Crash history:** with `journalctl` on the PATH the journal decides (JSON boot list, or the text list of systemd older than 251);
+      without it the recorder's markers do (a boot that is not the running one and has no marker was a crash). The repair report asks
+      `journalctl -k` for hardware errors and falls back to `dmesg`. Crash tests (`/api/diag*`) run `crashdiag.sh` as the desktop user in
+      their own session; the report runs as root. `/proc` for processes and the cache drop are found under `COOLPILOT_SYSFS_ROOT` in
+      **both** services now (it was the real `/proc`, so a test could have written the real `drop_caches`).
+      **Tests:** the C++ service passes **154** contract tests (of 165; the rest are Docker, 2f, and the TCP security tests). Written against
+      Python first: `test_blackbox_schema.py` (golden of `PRAGMA table_info` for the four tables, one recorded row, the marker after a clean stop
+      and after a kill), `test_crash_history.py` (a seeded history: crash against clean stop, what is kept, History buckets and markers, a fake
+      `journalctl` in both formats), `test_crash_alert.py`, `test_processes.py`, `test_crash_tests.py` (a fake `crashdiag.sh`), `test_report.py`,
+      `test_system_info.py`, and more goldens in `test_shapes.py`. The alert rules are a pure class (`service/src/watcher.*`) with 12 QtTest
+      cases run by `ctest` in the Arch job: a short spike isn't enough, re-arm only after cooling 5 °C and ten minutes, "already off at
+      startup" stays quiet, no duplicate at 10%, the plug re-arms, 94.5 rounds to 94 as in Python.
+      **Test harness fixes found on the way:** the fake machine was rebuilt in place, so a 0.1 s recorder sometimes read it half built (a
+      reading with boot `unknown`, which then counted as a crashed session); it is swapped in one step now (a link to the tree in use) and
+      each file is written in one step. Two tests were changed because they raced a reading the same way in Python (switch the alert off before
+      unplugging; wait for a reading of the finished machine). No test was changed to make C++ pass.
+      **Not tested:** pruning and retention (3 days of readings, a year of minutes) run once an hour in both services, which no contract test can wait for; the SQL is
+      the same text as Python's. A C++ unit test of `prune()` would need the database split from the recorder: left for "spend less".
+      **Left for 2e:** showing an alert on the desktop and retrying the ones nobody saw (the service records it with `sent: null`),
+      `/api/alerts/test` (404 here), the session variables of the crash test (the script doesn't use them), the night light.
+      **Known differences:** `journalctl` and `dmesg` are asked on the one thread (up to 15 s, 60 s for the report), so the service
+      waits meanwhile; the answer for each finished boot is remembered, so only the first History visit is slow. The recorder writes with
+      `synchronous=FULL` on the same thread (milliseconds). Both go to a worker with "spend less". A bad date line in a crash test log
+      is skipped by the report (Python answered 400).
 - [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU.
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.
 - [ ] Spend less: remember where the sensors are instead of searching every 2 s, and wait for kernel events (udev, inotify) instead of

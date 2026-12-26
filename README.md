@@ -322,6 +322,7 @@ frontend/                React + TypeScript UI
   dist/                  the built UI, committed so installing needs no Node
 wipe/                    C++ helper for the Wipe files page
 bar/                     C++ `coolpilot bar` for status bars (a few ms per run)
+window/                  the new Qt Quick window, in progress (see the native rewrite plan)
 crashdiag/               stand-alone crash-test script
 systemd/  openrc/        services and udev rules for each init system
 ci/                      install tests on several distros

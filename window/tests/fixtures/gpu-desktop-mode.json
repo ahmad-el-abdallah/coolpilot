@@ -1,0 +1,3 @@
+{"active": "igpu", "available": true, "configured": "dgpu", "restart_required": true, "display_owner": "dgpu", "env_file": null,
+ "igpu": {"vendor": "amd", "name": "AMD Radeon 780M", "pci": "0000:06:00.0", "card": "card1"},
+ "dgpu": {"vendor": "nvidia", "name": "NVIDIA GeForce RTX 4060", "pci": "0000:01:00.0", "card": "card0"}}

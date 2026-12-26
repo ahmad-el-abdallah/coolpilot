@@ -1,0 +1,102 @@
+{
+ "available": "bool",
+ "controlled_by": "string",
+ "fans": {
+  "by fan": {
+   "1": {
+    "custom": "bool",
+    "fan": "number",
+    "label": "string",
+    "points": {
+     "list of": [
+      {
+       "list of": [
+        "number"
+       ]
+      }
+     ]
+    }
+   },
+   "2": {
+    "custom": "bool",
+    "fan": "number",
+    "label": "string",
+    "points": {
+     "list of": [
+      {
+       "list of": [
+        "number"
+       ]
+      }
+     ]
+    }
+   }
+  }
+ },
+ "mode": "string",
+ "presets": {
+  "balanced": {
+   "list of": [
+    {
+     "list of": [
+      "number"
+     ]
+    }
+   ]
+  },
+  "cool": {
+   "list of": [
+    {
+     "list of": [
+      "number"
+     ]
+    }
+   ]
+  },
+  "max": {
+   "list of": [
+    {
+     "list of": [
+      "number"
+     ]
+    }
+   ]
+  },
+  "performance": {
+   "list of": [
+    {
+     "list of": [
+      "number"
+     ]
+    }
+   ]
+  },
+  "silent": {
+   "list of": [
+    {
+     "list of": [
+      "number"
+     ]
+    }
+   ]
+  },
+  "stability": {
+   "list of": [
+    {
+     "list of": [
+      "number"
+     ]
+    }
+   ]
+  }
+ },
+ "stability_curve": {
+  "list of": [
+   {
+    "list of": [
+     "number"
+    ]
+   }
+  ]
+ }
+}

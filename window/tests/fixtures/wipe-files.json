@@ -1,0 +1,16 @@
+{
+    "available": true,
+    "error": null,
+    "find": null,
+    "items": [],
+    "job": "files",
+    "notice": null,
+    "progress": {},
+    "ready": false,
+    "results": [],
+    "scanning": 0,
+    "space": null,
+    "state": "review",
+    "stopping": false,
+    "user": "demo"
+}

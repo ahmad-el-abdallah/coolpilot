@@ -1,0 +1,43 @@
+{
+ "crashes": {
+  "list of": []
+ },
+ "device": {
+  "bios": "string",
+  "cpu": null,
+  "gpu": null,
+  "kernel": "string",
+  "model": "string",
+  "name": "string",
+  "os": null,
+  "serial": "string",
+  "vendor": "string"
+ },
+ "excluded": {
+  "list of": []
+ },
+ "generated": "number",
+ "machine_checks": {
+  "checked": "bool",
+  "count": "number",
+  "examples": {
+   "list of": []
+  }
+ },
+ "summary": {
+  "blackbox_since": null,
+  "crashes": "number",
+  "excluded": "number",
+  "first_crash": null,
+  "last_crash": null,
+  "recorded_crashes": "number",
+  "sessions": "number",
+  "stability_on": "bool"
+ },
+ "symptoms": "string",
+ "tests": {
+  "list of": []
+ },
+ "warranty": null,
+ "window_days": "number"
+}

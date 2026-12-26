@@ -1,0 +1,30 @@
+{
+    "drives": [
+        {
+            "encrypted": false,
+            "filesystem": "ext4",
+            "folder": "/run/media/demo/Archive",
+            "free": 612000000000,
+            "media": "hdd",
+            "mountPoint": "/run/media/demo/Archive",
+            "reserve": 0,
+            "system": false,
+            "total": 931000000000,
+            "trim": false,
+            "usb": true
+        },
+        {
+            "encrypted": true,
+            "filesystem": "btrfs",
+            "folder": "/home/demo",
+            "free": 418000000000,
+            "media": "ssd",
+            "mountPoint": "/",
+            "reserve": 5368709120,
+            "system": true,
+            "total": 953000000000,
+            "trim": true,
+            "usb": false
+        }
+    ]
+}

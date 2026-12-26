@@ -24,3 +24,6 @@ CLAUDE.md
 # the C++ helpers' build folders
 /wipe/build/
 /bar/build/
+/window/build/
+/service/build/
+!window/tests/fixtures/*.json

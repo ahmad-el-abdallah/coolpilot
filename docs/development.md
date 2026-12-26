@@ -35,7 +35,61 @@ cd frontend && npm run build && cd ../backend && uv run python tests/demo_server
 /usr/bin/python3 -I backend/coolpilot/app_window.py http://127.0.0.1:8790/   # --check: can this system show it?
 ```
 
-**Continuous integration** — every push runs the backend tests on Python 3.9–3.14, type-checks and
+**Contract tests** (`backend/contract/`) — the same API checks as `backend/tests/`, but against a **running service** in its own
+process, so they also hold for the C++ service that replaces it (rewrite phase 2). They see the service only through HTTP, the files
+it saves and the fake machine around it: no `import coolpilot` (a test enforces this), no monkeypatching.
+
+```bash
+cd backend && uv run pytest contract                       # starts `python -m coolpilot` once per test file, on a free port
+COOLPILOT_CONTRACT_CMD="/path/to/coolpilot-service" COOLPILOT_CONTRACT_APPLY_CMD="/path/to/coolpilot-service --apply" \
+    uv run pytest contract                                 # any other program that follows the same rules (the apply one gets --reapply too)
+```
+
+- **The fake machine** (`contract/faketree.py`) is made of temporary folders: a sysfs tree, the config, data and diagnostics folders, an empty
+  `/run/user`, and a `bin` folder that is the service's **whole `PATH`**. A fake program is a script in `bin` (`fake_tool(name, answer)`) that logs
+  its arguments and prints what the test told it to; the test reads the log (`tool_calls(name)`).
+- **TCP only:** the token and Host tests (`test_security_tcp.py`). The caller check of the future socket will get its own file.
+- **A test file can change the service's environment** with `SERVICE_ENV = {...}` (the recorder and alert tests use a 0.1 s interval).
+- **Left out on purpose:** Vibe, Omo Agent, Wipe files and the user's files (phase 3 moves them into the window, the C++ service won't serve
+  them); everything that needs a desktop session (monitors, pointer, workspaces, night light, desktop GPU, alert delivery): phase 2e, with a fake
+  compositor; what Docker answers (containers, logs, exec, limits): phase 2f, with a fake Engine socket; crashed sessions and history over
+  time: phase 2d; the 24-hour timeout of "charge to 100% once": a C++ unit test.
+
+**The C++ service** (`service/`, phase 2 of the rewrite) is built and tried on its own; `install.sh` doesn't touch it yet. It links the system SQLite (the black box history): `sqlite` on Arch, `libsqlite3-dev` on Debian and Ubuntu, `sqlite-devel` on Fedora and openSUSE. Phase 3 adds it to the install step.
+
+```bash
+cmake -S service -B service/build && cmake --build service/build          # Qt 6.4+ (Core, Network, Test for ctest) and sqlite3
+(cd service/build && ctest)                                              # the alert rules (service/tests/watcher_test.cpp)
+cd backend && B=$PWD/../service/build/coolpilotd COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD=$B COOLPILOT_CONTRACT_APPLY_CMD="$B --apply" uv run pytest contract
+```
+
+With `COOLPILOT_CONTRACT_SOCKET=1` the suite talks to the service over its Unix socket (one JSON line each way, see the plan) and runs only the
+tests listed in `contract/socket_allowlist.txt` (a whole file, or `file::test`); the list grows with each phase, and a test is never edited so the
+C++ service passes it. The token and Host tests (`test_security_tcp.py`) are skipped there and `test_security_socket.py` runs instead.
+`COOLPILOT_CONTRACT_APPLY_CMD` is the program the boot and resume units run (`coolpilotd --apply`; it gets `--reapply` added after sleep or a charger change): it puts the saved choices back and exits, and must not start listening, or it would delete the running service's socket. `contract/test_shapes.py` compares the shape of the main answers with `contract/golden/*.json`; make them again from the Python service with
+`COOLPILOT_CONTRACT_WRITE_GOLDEN=1 uv run pytest contract/test_shapes.py`. To try the service by hand as a normal user:
+`COOLPILOT_SOCKET=/tmp/cp.sock COOLPILOT_CONFIG_DIR=/tmp/cp-conf COOLPILOT_DATA_DIR=/tmp/cp-data service/build/coolpilotd` (without the data folder it would open `/var/lib/coolpilot/blackbox.db`)..
+
+**Environment variables of the service** (all optional; the contract tests set the ones marked *)
+
+| Variable | Default | What it does |
+|---|---|---|
+| `COOLPILOT_PORT` * | `8787` | port on 127.0.0.1 (Python service) |
+| `COOLPILOT_SOCKET` * | `/run/coolpilot/socket` | the Unix socket (C++ service) |
+| `COOLPILOT_TOKEN` * | read from `/etc/coolpilot/token` | the API token (Python service; the C++ one checks the caller instead) |
+| `COOLPILOT_EXTRA_HOSTS` | none | more Host names to accept |
+| `COOLPILOT_SYSFS_ROOT` * | `/` | where `/sys` and `/proc` are read from and written to |
+| `COOLPILOT_CONFIG_DIR` * | `/etc/coolpilot` | `config.json`, `profiles.json`, `stability.json`, token |
+| `COOLPILOT_DATA_DIR` * | `/var/lib/coolpilot` | `blackbox.db` |
+| `COOLPILOT_DIAG_DIR` * | `~/crashdiag` of the desktop user | the crash-test script and its logs |
+| `COOLPILOT_RUN_USER` * | `/run/user` | where logged-in users' sessions are looked for |
+| `COOLPILOT_DIST` * | `frontend/dist` | the built UI the service serves |
+| `COOLPILOT_BLACKBOX_INTERVAL` * | `2` | seconds between recorder readings |
+| `COOLPILOT_CHARGE_CHECK_INTERVAL` * | `30` | seconds between looks at the battery for "charge once" |
+| `COOLPILOT_USER` | `$SUDO_USER`, else the user running it | the desktop user the service works for; the C++ service answers only this user and root |
+| `COOLPILOT_NVCC`, `COOLPILOT_OMEGA_HOME`, `COOLPILOT_VIBE_HOME`, `COOLPILOT_WIPE_HELPER`, `COOLPILOT_WIPE_TRASH_TOPS` | | Omo Agent, Vibe and Wipe files (not part of the contract) |
+
+**Continuous integration** — every push runs the backend tests on Python 3.9–3.14 (and the contract tests on 3.12; the C++ service, built with sanitizers, runs the socket allowlist in the Arch job), type-checks and
 builds the UI (and checks the committed `frontend/dist` matches), runs shellcheck, and installs,
 uses and uninstalls CoolPilot in systemd containers of Ubuntu, Debian, Fedora, openSUSE and Arch,
 and in an Alpine/OpenRC container (`ci/distro-test.sh`, run against both `ci/Dockerfile` and
@@ -243,11 +297,37 @@ There are two dialogs on purpose: `EscapeModal` closes with Esc, `Modal` does no
 ### The rest
 
 ```
+service/            C++ (Qt Core + Network) service, rewrite phase 2, not installed yet: src/main.cpp (env, socket, signals), server.* (socket, caller check,
+                    JSON lines), api.* (the calls), sysfs.*, config.* (config.json), settings.* (whitelist), sensors.cpp, gpu.cpp, fans.cpp, keyboard.cpp, hardware.h,
+                    tuning.h with profiles.cpp, fanmode.cpp, stability.cpp, chargelimit.cpp, backup.cpp; session.* (desktop sessions, night light setup, alert settings and recording, device name);
+                    blackbox.* + sqlite.* (recorder, history, crash events), crashdiag.* (crash history, crash tests), watcher.* (alert rules, tested by tests/watcher_test.cpp),
+                    processes.*, system.* (/api/system, /api/status), report.cpp (repair report), tools.* (run journalctl, dmesg...)
 wipe/               C++ (Qt Core) helper for the Wipe files page, with its own README
 bar/                C++ (Qt Core) `coolpilot bar` for status bars: src/main.cpp, tests/compare.py (same output as the Python one)
+window/             the CoolPilot window in Qt Quick (work in progress, runs from its build folder): src/ (client.* asks the service, poller.* asks one address again and again for the pages, dashboard.* is the Dashboard's data, theme.* follows Omarchy), src/qml/ (one file per page and component; SettingsStore.qml, SettingControl.qml, ValueSlider.qml, FanCurve.qml, SearchPalette.qml, Select.qml, TimeField.qml, ColorPicker.qml, DisplayArrangement.qml + DisplayPlacement.js are shared; files.* reads text files, saves into Downloads and writes the PDF of the repair report; LineChart.qml + Chart.js draw the History charts; Report.js builds the report's HTML; Confirm.qml is the yes/no sheet; WipeText.js, Docker.js and Processes.js hold the words and sums of those pages, so QtQuickTest can run them), tests/ (smoke.py, run-qml.sh, fixtures/)
 crashdiag/          standalone crash-test script
 systemd/            3 service units + udev rules (systemd distros)
 openrc/             3 init scripts + udev rules + elogind sleep hook (OpenRC distros)
 ci/                 wipe-test.sh builds and tests the wipe helper and the bar command on Arch; install test on Ubuntu, Debian, Fedora, openSUSE, Arch and Alpine/OpenRC (GitHub Actions)
 install.sh / uninstall.sh   detect systemd vs OpenRC and install the matching one
 ```
+
+## The Qt Quick window (in progress)
+
+`window/` is the CoolPilot window without a browser engine, built page by page (`docs/native-rewrite-plan.md`, phase 1). For now
+it has all 21 pages, plus `Ctrl+K` search (Wipe files, Docker and the installers act on the real machine, so try them against the demo server first; the demo fakes Wipe and Vibe but not Docker or Omo Agent). It asks the running service, so the service must be up:
+
+```bash
+cmake -S window -B window/build -DCMAKE_BUILD_TYPE=Release && cmake --build window/build -j"$(nproc)"
+window/build/coolpilot-window [--port 8790] [--page ID]   # 8790 is the demo server
+python3 window/tests/smoke.py window/build/coolpilot-window   # offscreen, against a fake service; any QML warning fails
+window/tests/run-qml.sh                                        # sliders, fan curve, display drag, drop-down, time field, tool pages (QtQuickTest)
+```
+
+Needs Qt 6.4+ (Core, Gui, Qml, Quick, QuickControls2, Svg, Network, DBus). Rules learned from Vibe, whose components it copies:
+no private Qt API, no endless animation (it keeps the window drawing 60 times a second), sparklines are `Shape` paths and not
+`Canvas`, and every timer is tied to the window being visible. To see the window without a display, set
+`OMARCHY_LOOK_SCREENSHOT=out.png` (and `OMARCHY_LOOK_SIZE=1280x900`, `QT_QPA_PLATFORM=offscreen`).
+`OMARCHY_LOOK_TOUR=power,fans` opens pages in turn and `OMARCHY_LOOK_TYPE='/fan\n'` types into the window. Set `QT_FORCE_STDERR_LOGGING=1`:
+under systemd Qt writes its warnings to the journal and a broken QML file looks like a blank page. QML types from C++ (`Poller`)
+need `import CoolPilot` in every file that uses them. A page can't have a property called `data` (the `Flickable` has one). Anything dragged with the mouse needs `preventStealing: true`, or the scrolling page takes the drag: test it inside a `Flickable`. Only the open page is loaded (hidden ones cost 13 MB). Names used by a page's own delegates can't be `x`, `y` or other `Item` properties (`Cannot override FINAL property`). A property of a parent item is not visible to its children: give the parent an `id`. A model that goes from a value to nothing while its `Loader` is still loaded prints `TypeError`s: keep the last value until the new one arrives (the Docker drawer does).

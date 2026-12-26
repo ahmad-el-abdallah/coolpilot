@@ -49,6 +49,15 @@ def fake_hardware() -> None:
     w(f"{ARM}/nv_dynamic_boost/min_value", 5)
     w("sys/class/power_supply/BAT1/power_now", 0)
     w("proc/cpuinfo", "processor\t: 0\nmodel name\t: AMD Ryzen 7 7435HS\n")
+    # the Processes page lists /proc under the fake root, so the demo needs some
+    w("proc/meminfo", "MemTotal: 16000000 kB\nMemFree: 3000000 kB\nMemAvailable: 9000000 kB\nBuffers: 200000 kB\nCached: 4000000 kB\n"
+      "SReclaimable: 600000 kB\nSwapTotal: 8388608 kB\nSwapFree: 7340032 kB")
+    for pid, name, rss, cmd in ((1201, "firefox", 2411520, "/usr/lib/firefox/firefox --new-window"), (1388, "code", 1310720, "/usr/share/code/code"),
+                                (1520, "Hyprland", 412672, "Hyprland"), (1744, "slack", 902144, "/usr/lib/slack/slack --enable-features=UseOzonePlatform"),
+                                (2210, "ollama", 3145728, "ollama serve")):
+        w(f"proc/{pid}/status", f"Name:\t{name}\nVmRSS:\t{rss} kB")
+        with open(os.path.join(conftest.ROOT, f"proc/{pid}/cmdline"), "wb") as f:
+            f.write(cmd.replace(" ", "\0").encode() + b"\0")
     w("sys/class/power_supply/BAT1/energy_full", 84100000)
     w("sys/class/power_supply/BAT1/energy_full_design", 90000000)
     w("sys/class/hwmon/hwmon2/name", "nvme")

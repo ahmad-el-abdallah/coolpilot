@@ -2,6 +2,7 @@
 
 Reads /proc/*/status for memory usage (no ps dependency).
 Drops caches via /proc/sys/vm/drop_caches (requires root - backend runs as root).
+/proc is found under COOLPILOT_SYSFS_ROOT like the rest, so tests never touch the real one.
 """
 from __future__ import annotations
 
@@ -32,12 +33,12 @@ def _iter_procs() -> list[ProcessInfo]:
                 total_kb = int(line.split()[1])
                 break
 
-    for entry in os.listdir("/proc"):
+    for entry in os.listdir(sysfs.p("proc")):
         if not entry.isdigit():
             continue
         pid = int(entry)
-        status_path = f"/proc/{pid}/status"
-        cmdline_path = f"/proc/{pid}/cmdline"
+        status_path = sysfs.p(f"proc/{pid}/status")
+        cmdline_path = sysfs.p(f"proc/{pid}/cmdline")
         try:
             with open(status_path) as f:
                 status = f.read()
@@ -133,14 +134,14 @@ def drop_caches(compact: bool = False) -> dict:
 
     # Pagecache + dentries + inodes
     try:
-        with open("/proc/sys/vm/drop_caches", "w") as f:
+        with open(sysfs.p("proc/sys/vm/drop_caches"), "w") as f:
             f.write("3\n")
     except OSError as e:
         raise RuntimeError(f"drop_caches failed: {e}")
 
     if compact:
         try:
-            with open("/proc/sys/vm/compact_memory", "w") as f:
+            with open(sysfs.p("proc/sys/vm/compact_memory"), "w") as f:
                 f.write("1\n")
         except OSError:
             pass  # not fatal

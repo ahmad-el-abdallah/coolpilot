@@ -1,0 +1,5 @@
+{"nvidia": true, "cuda": true, "installer": "/home/demo/omo-agent/install.sh", "engine": true, "app": true, "model": true,
+ "models": [{"path": "/home/demo/omo-models/qwen-fast.gguf", "name": "Qwen4-35B-A3B IQ2_XS", "bytes": 11500000000, "default": true, "running": true},
+            {"path": "/home/demo/omo-models/qwen-quality.gguf", "name": "Qwen4-35B-A3B IQ3_S", "bytes": 15200000000, "default": false, "running": false}],
+ "default_model": "/home/demo/omo-models/qwen-fast.gguf", "running_model": "/home/demo/omo-models/qwen-fast.gguf",
+ "service": true, "setup": "ok", "log_tail": ["[1/5] CUDA toolkit    found", "[2/5] Engine          built", "Done."]}

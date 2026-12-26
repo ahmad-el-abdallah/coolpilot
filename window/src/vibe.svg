@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Vibe">
+<rect width="512" height="512" rx="112" fill="#10131f"/>
+<path d="M92 372V148a28 28 0 0 1 28-28h88a28 28 0 0 1 21 9l27 31h136a28 28 0 0 1 28 28v184a28 28 0 0 1-28 28H120a28 28 0 0 1-28-28z" fill="#82fb9c"/>
+<path d="M214 222l-52 52 52 52M298 222l52 52-52 52" fill="none" stroke="#0b2a14" stroke-width="32" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

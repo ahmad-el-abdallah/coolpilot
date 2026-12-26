@@ -9,6 +9,7 @@ the battery is full, or after MAX_HOURS at the latest.
 """
 from __future__ import annotations
 
+import os
 import threading
 import time
 
@@ -16,7 +17,7 @@ from ..hw import sysfs
 from . import config_store, profiles
 
 MAX_HOURS = 24
-CHECK_EVERY = 30.0
+CHECK_EVERY = float(os.environ.get("COOLPILOT_CHARGE_CHECK_INTERVAL", "30"))   # seconds between looks at the battery while "charge to 100% once" is on
 
 
 class ChargeLimitError(ValueError):
