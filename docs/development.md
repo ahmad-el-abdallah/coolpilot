@@ -55,7 +55,7 @@ COOLPILOT_CONTRACT_CMD="/path/to/coolpilot-service" COOLPILOT_CONTRACT_APPLY_CMD
 - **TCP only:** the token and Host tests (`test_security_tcp.py`). The caller check of the socket has its own file (`test_security_socket.py`).
 - **A test file can change the service's environment** with `SERVICE_ENV = {...}` (the recorder and alert tests use a 0.1 s interval).
 - **Left out on purpose:** Vibe, Omo Agent, Wipe files and the user's files (phase 3 moves them into the window, the C++ service won't serve
-  them); everything that needs a desktop session (monitors, pointer, workspaces, night light, desktop GPU, alert delivery): phase 2e, with a fake
+  them); everything that needs a desktop session (monitors, night light, desktop GPU, alert delivery): phase 2e (pointer speed and workspaces are done), with a fake
   compositor; what Docker answers (containers, logs, exec, limits): phase 2f, with a fake Engine socket. (Crashed sessions and history
   over time are covered since 2d, the 24-hour timeout of "charge to 100% once" since 2c, both as contract tests.)
 
