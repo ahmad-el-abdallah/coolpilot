@@ -1,5 +1,6 @@
 #include "api.h"
 
+#include "blackbox.h"
 #include "config.h"
 #include "hardware.h"
 #include "pyformat.h"
@@ -242,6 +243,14 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
                 if (!parts.isArray()) return error(QStringLiteral("parts must be a list"));
                 return ok(backup::restore(body["data"], parts.toArray()));
             }
+        }
+
+        // ---- black box
+        if (seg.size() == 3 && area == QLatin1String("blackbox")) {
+            if (is("GET")) return ok(blackbox::status());
+            if (!is("POST")) return wrong();
+            config::update({{"blackbox", py::truthy(objectBody(rawBody)["enabled"])}});
+            return ok(blackbox::status());
         }
 
         // ---- alerts (the settings; the watching and showing come with the black box)

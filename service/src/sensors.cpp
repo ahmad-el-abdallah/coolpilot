@@ -73,6 +73,20 @@ QJsonValue batteryHealth(const QString &bat) {
 
 namespace sensors {
 
+std::optional<double> readMilli(const QString &rel) { return ::readMilli(rel); }
+
+QJsonObject cpuMhz() { return ::cpuMhz(); }
+
+std::pair<std::optional<qint64>, std::optional<qint64>> batteryVoltPower(const QString &bat) {
+    const auto volt = sysfs::readInt(bat + QStringLiteral("/voltage_now"));
+    auto power = sysfs::readInt(bat + QStringLiteral("/power_now"));
+    if (!power || !*power) {
+        const auto cur = sysfs::readInt(bat + QStringLiteral("/current_now"));
+        power = (cur && *cur && volt && *volt) ? std::optional<qint64>(*cur * *volt / 1000000) : std::nullopt;
+    }
+    return {volt, power};
+}
+
 QJsonObject snapshot() {
     const QString bat = sysfs::battery().value_or(QStringLiteral("sys/class/power_supply/none"));
     std::optional<QString> cpu;
@@ -83,12 +97,7 @@ QJsonObject snapshot() {
     const auto nvme = sysfs::findHwmon(QStringLiteral("nvme"));
     const auto asus = sysfs::findHwmon(QStringLiteral("asus"));
 
-    const auto volt = sysfs::readInt(bat + QStringLiteral("/voltage_now"));
-    auto power = sysfs::readInt(bat + QStringLiteral("/power_now"));
-    if (!power || !*power) {
-        const auto cur = sysfs::readInt(bat + QStringLiteral("/current_now"));
-        power = (cur && *cur && volt && *volt) ? std::optional<qint64>(*cur * *volt / 1000000) : std::nullopt;
-    }
+    const auto [volt, power] = sensors::batteryVoltPower(bat);
 
     QJsonArray load;
     const QStringList l = sysfs::read(QStringLiteral("proc/loadavg")).value_or(QStringLiteral("0 0 0")).split(QLatin1Char(' '), Qt::SkipEmptyParts);

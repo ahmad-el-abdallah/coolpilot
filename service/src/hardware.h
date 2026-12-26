@@ -3,6 +3,8 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
+#include <optional>
+#include <utility>
 
 namespace gpu {
 std::optional<QString> powerState();
@@ -11,6 +13,10 @@ QJsonObject snapshot();
 
 namespace sensors {
 QJsonObject snapshot();
+std::optional<double> readMilli(const QString &rel);    // a temperature file in thousandths, as degrees with one decimal
+QJsonObject cpuMhz();                                   // {avg, max}
+// (µV, µW) of a battery; some report current instead of power
+std::pair<std::optional<qint64>, std::optional<qint64>> batteryVoltPower(const QString &bat);
 }  // namespace sensors
 
 struct HardwareError {

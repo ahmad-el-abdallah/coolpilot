@@ -31,3 +31,6 @@ test_backup.py
 test_alerts.py::test_alert_settings_roundtrip_and_validation
 test_alerts.py::test_battery_low_threshold_validation
 test_alerts.py::test_clear_recent_alerts
+test_blackbox_schema.py
+test_blackbox.py::test_the_recorder_reads_the_machine
+test_blackbox.py::test_switching_the_recorder_off_stops_the_samples

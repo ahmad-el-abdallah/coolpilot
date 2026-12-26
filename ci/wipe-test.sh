@@ -9,7 +9,7 @@
 # The helpers are optional in CoolPilot and the other distros don't build it.
 set -euo pipefail
 
-pacman -Syu --noconfirm --needed base-devel cmake qt6-base qt6-declarative qt6-svg python python-flask python-waitress python-pytest util-linux >/dev/null
+pacman -Syu --noconfirm --needed base-devel cmake qt6-base qt6-declarative qt6-svg python python-flask python-waitress python-pytest util-linux sqlite >/dev/null
 id tester >/dev/null 2>&1 || useradd -m tester
 # The source is mounted read-only: work in a copy the user owns.
 work=$(mktemp -d)

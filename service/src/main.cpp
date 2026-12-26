@@ -1,5 +1,6 @@
 // coolpilotd: the CoolPilot service. Phase 2b: the socket, the caller check, settings, sensors, fans, keyboard and GPU readings.
 // The Python service stays in charge of the hardware until phase 3. This one is not installed and has no unit files.
+#include "blackbox.h"
 #include "config.h"
 #include "tuning.h"
 #include <QJsonDocument>
@@ -73,6 +74,12 @@ int main(int argc, char **argv) {
     bool intervalOk = false;
     const double every = env("COOLPILOT_CHARGE_CHECK_INTERVAL", QStringLiteral("30")).toDouble(&intervalOk);
     chargeLimit::startWatcher(intervalOk && every > 0 ? every : 30);
+    bool blackboxOk = false;
+    const double blackboxEvery = env("COOLPILOT_BLACKBOX_INTERVAL", QStringLiteral("2")).toDouble(&blackboxOk);
+    blackbox::configure(env("COOLPILOT_DATA_DIR", QStringLiteral("/var/lib/coolpilot")), blackboxOk && blackboxEvery > 0 ? blackboxEvery : 2);
+    blackbox::start();
     std::fprintf(stderr, "coolpilotd %s listening\n", SERVICE_VERSION);
-    return app.exec();
+    const int code = app.exec();
+    blackbox::markCleanShutdown();  // stopped by the init system (or Ctrl+C): this boot ended cleanly
+    return code;
 }

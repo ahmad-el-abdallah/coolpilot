@@ -14,10 +14,12 @@ endif()
 
 # 6.4 is what Debian 12 and Ubuntu 24.04 ship.
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Network)
+find_package(SQLite3 REQUIRED)  # the black box history (sqlite3.h and libsqlite3; Debian: libsqlite3-dev)
 
 file(GLOB service_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 add_executable(coolpilotd ${service_sources})
-target_link_libraries(coolpilotd PRIVATE Qt6::Core Qt6::Network)
+target_link_libraries(coolpilotd PRIVATE Qt6::Core Qt6::Network ${SQLite3_LIBRARIES})
+target_include_directories(coolpilotd PRIVATE ${SQLite3_INCLUDE_DIRS})
 target_compile_options(coolpilotd PRIVATE -Wall -Wextra)
 target_compile_definitions(coolpilotd PRIVATE SERVICE_VERSION="${PROJECT_VERSION}" QT_NO_CAST_FROM_BYTEARRAY)
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
