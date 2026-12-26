@@ -57,3 +57,4 @@ test_alert_delivery.py
 test_docker.py
 test_docker_read.py
 test_docker_actions.py
+test_docker_logs_exec.py

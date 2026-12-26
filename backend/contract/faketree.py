@@ -225,7 +225,7 @@ def _hex(seed):
 
 
 def engine_container(name, image="nginx:latest", status="running", labels=None, ports=None, restart="no", created="2026-12-20T10:11:12.123456789Z",
-                     mounts=(), networks=None, env=(), **host):
+                     mounts=(), networks=None, env=(), tty=False, **host):
     """A container as `docker inspect` shows it."""
     running = status in ("running", "paused", "restarting")
     return {
@@ -233,7 +233,7 @@ def engine_container(name, image="nginx:latest", status="running", labels=None, 
         "State": {"Status": status, "Running": running, "Paused": status == "paused", "ExitCode": 0 if running else 137,
                   "StartedAt": "2026-12-21T08:00:01.5Z" if running else "2026-12-21T08:00:01.5Z", "FinishedAt": "0001-01-01T00:00:00Z" if running else "2026-12-22T09:30:00.25Z"},
         "Config": {"Image": image, "Labels": labels if labels is not None else {}, "Env": list(env) or ["PATH=/usr/bin"], "Cmd": ["nginx", "-g", "daemon off;"],
-                   "Entrypoint": ["/docker-entrypoint.sh"], "WorkingDir": "/", "User": "", "Hostname": _hex("h-" + name)[:12], "Domainname": ""},
+                   "Entrypoint": ["/docker-entrypoint.sh"], "WorkingDir": "/", "User": "", "Hostname": _hex("h-" + name)[:12], "Domainname": "", "Tty": tty},
         "HostConfig": {"RestartPolicy": {"Name": restart, "MaximumRetryCount": 0}, "NanoCpus": 0, "Memory": 0, "MemorySwap": 0, "CpusetCpus": "",
                        "CpuShares": 0, "BlkioWeight": 0, "OomScoreAdj": 0, "OomKillDisable": False, **host},
         "NetworkSettings": {"Ports": ports if ports is not None else {}, "Networks": networks if networks is not None else

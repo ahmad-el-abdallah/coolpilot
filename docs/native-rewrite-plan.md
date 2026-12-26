@@ -360,7 +360,7 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       hangs does not stop it answering (a contract test with a notification tool that never ends). **Known difference:** the test button (`/api/alerts/test`) waits inside the request, so on a desktop whose tools all hang it
       holds the service for up to 5 s per tool.
       **Identify is decided:** the window draws it (phase 3).
-- [ ] **2f.** Docker. The rest of the `coolpilot` commands. **In progress (steps 1 and 2 of 5 done).**
+- [ ] **2f.** Docker. The rest of the `coolpilot` commands. **In progress (steps 1 to 3 of 5 done).**
       **Order** (advisor, 2026-12-27): (1) the fake Engine and everything read-only, (2) container actions, (3) logs and exec with Docker's stream framing, (4) pull, prune, network and volume
       changes, (5) the rest of the `coolpilot` commands (`test_cli.py`).
       **Which Python is the reference:** the SDK path, because `install.sh` installs `docker>=7.0`; Python's `docker` command fallback is never what runs. The contract venv now has the SDK
@@ -374,6 +374,12 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       Each looks the container up first and acts on its full id, as the SDK does; a 304 ("already so") is success; a 404 anywhere in the failure's words counts as "not found", as in Python. 19 contract tests
       (`test_docker_actions.py`), one with an Engine that stalls on `stop`; the C++ service passes **355**. **Known differences:** a size that is not text or a number is refused with other words; the list of valid
       restart policies in the refusal is a Python `set` there (any order) and sorted here.
+      **Step 3 is done:** `GET containers/<id>/logs` (`tail`, `since`, `until` as seconds or as a date) and `POST containers/<id>/exec` (a list of words, or text split the way Python's `shlex.split` does; a
+      terminal or not, detached or not, a user). The Engine's stream framing (8 bytes: the stream, three zeros, the length) is read in C++; a container with a terminal sends none. The fake Engine writes
+      logs chunked in 7-byte pieces, so a frame is cut anywhere, and starts a command's output after its `101` reply, as a real one does (all at once, the SDK loses it in its own buffer: found writing the fake).
+      19 contract tests (`test_docker_logs_exec.py`); the C++ service passes **374**. **Found on the way:** Qt turns a cut-off UTF-8 sequence into one replacement mark per byte and Python into one for the
+      part that was right, so `decodeUtf8` is written out (a test with eight damaged sequences). **Known differences:** a date `since`/`until` is read in the forms `YYYY-MM-DD` with an optional `T` or space,
+      `HH[:MM[:SS[.f]]]` and `Z` or `+HH:MM[:SS]` (Python 3.11 and later read more); a time with no zone is the machine's own, as in Python; a container with no `Config.Tty` is an error as in Python.
       **Fixed in both on the way:** a container whose `networks` or `blkio_stats.io_service_bytes_recursive` is `null` was left out of the stats entirely (Python raised); it now counts as 0.
       **Known differences:** the words of an Engine failure after "Docker API error: " or "Failed to list containers: " are the SDK's in Python (a URL with the API version) and plain in C++ ("404 Client Error: Not Found (\"...\")");
       an image whose `RepoTags` is `null` is an error in Python and is left out in C++.

@@ -64,15 +64,36 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, status, body=None, raw=None, ctype="application/json"):   # maps are written sorted, as Go does
         data = raw if raw is not None else (json.dumps(body, sort_keys=True).encode() if body is not None else b"")
-        self.answer = (status, data, ctype)   # sent once the state is saved: a test that reads the state after the answer must see the change
+        self.answer = (status, data, ctype, None)   # sent once the state is saved: a test that reads the state after the answer must see the change
+
+    def stream(self, data, upgrade=False, chunk=7):
+        """A stream of frames: chunked in small pieces the way the Engine writes logs (so a frame can be cut anywhere), or after a 101 when the client asked to upgrade."""
+        self.answer = (101 if upgrade else 200, data, "application/vnd.docker.raw-stream", "upgrade" if upgrade else chunk)
 
     def send_answer(self):
-        status, data, ctype = self.answer
+        status, data, ctype, how = self.answer
+        if how == "upgrade":
+            self.wfile.write(b"HTTP/1.1 101 UPGRADED\r\nContent-Type: application/vnd.docker.raw-stream\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n")
+            self.wfile.flush()
+            time.sleep(0.1)   # the output of a command comes after the headers; a client that read both in one go would lose it in its buffer
+            self.wfile.write(data)
+            return
+        if how:
+            self.protocol_version = "HTTP/1.1"
         self.send_response(status)
         self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(data)))
         self.send_header("Api-Version", "1.44")
         self.send_header("Server", "Docker/27.0.0 (linux)")
+        if how:
+            self.send_header("Transfer-Encoding", "chunked")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            for i in range(0, len(data), how):
+                piece = data[i:i + how]
+                self.wfile.write(b"%x\r\n" % len(piece) + piece + b"\r\n")
+            self.wfile.write(b"0\r\n\r\n")
+            return
+        self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
@@ -328,6 +349,81 @@ def container_update(h, s, m, q, b):
     for key, value in (b or {}).items():
         c["HostConfig"][key] = value
     h.reply(200, {"Warnings": []})
+
+
+def frames(parts):
+    """[(stream, bytes)] as the Engine multiplexes them: an 8 byte header (stream 1 or 2, three zeros, the length) then the bytes."""
+    import struct
+    return b"".join(struct.pack(">BxxxI", 1 if stream == "stdout" else 2, len(data)) + data for stream, data in parts)
+
+
+@route("GET", "/containers/([^/]+)/logs")
+def container_logs(h, s, m, q, b):
+    c = _container(h, s, m)
+    if not c:
+        return False
+    lines = s.get("logs", {}).get(c["Id"], [])      # [[seconds, "stdout"|"stderr", text], ...]
+    if q.get("since"):
+        lines = [l for l in lines if l[0] >= float(q["since"])]
+    if q.get("until"):
+        lines = [l for l in lines if l[0] <= float(q["until"])]
+    if q.get("tail", "all") != "all":
+        lines = lines[-int(q["tail"]):] if int(q["tail"]) > 0 else []
+    parts = []
+    for seconds, stream, text in lines:
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(seconds)) + ".%09dZ" % int((seconds % 1) * 1e9)
+        parts.append((stream, ((stamp + " ") if q.get("timestamps") in ("1", "true", "True") else "").encode() + text.encode("utf-8", "surrogateescape")))
+    if c["Config"].get("Tty"):
+        h.stream(b"".join(d for _, d in parts))
+    else:
+        h.stream(frames(parts))
+    return False
+
+
+@route("POST", "/containers/([^/]+)/exec")
+def exec_create(h, s, m, q, b):
+    c = _container(h, s, m)
+    if not c:
+        return False
+    if not c["State"]["Running"]:
+        return h.fail(409, f"Container {c['Id']} is not running") or False
+    import hashlib
+    eid = hashlib.sha256(f"exec{len(s.setdefault('execs', {}))}{c['Id']}".encode()).hexdigest()
+    s["execs"][eid] = {"container": c["Id"], "create": b, "started": None}
+    h.reply(201, {"Id": eid})
+
+
+@route("POST", "/exec/([^/]+)/start")
+def exec_start(h, s, m, q, b):
+    e = s.get("execs", {}).get(m.group(1))
+    if not e:
+        return h.fail(404, f"No such exec instance: {m.group(1)}") or False
+    e["started"] = b
+    if (b or {}).get("Detach"):
+        return h.reply(200, raw=b"", ctype="text/plain")
+    cmd = e["create"].get("Cmd")
+    result = s.get("exec_results", {}).get(cmd if isinstance(cmd, str) else " ".join(cmd), {"stdout": "", "stderr": "", "exit": 0})
+    e["exit"] = result.get("exit", 0)
+    parts = [("stdout", result.get("stdout", "").encode("utf-8", "surrogateescape")), ("stderr", result.get("stderr", "").encode("utf-8", "surrogateescape"))]
+    parts = [(k, d) for k, d in parts if d]
+    if (b or {}).get("Tty"):
+        data = b"".join(d for _, d in parts)
+    else:
+        data = frames(parts)
+    h.stream(data, upgrade=self_upgrade(h))
+
+
+def self_upgrade(h):
+    return (h.headers.get("Upgrade") or "").lower() == "tcp"
+
+
+@route("GET", "/exec/([^/]+)/json")
+def exec_json(h, s, m, q, b):
+    e = s.get("execs", {}).get(m.group(1))
+    if not e:
+        return h.fail(404, f"No such exec instance: {m.group(1)}") or False
+    h.reply(200, {"ID": m.group(1), "Running": False, "ExitCode": e.get("exit"), "ContainerID": e["container"]})
+    return False
 
 
 if __name__ == "__main__":
