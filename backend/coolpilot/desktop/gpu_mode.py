@@ -90,10 +90,10 @@ def _target_user() -> tuple[int, int, str, str | None] | None:
         return None
     uid, rundir = chosen
     try:
-        pw = pwd.getpwuid(uid)
+        gid = pwd.getpwuid(uid).pw_gid
     except KeyError:
         return None
-    return uid, pw.pw_gid, pw.pw_dir, rundir
+    return uid, gid, session.home(uid) or "", rundir
 
 
 def _hyprland_env(uid: int) -> dict[str, str] | None:

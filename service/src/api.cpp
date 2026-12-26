@@ -374,6 +374,26 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
             return ok(QJsonObject{{"boots", crashdiag::crashHistory()}, {"now", static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0}});
         }
 
+        // ---- workspaces (Hyprland only)
+        if (area == QLatin1String("workspaces")) {
+            if (seg.size() == 3) return is("GET") ? ok(workspaces::describe()) : wrong();
+            if (seg.size() == 4 && (seg[3] == QLatin1String("switch") || seg[3] == QLatin1String("move"))) {
+                if (!is("POST")) return wrong();
+                const QJsonObject body = objectBody(rawBody);
+                if (!body.contains(QStringLiteral("workspace"))) return error(QStringLiteral("'workspace'"));
+                qint64 n = 0;
+                QString why;
+                if (seg[3] == QLatin1String("move")) {
+                    // Python reads the address first, then the number: a bad number is what is reported
+                    if (!py::intFromValue(body["workspace"], &n, &why)) return error(why);
+                    return ok(workspaces::move(body.contains(QStringLiteral("address")) ? py::str(body["address"]) : QString(), n,
+                                               body.contains(QStringLiteral("follow")) && py::truthy(body["follow"])));
+                }
+                if (!py::intFromValue(body["workspace"], &n, &why)) return error(why);
+                return ok(workspaces::switchTo(n));
+            }
+        }
+
         // ---- alerts (the settings; the watching and showing come with the black box)
         if (area == QLatin1String("alerts")) {
             if (seg.size() == 3) {

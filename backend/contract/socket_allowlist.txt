@@ -42,3 +42,5 @@ test_crash_tests.py
 test_report.py
 test_system_info.py
 test_system.py
+test_workspaces.py
+test_session_isolation.py

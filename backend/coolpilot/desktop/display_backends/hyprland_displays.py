@@ -15,7 +15,7 @@ import os
 import pwd
 import re
 
-from .. import hyprland, user_files
+from .. import hyprland, session, user_files
 from . import DesktopSession, DisplayError, Traits
 
 TRAITS = Traits("Hyprland")
@@ -61,7 +61,7 @@ def read(s: DesktopSession) -> list[dict]:
 
 
 def _home(s: DesktopSession) -> str:
-    return pwd.getpwuid(s.uid).pw_dir
+    return session.home(s.uid) or ""
 
 
 def _read_text(path: str) -> str:

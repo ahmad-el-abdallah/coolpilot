@@ -129,6 +129,7 @@ def service_environment(port):
         "COOLPILOT_DATA_DIR": faketree.DATA,
         "COOLPILOT_DIAG_DIR": faketree.DIAG,
         "COOLPILOT_RUN_USER": faketree.RUN_USER,
+        "COOLPILOT_SESSION_HOME": faketree.SESSION_HOME,
         "DOCKER_HOST": "unix://" + os.path.join(faketree.RUN_USER, "no-docker.sock"),   # Docker is not there unless a test puts it there
         "COOLPILOT_DIST": os.path.join(faketree.ROOT, "dist"),
         "COOLPILOT_BLACKBOX_INTERVAL": os.environ.get("COOLPILOT_BLACKBOX_INTERVAL", "3600"),

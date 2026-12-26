@@ -13,8 +13,27 @@ void setRunUser(const QString &dir);
 QList<QPair<uint, QString>> sessions();
 // (user id, runtime dir) of the first logged-in user running Hyprland
 std::optional<QPair<uint, QString>> findHyprland();
+// The home folder of a session user (COOLPILOT_SESSION_HOME replaces it, for tests); empty when there is none
+QString home(uint uid);
+
+struct Run {
+    int exitCode = -1;
+    QString out;
+};
+// Runs `cmd` (program and arguments, no shell) inside uid's session: its runtime dir and D-Bus bus, `extraEnv` ("NAME=value") added, with
+// the user's own rights when this runs as root (no extra groups). None when it can't start or takes longer than the timeout (killed then).
+std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv = {}, int timeoutMs = 5000);
+// hyprctl inside the user's Hyprland session; None when there is no Hyprland instance in `rundir` or hyprctl can't run
+std::optional<Run> hyprctl(uint uid, const QString &rundir, const QStringList &args);
 
 }  // namespace session
+
+namespace workspaces {
+// The ten fixed slots with their windows; {"available": false, "workspaces": []} without a Hyprland session
+QJsonObject describe();
+QJsonObject switchTo(qint64 workspace);                                       // throws Failure
+QJsonObject move(const QString &address, qint64 workspace, bool follow);      // throws Failure
+}  // namespace workspaces
 
 namespace nightLight {
 // A saved night light setup (from a backup) checked and filled in, or Failure

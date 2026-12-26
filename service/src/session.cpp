@@ -9,12 +9,20 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QElapsedTimer>
+#include <QStandardPaths>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <algorithm>
+#include <grp.h>
+#include <pwd.h>
+#include <sys/types.h>
 #include <unistd.h>
 
 namespace session {
@@ -60,6 +68,64 @@ std::optional<QPair<uint, QString>> findHyprland() {
     for (const auto &s : sessions())
         if (hyprSignature(s.second)) return s;
     return std::nullopt;
+}
+
+QString home(uint uid) {
+    const QByteArray over = qgetenv("COOLPILOT_SESSION_HOME");
+    if (!over.isEmpty()) return QString::fromLocal8Bit(over);
+    const passwd *pw = ::getpwuid(uid);
+    return pw ? QString::fromLocal8Bit(pw->pw_dir) : QString();
+}
+
+std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv, int timeoutMs) {
+    if (cmd.isEmpty()) return std::nullopt;
+    const passwd *pw = ::getpwuid(uid);
+    const QString homeDir = home(uid);
+    if (!pw || homeDir.isEmpty()) return std::nullopt;
+    const gid_t gid = pw->pw_gid;
+    const QString program = QStandardPaths::findExecutable(cmd.first());
+    if (program.isEmpty()) return std::nullopt;
+    // the environment is built, not inherited: the service's own (a unit's, root's) isn't the user's
+    QProcessEnvironment env;
+    const QString path = qEnvironmentVariable("PATH", QStringLiteral("/usr/local/bin:/usr/bin:/bin"));
+    env.insert(QStringLiteral("PATH"), path);
+    env.insert(QStringLiteral("HOME"), homeDir);
+    env.insert(QStringLiteral("XDG_RUNTIME_DIR"), rundir);
+    env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"), QStringLiteral("unix:path=%1/bus").arg(rundir));
+    for (const QString &kv : extraEnv) env.insert(kv.section(QLatin1Char('='), 0, 0), kv.section(QLatin1Char('='), 1));
+    QProcess p;
+    p.setProcessEnvironment(env);
+    p.setStandardInputFile(QProcess::nullDevice());
+    p.setProcessChannelMode(QProcess::SeparateChannels);
+    if (::geteuid() == 0 && uid != 0) {
+        // in the child, before exec: leave root's groups first, then the group, then the user (the order matters: after setuid there is no right to change either)
+        p.setChildProcessModifier([uid, gid]() {
+            if (::setgroups(0, nullptr) != 0 || ::setgid(gid) != 0 || ::setuid(uid) != 0) ::_exit(126);
+        });
+    }
+    p.start(program, cmd.mid(1));
+    if (!p.waitForStarted(timeoutMs)) return std::nullopt;
+    QByteArray out;
+    QElapsedTimer clock;
+    clock.start();
+    while (p.state() != QProcess::NotRunning) {
+        const int left = timeoutMs - static_cast<int>(clock.elapsed());
+        if (left <= 0) {
+            p.kill();
+            p.waitForFinished(500);
+            return std::nullopt;
+        }
+        p.waitForReadyRead(std::min(left, 100));
+        out += p.readAllStandardOutput();
+    }
+    out += p.readAllStandardOutput();
+    return Run{p.exitStatus() == QProcess::NormalExit ? p.exitCode() : -1, QString::fromUtf8(out)};
+}
+
+std::optional<Run> hyprctl(uint uid, const QString &rundir, const QStringList &args) {
+    const auto sig = hyprSignature(rundir);
+    if (!sig) return std::nullopt;
+    return runAsUser(uid, rundir, QStringList{QStringLiteral("hyprctl")} + args, {QStringLiteral("HYPRLAND_INSTANCE_SIGNATURE=") + *sig});
 }
 
 }  // namespace session
@@ -290,3 +356,79 @@ QString name() {
 }
 
 }  // namespace device
+
+namespace workspaces {
+
+static const int SLOTS = 10;
+
+// hyprctl -j <what>: the parsed answer, or an empty value when it failed
+static QJsonValue ask(uint uid, const QString &rundir, const QString &what) {
+    const auto r = session::hyprctl(uid, rundir, {QStringLiteral("-j"), what});
+    if (!r || r->exitCode != 0) return {};
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(r->out.toUtf8(), &err);
+    if (err.error != QJsonParseError::NoError) return {};
+    return doc.isArray() ? QJsonValue(doc.array()) : doc.isObject() ? QJsonValue(doc.object()) : QJsonValue();
+}
+
+QJsonObject describe() {
+    const auto found = session::findHyprland();
+    if (!found) return {{"available", false}, {"workspaces", QJsonArray()}};
+    const uint uid = found->first;
+    const QString rundir = found->second;
+    QHash<qint64, QJsonObject> known;
+    for (const QJsonValue &w : ask(uid, rundir, QStringLiteral("workspaces")).toArray())
+        if (w.isObject() && w.toObject().contains(QStringLiteral("id"))) known.insert(w.toObject()["id"].toInteger(), w.toObject());
+    const QJsonArray clients = ask(uid, rundir, QStringLiteral("clients")).toArray();
+    qint64 activeId = -1;
+    for (const QJsonValue &m : ask(uid, rundir, QStringLiteral("monitors")).toArray())
+        if (m.toObject()["focused"].toBool(false)) {
+            activeId = m.toObject()["activeWorkspace"].toObject()["id"].toInteger(-1);
+            break;
+        }
+    QJsonArray out;
+    for (int n = 1; n <= SLOTS; ++n) {
+        QJsonArray windows;
+        for (const QJsonValue &cv : clients) {
+            const QJsonObject c = cv.toObject();
+            if (c["workspace"].toObject()["id"].toInteger(-1) != n) continue;
+            QString title = c["title"].toString();
+            if (title.isEmpty()) title = c["class"].toString();
+            windows.append(QJsonObject{{"address", c["address"]}, {"title", title}, {"class", c["class"]}, {"floating", c["floating"].toBool(false)}});
+        }
+        const bool has = known.contains(n);
+        out.append(QJsonObject{{"id", n}, {"monitor", has ? known[n]["monitor"] : QJsonValue(QJsonValue::Null)}, {"active", n == activeId}, {"windows", windows}});
+    }
+    return {{"available", true}, {"workspaces", out}};
+}
+
+static QPair<uint, QString> needSession() {
+    const auto found = session::findHyprland();
+    if (!found) throw Failure{QStringLiteral("no Hyprland session found")};
+    return *found;
+}
+
+static void dispatch(const QPair<uint, QString> &s, const QString &expr) {
+    // this Hyprland's `dispatch` takes a Lua expression, not the classic comma-separated form (docs/gotchas.md, 6)
+    const auto r = session::hyprctl(s.first, s.second, {QStringLiteral("dispatch"), expr});
+    if (!r || r->exitCode != 0) throw Failure{QStringLiteral("hyprctl dispatch failed")};
+}
+
+QJsonObject switchTo(qint64 workspace) {
+    if (workspace < 1 || workspace > SLOTS) throw Failure{QStringLiteral("workspace must be 1-%1").arg(SLOTS)};
+    dispatch(needSession(), QStringLiteral("hl.dsp.focus({workspace=\"%1\"})").arg(workspace));
+    return describe();
+}
+
+QJsonObject move(const QString &address, qint64 workspace, bool follow) {
+    if (workspace < 1 || workspace > SLOTS) throw Failure{QStringLiteral("workspace must be 1-%1").arg(SLOTS)};
+    static const QRegularExpression addr(QStringLiteral("^0x[0-9a-fA-F]+$"));
+    if (!addr.match(address).hasMatch()) throw Failure{QStringLiteral("invalid window address")};
+    const auto s = needSession();
+    // window="address:<addr>" is the selector: a bare address= field is silently ignored by Hyprland
+    dispatch(s, QStringLiteral("hl.dsp.window.move({workspace=\"%1\", follow=%2, window=\"address:%3\"})")
+                    .arg(workspace).arg(follow ? QStringLiteral("true") : QStringLiteral("false"), address));
+    return describe();
+}
+
+}  // namespace workspaces

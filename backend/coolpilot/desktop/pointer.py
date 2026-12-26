@@ -106,7 +106,7 @@ def _hypr_devices(uid: int, rundir: str) -> dict:
 
 
 def _hypr_input_path(uid: int) -> str:
-    return os.path.join(pwd.getpwuid(uid).pw_dir, ".config", "hypr", "input.lua")
+    return os.path.join(session.home(uid) or "", ".config", "hypr", "input.lua")
 
 
 def _hypr_saved(uid: int) -> dict:
@@ -179,7 +179,7 @@ def _sway_inputs(uid: int, rundir: str) -> dict:
 
 
 def _sway_config_path(uid: int) -> str:
-    return os.path.join(pwd.getpwuid(uid).pw_dir, ".config", "sway", "config")
+    return os.path.join(session.home(uid) or "", ".config", "sway", "config")
 
 
 def _sway_saved(uid: int) -> dict:

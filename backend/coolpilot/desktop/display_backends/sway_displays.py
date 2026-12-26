@@ -11,7 +11,7 @@ import pwd
 import re
 import shutil
 
-from .. import user_files
+from .. import session, user_files
 from . import DesktopSession, DisplayError, Traits
 
 TRAITS = Traits("Sway")
@@ -59,7 +59,7 @@ def read(s: DesktopSession) -> list[dict]:
 
 
 def _config_text(s: DesktopSession) -> tuple[str, str]:
-    path = os.path.join(pwd.getpwuid(s.uid).pw_dir, ".config", "sway", "config")
+    path = os.path.join(session.home(s.uid) or "", ".config", "sway", "config")
     # without a config of their own the user gets the system's: start from that, or they'd lose every shortcut
     for source in (path, SYSTEM_CONFIG):
         try:

@@ -13,7 +13,18 @@ import pwd
 import subprocess
 
 RUN_USER = os.environ.get("COOLPILOT_RUN_USER", "/run/user")
+HOME_OVERRIDE = os.environ.get("COOLPILOT_SESSION_HOME")   # tests: the home of every session user, so nothing reaches the real one
 UID_MIN = 1000
+
+
+def home(uid: int) -> str | None:
+    """The home folder of uid (COOLPILOT_SESSION_HOME replaces it, for tests)."""
+    if HOME_OVERRIDE:
+        return HOME_OVERRIDE
+    try:
+        return pwd.getpwuid(uid).pw_dir
+    except KeyError:
+        return None
 
 
 def sessions() -> list[tuple[int, str]]:
@@ -63,11 +74,13 @@ def run_as_user(uid: int, rundir: str, cmd: list[str], extra_env: dict | None = 
     of waiting for it to exit - there's nothing meaningful to capture, so this
     always returns None on success too."""
     try:
-        home = pwd.getpwuid(uid).pw_dir
         gid = pwd.getpwuid(uid).pw_gid
     except KeyError:
         return None
-    env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "HOME": home,
+    home_dir = home(uid)
+    if home_dir is None:
+        return None
+    env = {"PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"), "HOME": home_dir,
            "XDG_RUNTIME_DIR": rundir, "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rundir}/bus"}
     if extra_env:
         env.update(extra_env)

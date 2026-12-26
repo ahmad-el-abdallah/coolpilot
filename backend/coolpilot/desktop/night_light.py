@@ -90,11 +90,11 @@ def _wayland_display(rundir: str) -> str | None:
 
 
 def _conf_path(uid: int) -> str:
-    return os.path.join(pwd.getpwuid(uid).pw_dir, ".config", "hypr", "hyprsunset.conf")
+    return os.path.join(session.home(uid) or "", ".config", "hypr", "hyprsunset.conf")
 
 
 def _autostart_path(uid: int) -> str:
-    return os.path.join(pwd.getpwuid(uid).pw_dir, ".config", "hypr", "autostart.lua")
+    return os.path.join(session.home(uid) or "", ".config", "hypr", "autostart.lua")
 
 
 def _rewrite_block(text: str, begin: str, end: str, body: str | None) -> str:

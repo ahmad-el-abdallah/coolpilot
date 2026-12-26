@@ -17,6 +17,7 @@ DATA = tempfile.mkdtemp(prefix="coolpilot-contract-data-")
 DIAG = tempfile.mkdtemp(prefix="coolpilot-contract-diag-")
 BIN = tempfile.mkdtemp(prefix="coolpilot-contract-bin-")   # fake programs (nvidia-smi, docker, ...) go here, and this is the service's whole PATH
 RUN_USER = tempfile.mkdtemp(prefix="coolpilot-contract-run-")  # an empty /run/user: the service must never find the real desktop
+SESSION_HOME = tempfile.mkdtemp(prefix="coolpilot-contract-home-")  # the desktop user's home: the service never sees the real one (COOLPILOT_SESSION_HOME)
 SERVICE_LOGS = tempfile.mkdtemp(prefix="coolpilot-contract-service-")  # what each service printed; kept for the whole run
 LOGS = tempfile.mkdtemp(prefix="coolpilot-contract-logs-")  # what the fake programs were asked
 
@@ -136,7 +137,10 @@ def reset():
     os.replace(link, ROOT)
     if old:
         shutil.rmtree(old, ignore_errors=True)
-    for folder in (CONF, DIAG, BIN, LOGS):
+    for name in os.listdir(RUN_USER):   # logged-in sessions of the last test (the sockets of the services stay)
+        if name.isdigit():
+            shutil.rmtree(os.path.join(RUN_USER, name), ignore_errors=True)
+    for folder in (CONF, DIAG, BIN, LOGS, SESSION_HOME):
         for f in os.listdir(folder):
             if f != "token":
                 path = os.path.join(folder, f)
@@ -174,6 +178,33 @@ def fake_tool(name, answer="", code=0):
         f.write(f'#!/bin/sh\necho "$*" >> "{log}"\n[ -z {quoted} ] || printf \'%s\\n\' {quoted}\nexit {code}\n')
     os.chmod(path, 0o755)
     return log
+
+
+def fake_script(name, body):
+    """Like fake_tool, but with a shell `body` that decides the answer from "$@" (`case "$*" in ... esac`). The arguments are logged first.
+    Only shell built-ins: the service's PATH holds nothing else."""
+    log = os.path.join(LOGS, name + ".log")
+    path = os.path.join(BIN, name)
+    with open(path, "w") as f:
+        f.write(f'#!/bin/sh\necho "$*" >> "{log}"\n{body}\n')
+    os.chmod(path, 0o755)
+    return log
+
+
+def add_session(hypr=True):
+    """A logged-in user with a session bus (the test's own user: the service isn't root here). With hypr: a running Hyprland
+    (the lock file names a process that is alive, this one). Returns (uid, runtime dir, signature)."""
+    uid = os.getuid()
+    rundir = os.path.join(RUN_USER, str(uid))
+    os.makedirs(rundir, exist_ok=True)
+    open(os.path.join(rundir, "bus"), "w").close()
+    sig = "sig1_1700000000"
+    if hypr:
+        d = os.path.join(rundir, "hypr", sig)
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "hyprland.lock"), "w") as f:
+            f.write(f"{os.getpid()}\nwayland-1\n")
+    return uid, rundir, sig
 
 
 def tool_calls(name):
