@@ -63,7 +63,7 @@ COOLPILOT_CONTRACT_CMD="/path/to/coolpilot-service" COOLPILOT_CONTRACT_APPLY_CMD
 
 ```bash
 cmake -S service -B service/build && cmake --build service/build          # Qt 6.4+ (Core, Network, Test for ctest) and sqlite3
-(cd service/build && ctest)                                              # the alert rules (service/tests/watcher_test.cpp)
+(cd service/build && ctest)                                              # the alert rules (tests/watcher_test.cpp) and the display arithmetic (tests/layout_test.cpp)
 cd backend && B=$PWD/../service/build/coolpilotd COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD=$B COOLPILOT_CONTRACT_APPLY_CMD="$B --apply" uv run pytest contract
 ```
 
@@ -307,7 +307,7 @@ service/            C++ (Qt Core + Network) service, rewrite phase 2, not instal
                     JSON lines), api.* (the calls), sysfs.*, config.* (config.json), settings.* (whitelist), sensors.cpp, gpu.cpp, fans.cpp, keyboard.cpp, hardware.h,
                     tuning.h with profiles.cpp, fanmode.cpp, stability.cpp, chargelimit.cpp, backup.cpp; session.* (desktop sessions, night light setup, alert settings and recording, device name);
                     userfiles.* (files in the user's home), pointer.cpp (pointer speed), nightlight.cpp (night light), blackbox.* + sqlite.* (recorder, history, crash events), crashdiag.* (crash history, crash tests), watcher.* (alert rules, tested by tests/watcher_test.cpp),
-                    processes.*, system.* (/api/system, /api/status), report.cpp (repair report), tools.* (run journalctl, dmesg...)
+                    displaylayout.* (the display arithmetic, tested by tests/layout_test.cpp against tests/golden/layout.json), processes.*, system.* (/api/system, /api/status), report.cpp (repair report), tools.* (run journalctl, dmesg...)
 wipe/               C++ (Qt Core) helper for the Wipe files page, with its own README
 bar/                C++ (Qt Core) `coolpilot bar` for status bars: src/main.cpp, tests/compare.py (same output as the Python one)
 window/             the CoolPilot window in Qt Quick (work in progress, runs from its build folder): src/ (client.* asks the service, poller.* asks one address again and again for the pages, dashboard.* is the Dashboard's data, theme.* follows Omarchy), src/qml/ (one file per page and component; SettingsStore.qml, SettingControl.qml, ValueSlider.qml, FanCurve.qml, SearchPalette.qml, Select.qml, TimeField.qml, ColorPicker.qml, DisplayArrangement.qml + DisplayPlacement.js are shared; files.* reads text files, saves into Downloads and writes the PDF of the repair report; LineChart.qml + Chart.js draw the History charts; Report.js builds the report's HTML; Confirm.qml is the yes/no sheet; WipeText.js, Docker.js and Processes.js hold the words and sums of those pages, so QtQuickTest can run them), tests/ (smoke.py, run-qml.sh, fixtures/)

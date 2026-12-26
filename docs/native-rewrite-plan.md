@@ -311,7 +311,11 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       **Found on Qt 6.4.2 (Debian 12 container): `QProcess::startDetached` does not run the child modifier** (it does on 6.12), so a program started that way
       would have run as root in the user's session. `session::startAsUser` uses a normal `start()` that is left running (the object goes when the program ends);
       `start()` runs the modifier on 6.4.2 (tried). The whole `service/` also builds on Qt 6.4.2 and its ctest passes there; the contract suite was run on Qt 6.12 only.
-      **Left:** Displays (five backends, the 15 s keep-or-undo timer, the 3 s plug watcher), desktop GPU, alert
+      **Displays, step 1 of 4 is done: `service/src/displaylayout.*`**, the whole of `display_layout.py` as a pure class (lists in Python's order, `nearbyint` for
+      `round`, the same words for every `LayoutError`), and `service/tests/layout_test.cpp` (ctest "layout"), which compares it with **1,000 cases Python answered**
+      (`service/tests/golden/layout.json`, made by `service/tests/make_layout_golden.py`, seeded: running it again gives the same file; cases that depend on set order
+      are left out). Checked that it can fail: changing one constant in `shared()` fails it.
+      **Left:** Displays (steps 2 to 4) (five backends, the 15 s keep-or-undo timer, the 3 s plug watcher), desktop GPU, alert
       delivery and `/api/alerts/test`; `/api/monitors/identify` starts a GTK window today: decide whether the service starts it or the window does (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.
 - [ ] Spend less: remember where the sensors are instead of searching every 2 s, and wait for kernel events (udev, inotify) instead of
