@@ -134,6 +134,7 @@ def service_environment(port):
         "COOLPILOT_DIST": os.path.join(faketree.ROOT, "dist"),
         "COOLPILOT_BLACKBOX_INTERVAL": os.environ.get("COOLPILOT_BLACKBOX_INTERVAL", "3600"),
         "COOLPILOT_CHARGE_CHECK_INTERVAL": "0.2",
+        "COOLPILOT_DISPLAY_WATCH_INTERVAL": "3600",   # test_monitors_plug.py looks at it often; nobody else wants the arrangement changed under them
     }
     if "PYTHONPATH" in os.environ:
         env["PYTHONPATH"] = os.environ["PYTHONPATH"]

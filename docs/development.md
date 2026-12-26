@@ -52,6 +52,7 @@ COOLPILOT_CONTRACT_CMD="/path/to/coolpilot-service" COOLPILOT_CONTRACT_APPLY_CMD
   with `hypr=True` a running Hyprland. Its programs (`hyprctl`, `swaymsg`, `gsettings`, `xinput`, `pgrep`...) are `fake_script(name, shell)` scripts that log
   their arguments (`tool_calls(name)`). The service's environment is built from nothing (`test_session_isolation.py` checks that no desktop variable gets in),
   and `COOLPILOT_SESSION_HOME` keeps every file the service writes for the user inside a temporary folder.
+- **A fake Hyprland that keeps its state** (`faketree.fake_hyprland()`): a laptop screen and an external one; `hyprctl` answers from a file and `reload` re-reads `monitors.lua` (or the older `hyprland.conf`) like the real one, with its quirks. `hypr_plug(name, plugged)` unplugs and replugs a monitor, `hypr_read()` / `hypr_write()` look at and change the state. The Displays tests use short waits (`SERVICE_ENV`), and `test_monitors_plug.py` a 0.2 s watcher.
 - **TCP only:** the token and Host tests (`test_security_tcp.py`). The caller check of the socket has its own file (`test_security_socket.py`).
 - **A test file can change the service's environment** with `SERVICE_ENV = {...}` (the recorder and alert tests use a 0.1 s interval).
 - **Left out on purpose:** Vibe, Omo Agent, Wipe files and the user's files (phase 3 moves them into the window, the C++ service won't serve
@@ -90,6 +91,9 @@ C++ service passes it. The token and Host tests (`test_security_tcp.py`) are ski
 | `COOLPILOT_DIST` * | `frontend/dist` | the built UI the service serves |
 | `COOLPILOT_BLACKBOX_INTERVAL` * | `2` | seconds between recorder readings |
 | `COOLPILOT_CHARGE_CHECK_INTERVAL` * | `30` | seconds between looks at the battery for "charge once" |
+| `COOLPILOT_DISPLAY_CONFIRM_SECONDS` * | `15` | how long a display change waits to be kept before it is undone |
+| `COOLPILOT_DISPLAY_SETTLE_SECONDS` * | `4` | how long a desktop gets to switch to a new arrangement before it is put back |
+| `COOLPILOT_DISPLAY_WATCH_INTERVAL` * | `3` | seconds between looks for a monitor plugged in or out (the contract suite sets 3600 so nothing changes under a test) |
 | `COOLPILOT_SESSION_HOME` * | the user's own home | the home folder of every desktop session user: where `~/.config/hypr/input.lua`, `hyprsunset.conf` and the like are read and written. Tests set it so nothing reaches the real home |
 | `COOLPILOT_X11_CONF` | `/etc/X11/xorg.conf.d/91-coolpilot-pointer.conf` | where the X11 pointer speed is saved (tests) |
 | `COOLPILOT_USER` | `$SUDO_USER`, else the user running it | the desktop user the service works for; the C++ service answers only this user and root |
@@ -307,7 +311,7 @@ service/            C++ (Qt Core + Network) service, rewrite phase 2, not instal
                     JSON lines), api.* (the calls), sysfs.*, config.* (config.json), settings.* (whitelist), sensors.cpp, gpu.cpp, fans.cpp, keyboard.cpp, hardware.h,
                     tuning.h with profiles.cpp, fanmode.cpp, stability.cpp, chargelimit.cpp, backup.cpp; session.* (desktop sessions, night light setup, alert settings and recording, device name);
                     userfiles.* (files in the user's home), pointer.cpp (pointer speed), nightlight.cpp (night light), blackbox.* + sqlite.* (recorder, history, crash events), crashdiag.* (crash history, crash tests), watcher.* (alert rules, tested by tests/watcher_test.cpp),
-                    displaylayout.* (the display arithmetic, tested by tests/layout_test.cpp against tests/golden/layout.json), processes.*, system.* (/api/system, /api/status), report.cpp (repair report), tools.* (run journalctl, dmesg...)
+                    displaylayout.* (the display arithmetic, tested by tests/layout_test.cpp against tests/golden/layout.json), monitors.* + displaybackends.* + hyprlanddisplays.cpp (the Displays page: keep or undo, remembered layouts, the plug watcher, Hyprland), processes.*, system.* (/api/system, /api/status), report.cpp (repair report), tools.* (run journalctl, dmesg...)
 wipe/               C++ (Qt Core) helper for the Wipe files page, with its own README
 bar/                C++ (Qt Core) `coolpilot bar` for status bars: src/main.cpp, tests/compare.py (same output as the Python one)
 window/             the CoolPilot window in Qt Quick (work in progress, runs from its build folder): src/ (client.* asks the service, poller.* asks one address again and again for the pages, dashboard.* is the Dashboard's data, theme.* follows Omarchy), src/qml/ (one file per page and component; SettingsStore.qml, SettingControl.qml, ValueSlider.qml, FanCurve.qml, SearchPalette.qml, Select.qml, TimeField.qml, ColorPicker.qml, DisplayArrangement.qml + DisplayPlacement.js are shared; files.* reads text files, saves into Downloads and writes the PDF of the repair report; LineChart.qml + Chart.js draw the History charts; Report.js builds the report's HTML; Confirm.qml is the yes/no sheet; WipeText.js, Docker.js and Processes.js hold the words and sums of those pages, so QtQuickTest can run them), tests/ (smoke.py, run-qml.sh, fixtures/)

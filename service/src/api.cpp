@@ -4,6 +4,7 @@
 #include "config.h"
 #include "crashdiag.h"
 #include "hardware.h"
+#include "monitors.h"
 #include "processes.h"
 #include "pyformat.h"
 #include "session.h"
@@ -400,6 +401,25 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
                 if (!py::floatFromValue(body["value"], &v, &why)) return error(why);
                 return ok(pointer::set(seg[3], v));
             }
+        }
+
+        // ---- displays
+        if (area == QLatin1String("monitors")) {
+            if (seg.size() == 3) return is("GET") ? ok(monitors::describe()) : wrong();
+            if (seg.size() == 4 && !is("POST") && (seg[3] == QLatin1String("arrange") || seg[3] == QLatin1String("project") || seg[3] == QLatin1String("keep") ||
+                                                  seg[3] == QLatin1String("revert") || seg[3] == QLatin1String("identify")))
+                return wrong();
+            if (seg.size() == 4 && seg[3] == QLatin1String("arrange")) {
+                const QJsonObject body = objectBody(rawBody);
+                return ok(monitors::arrange(body.contains(QStringLiteral("monitors")) ? body["monitors"] : QJsonValue(QJsonArray()), py::truthy(body["confirm"])));
+            }
+            if (seg.size() == 4 && seg[3] == QLatin1String("project")) {
+                const QJsonObject body = objectBody(rawBody);
+                return ok(monitors::project(body.contains(QStringLiteral("mode")) ? py::str(body["mode"]) : QString(), body["name"], py::truthy(body["confirm"])));
+            }
+            if (seg.size() == 4 && seg[3] == QLatin1String("keep")) return ok(monitors::keep());
+            if (seg.size() == 4 && seg[3] == QLatin1String("revert")) return ok(monitors::revert());
+            if (seg.size() == 4 && seg[3] == QLatin1String("identify")) return error(QStringLiteral("the numbers on the displays are not available yet"));
         }
 
         // ---- workspaces (Hyprland only)

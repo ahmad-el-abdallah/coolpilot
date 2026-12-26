@@ -3,6 +3,7 @@
 #include "blackbox.h"
 #include "config.h"
 #include "crashdiag.h"
+#include "monitors.h"
 #include "tuning.h"
 #include <QJsonDocument>
 #include "server.h"
@@ -84,6 +85,9 @@ int main(int argc, char **argv) {
     const double blackboxEvery = env("COOLPILOT_BLACKBOX_INTERVAL", QStringLiteral("2")).toDouble(&blackboxOk);
     blackbox::configure(env("COOLPILOT_DATA_DIR", QStringLiteral("/var/lib/coolpilot")), blackboxOk && blackboxEvery > 0 ? blackboxEvery : 2);
     blackbox::start();
+    bool watchOk = false;
+    const double watchEvery = env("COOLPILOT_DISPLAY_WATCH_INTERVAL", QStringLiteral("3")).toDouble(&watchOk);
+    monitors::startWatcher(watchOk && watchEvery > 0 ? watchEvery : 3);   // puts the display arrangement back when a monitor is plugged in or out
     std::fprintf(stderr, "coolpilotd %s listening\n", SERVICE_VERSION);
     const int code = app.exec();
     blackbox::markCleanShutdown();  // stopped by the init system (or Ctrl+C): this boot ended cleanly

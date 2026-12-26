@@ -6,6 +6,7 @@ Nothing here imports the service. The tree mirrors the ASUS TUF A15 the program 
 import json
 import os
 import shutil
+import sys
 import tempfile
 
 _BASE = tempfile.mkdtemp(prefix="coolpilot-contract-sysfs-")
@@ -215,3 +216,117 @@ def tool_calls(name):
             return f.read().splitlines()
     except OSError:
         return []
+
+
+MODES = ["1920x1080@60.00Hz", "1920x1080@74.97Hz", "1280x720@60.00Hz"]
+HYPR_STATE = os.path.join(LOGS, "hypr-state.json")
+
+# A Hyprland that keeps what it was told: hyprctl reads its state from a file and `reload` re-reads monitors.lua like the real one (with its quirks:
+# mirrorOf is the other monitor's *number*, a mirror that can't work stays a plain monitor, a config error shows once the block is there).
+_HYPRCTL = '''#!{python} -I
+import json, re, sys
+STATE, HOME = {state!r}, {home!r}
+with open({log!r}, "a") as f:
+    f.write(" ".join(sys.argv[1:]) + "\\n")
+with open(STATE) as f:
+    st = json.load(f)
+path = HOME + "/.config/hypr/monitors.lua"
+def mode(text):
+    m = re.match(r"(\\d+)x(\\d+)@([\\d.]+)", text)
+    return int(m.group(1)), int(m.group(2)), float(m.group(3))
+args = sys.argv[1:]
+if args == ["-j", "monitors", "all"]:
+    print(json.dumps(st["monitors"]))
+elif args == ["configerrors"]:
+    try:
+        text = open(path).read()
+    except OSError:
+        text = ""
+    print(st["error"] if "COOLPILOT" in text else "")
+elif args == ["reload"]:
+    try:
+        text = open(path).read()
+    except OSError:
+        text = ""
+    for m in st["monitors"]:
+        m["mirrorOf"] = "none"
+    rules = [dict(re.findall(r'(\\w+) = "?([^",]+?)"?(?:,| $)', line)) for line in re.findall(r"^hl\\.monitor\\(\\{{(.*)\\}}\\)$", text, re.MULTILINE)]
+    try:
+        conf = open(HOME + "/.config/hypr/hyprland.conf").read()
+    except OSError:
+        conf = ""
+    for line in re.findall(r"^monitor = (.*)$", conf, re.MULTILINE):   # the older config, where the block is
+        f = [p.strip() for p in line.split(",")]
+        if f[1:] == ["disable"]:
+            rules.append({{"output": f[0], "disabled": "true"}})
+        else:
+            rule = {{"output": f[0], "disabled": "false", "mode": f[1], "position": f[2], "scale": f[3], "transform": f[5]}}
+            if "mirror" in f[6:]:
+                rule["mirror"] = f[f.index("mirror") + 1]
+            rules.append(rule)
+    for rule in rules:
+        m = next((m for m in st["monitors"] if m["name"] == rule["output"]), None)
+        if m is None:
+            continue
+        if "disabled" in rule:
+            m["disabled"] = rule["disabled"] == "true"
+        if m["disabled"]:
+            continue
+        w, h, rate = mode(rule["mode"])
+        x, y = re.match(r"(-?\\d+)x(-?\\d+)", rule["position"]).groups()
+        m.update(width=w, height=h, refreshRate=rate, x=int(x), y=int(y), scale=float(rule["scale"]), transform=int(rule["transform"]))
+        if "mirror" in rule and st["mirroring"]:
+            m["mirrorOf"] = str(next(o["id"] for o in st["monitors"] if o["name"] == rule["mirror"]))
+    with open(STATE, "w") as f:
+        json.dump(st, f)
+else:
+    sys.exit(1)
+'''
+
+
+def _hypr_monitor(number, name, make, model, x):
+    return {"id": number, "name": name, "description": f"{make} {model}", "make": make, "model": model, "width": 1920, "height": 1080,
+            "refreshRate": 60.001, "x": x, "y": 0, "scale": 1.25, "transform": 0, "focused": number == 0, "disabled": False,
+            "mirrorOf": "none", "availableModes": MODES}
+
+
+def hypr_write(state):
+    tmp = HYPR_STATE + ".part"
+    with open(tmp, "w") as f:
+        json.dump(state, f)
+    os.replace(tmp, HYPR_STATE)
+
+
+def hypr_read():
+    with open(HYPR_STATE) as f:
+        return json.load(f)
+
+
+def fake_hyprland():
+    """A logged-in Hyprland on a laptop screen (eDP-1) and an external one (HDMI-A-1), both on. Returns its state: {"monitors", "error", "mirroring"}.
+    `hypr_plug` unplugs and replugs; `hypr_write` sets the state; `tool_calls("hyprctl")` is what it was asked."""
+    add_session()
+    state = {"monitors": [_hypr_monitor(0, "HDMI-A-1", "WBT", "GOB24FHD75IPS", 0), _hypr_monitor(1, "eDP-1", "AU Optronics", "B156", 1536)],
+             "error": "", "mirroring": True, "unplugged": []}
+    hypr_write(state)
+    path = os.path.join(BIN, "hyprctl")
+    with open(path, "w") as f:
+        f.write(_HYPRCTL.format(python=sys.executable, state=HYPR_STATE, home=SESSION_HOME, log=os.path.join(LOGS, "hyprctl.log")))
+    os.chmod(path, 0o755)
+    return state
+
+
+def hypr_plug(name, plugged):
+    """Unplug a monitor of the fake Hyprland, or put it back as it was when it went."""
+    state = hypr_read()
+    if plugged:
+        state["monitors"] += [m for m in state["unplugged"] if m["name"] == name]
+        state["unplugged"] = [m for m in state["unplugged"] if m["name"] != name]
+    else:
+        state["unplugged"] += [m for m in state["monitors"] if m["name"] == name]
+        state["monitors"] = [m for m in state["monitors"] if m["name"] != name]
+    hypr_write(state)
+
+
+def hypr_monitor(name):
+    return next(m for m in hypr_read()["monitors"] if m["name"] == name)

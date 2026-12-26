@@ -26,9 +26,20 @@ from . import display_backends, display_layout, session
 from .display_backends import DisplayError
 from .display_layout import LayoutError
 
-CONFIRM_SECONDS = 15
-SETTLE_SECONDS = 4.0   # how long a desktop gets to switch modes
-WATCH_SECONDS = 3.0
+
+
+def _seconds(name: str, default: float) -> float:
+    """COOLPILOT_DISPLAY_* replace the waits, for the tests (a real run never sets them)."""
+    try:
+        value = float(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return value if value >= 0 else default
+
+
+CONFIRM_SECONDS = _seconds("COOLPILOT_DISPLAY_CONFIRM_SECONDS", 15)
+SETTLE_SECONDS = _seconds("COOLPILOT_DISPLAY_SETTLE_SECONDS", 4.0)   # how long a desktop gets to switch modes
+WATCH_SECONDS = max(0.05, _seconds("COOLPILOT_DISPLAY_WATCH_INTERVAL", 3.0))
 MAX_SAVED = 20
 IDENTIFY_SECONDS = 3
 MIN_SCALE, MAX_SCALE = 0.5, 5.0

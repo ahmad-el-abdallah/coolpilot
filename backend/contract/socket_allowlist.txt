@@ -46,3 +46,5 @@ test_workspaces.py
 test_session_isolation.py
 test_pointer.py
 test_night_light.py
+test_monitors.py
+test_monitors_plug.py
