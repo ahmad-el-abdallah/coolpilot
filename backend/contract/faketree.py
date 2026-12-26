@@ -199,6 +199,7 @@ def add_session(hypr=True):
     os.makedirs(rundir, exist_ok=True)
     open(os.path.join(rundir, "bus"), "w").close()
     sig = "sig1_1700000000"
+    open(os.path.join(rundir, "wayland-1"), "w").close()   # the compositor's socket (a plain file here: only its name is looked at)
     if hypr:
         d = os.path.join(rundir, "hypr", sig)
         os.makedirs(d, exist_ok=True)

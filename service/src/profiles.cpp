@@ -3,6 +3,7 @@
 #include "config.h"
 #include "hardware.h"
 #include "pyformat.h"
+#include "session.h"
 #include "settings.h"
 #include "sysfs.h"
 
@@ -339,6 +340,7 @@ QJsonObject applyBoot(bool reapply) {
     }
     merge(results, fanMode::enforce());
     merge(results, keyboard::enforce());
+    merge(results, nightLight::enforce());
     merge(results, chargeLimit::enforceBootLimit());
     return results;
 }

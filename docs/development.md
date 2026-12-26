@@ -55,7 +55,7 @@ COOLPILOT_CONTRACT_CMD="/path/to/coolpilot-service" COOLPILOT_CONTRACT_APPLY_CMD
 - **TCP only:** the token and Host tests (`test_security_tcp.py`). The caller check of the socket has its own file (`test_security_socket.py`).
 - **A test file can change the service's environment** with `SERVICE_ENV = {...}` (the recorder and alert tests use a 0.1 s interval).
 - **Left out on purpose:** Vibe, Omo Agent, Wipe files and the user's files (phase 3 moves them into the window, the C++ service won't serve
-  them); everything that needs a desktop session (monitors, night light, desktop GPU, alert delivery): phase 2e (pointer speed and workspaces are done), with a fake
+  them); everything that needs a desktop session (monitors, desktop GPU, alert delivery): phase 2e (pointer speed, workspaces and night light are done), with a fake
   compositor; what Docker answers (containers, logs, exec, limits): phase 2f, with a fake Engine socket. (Crashed sessions and history
   over time are covered since 2d, the 24-hour timeout of "charge to 100% once" since 2c, both as contract tests.)
 
@@ -306,7 +306,7 @@ There are two dialogs on purpose: `EscapeModal` closes with Esc, `Modal` does no
 service/            C++ (Qt Core + Network) service, rewrite phase 2, not installed yet: src/main.cpp (env, socket, signals), server.* (socket, caller check,
                     JSON lines), api.* (the calls), sysfs.*, config.* (config.json), settings.* (whitelist), sensors.cpp, gpu.cpp, fans.cpp, keyboard.cpp, hardware.h,
                     tuning.h with profiles.cpp, fanmode.cpp, stability.cpp, chargelimit.cpp, backup.cpp; session.* (desktop sessions, night light setup, alert settings and recording, device name);
-                    userfiles.* (files in the user's home), pointer.cpp (pointer speed), blackbox.* + sqlite.* (recorder, history, crash events), crashdiag.* (crash history, crash tests), watcher.* (alert rules, tested by tests/watcher_test.cpp),
+                    userfiles.* (files in the user's home), pointer.cpp (pointer speed), nightlight.cpp (night light), blackbox.* + sqlite.* (recorder, history, crash events), crashdiag.* (crash history, crash tests), watcher.* (alert rules, tested by tests/watcher_test.cpp),
                     processes.*, system.* (/api/system, /api/status), report.cpp (repair report), tools.* (run journalctl, dmesg...)
 wipe/               C++ (Qt Core) helper for the Wipe files page, with its own README
 bar/                C++ (Qt Core) `coolpilot bar` for status bars: src/main.cpp, tests/compare.py (same output as the Python one)

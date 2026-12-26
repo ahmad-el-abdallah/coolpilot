@@ -195,11 +195,7 @@ def _write_conf(uid: int, cfg: dict) -> bool:
     restarts it in that case, since otherwise the *old* profiles keep auto-
     firing at their own scheduled times regardless of what's pushed live."""
     path = _conf_path(uid)
-    try:
-        with open(path) as f:
-            text = f.read()
-    except OSError:
-        text = ""
+    text = user_files.read(path, uid) or ""
     pattern = re.compile(re.escape(CONF_BEGIN) + r".*?" + re.escape(CONF_END) + r"\n?", re.DOTALL)
     own_match = pattern.search(text)
     before, after = (text[:own_match.start()], text[own_match.end():]) if own_match else (text, "")
@@ -226,11 +222,7 @@ def _write_autostart(uid: int, enabled: bool) -> None:
     before any desktop session exists, so it can never reach a session that
     hasn't started yet."""
     path = _autostart_path(uid)
-    try:
-        with open(path) as f:
-            text = f.read()
-    except OSError:
-        text = ""
+    text = user_files.read(path, uid) or ""
     body = 'o.launch_on_start("hyprsunset")\n' if enabled else None
     new_text = _rewrite_block(text, AUTOSTART_BEGIN, AUTOSTART_END, body)
     if new_text == text:

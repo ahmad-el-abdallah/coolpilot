@@ -24,6 +24,8 @@ struct Run {
 };
 // Runs `cmd` (program and arguments, no shell) inside uid's session: its runtime dir and D-Bus bus, `extraEnv` ("NAME=value") added, with
 // the user's own rights when this runs as root (no extra groups). None when it can't start or takes longer than the timeout (killed then).
+// The same, but the program is left running by itself (a new session, nothing to wait for or read); false when it can't be started
+bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv = {});
 std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv = {}, int timeoutMs = 5000);
 // hyprctl inside the user's Hyprland session; None when there is no Hyprland instance in `rundir` or hyprctl can't run
 std::optional<Run> hyprctl(uint uid, const QString &rundir, const QStringList &args);
@@ -42,6 +44,11 @@ namespace nightLight {
 QJsonObject checkSaved(const QJsonValue &saved);
 // Save it, and switch to it when there is a desktop to switch
 QJsonObject restore(const QJsonObject &cfg);
+QJsonObject describe();
+// Switch to `mode` with the values of `over` that are set (a null counts as not set); throws Failure
+QJsonObject setMode(const QString &mode, const QJsonObject &over, bool save = true);
+// At boot and after sleep: put the saved setup back (nothing when it is off)
+QJsonObject enforce();
 }  // namespace nightLight
 
 namespace alerts {

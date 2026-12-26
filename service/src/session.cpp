@@ -13,6 +13,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QElapsedTimer>
+#include <functional>
 #include <QStandardPaths>
 #include <QFileInfo>
 #include <QHash>
@@ -79,6 +80,43 @@ QString home(uint uid) {
     return pw ? QString::fromLocal8Bit(pw->pw_dir) : QString();
 }
 
+// The environment a program of uid's session gets: built, not inherited (the service's own, a unit's or root's, isn't the user's)
+static QProcessEnvironment sessionEnvironment(const QString &homeDir, const QString &rundir, const QStringList &extraEnv) {
+    QProcessEnvironment env;
+    env.insert(QStringLiteral("PATH"), qEnvironmentVariable("PATH", QStringLiteral("/usr/local/bin:/usr/bin:/bin")));
+    env.insert(QStringLiteral("HOME"), homeDir);
+    env.insert(QStringLiteral("XDG_RUNTIME_DIR"), rundir);
+    env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"), QStringLiteral("unix:path=%1/bus").arg(rundir));
+    for (const QString &kv : extraEnv) env.insert(kv.section(QLatin1Char('='), 0, 0), kv.section(QLatin1Char('='), 1));
+    return env;
+}
+
+// In the child, before exec: leave root's groups first, then the group, then the user (after setuid there is no right to change either)
+static std::function<void()> dropToUser(uint uid, gid_t gid) {
+    if (::geteuid() != 0 || uid == 0) return {};
+    return [uid, gid]() {
+        if (::setgroups(0, nullptr) != 0 || ::setgid(gid) != 0 || ::setuid(uid) != 0) ::_exit(126);
+    };
+}
+
+bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv) {
+    if (cmd.isEmpty()) return false;
+    const passwd *pw = ::getpwuid(uid);
+    const QString homeDir = home(uid);
+    if (!pw || homeDir.isEmpty()) return false;
+    const QString program = QStandardPaths::findExecutable(cmd.first());
+    if (program.isEmpty()) return false;
+    QProcess p;
+    p.setProgram(program);
+    p.setArguments(cmd.mid(1));
+    p.setProcessEnvironment(sessionEnvironment(homeDir, rundir, extraEnv));
+    p.setStandardInputFile(QProcess::nullDevice());
+    p.setStandardOutputFile(QProcess::nullDevice());
+    p.setStandardErrorFile(QProcess::nullDevice());
+    if (const auto drop = dropToUser(uid, pw->pw_gid)) p.setChildProcessModifier(drop);
+    return p.startDetached();
+}
+
 std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv, int timeoutMs) {
     if (cmd.isEmpty()) return std::nullopt;
     const passwd *pw = ::getpwuid(uid);
@@ -87,24 +125,11 @@ std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList 
     const gid_t gid = pw->pw_gid;
     const QString program = QStandardPaths::findExecutable(cmd.first());
     if (program.isEmpty()) return std::nullopt;
-    // the environment is built, not inherited: the service's own (a unit's, root's) isn't the user's
-    QProcessEnvironment env;
-    const QString path = qEnvironmentVariable("PATH", QStringLiteral("/usr/local/bin:/usr/bin:/bin"));
-    env.insert(QStringLiteral("PATH"), path);
-    env.insert(QStringLiteral("HOME"), homeDir);
-    env.insert(QStringLiteral("XDG_RUNTIME_DIR"), rundir);
-    env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"), QStringLiteral("unix:path=%1/bus").arg(rundir));
-    for (const QString &kv : extraEnv) env.insert(kv.section(QLatin1Char('='), 0, 0), kv.section(QLatin1Char('='), 1));
     QProcess p;
-    p.setProcessEnvironment(env);
+    p.setProcessEnvironment(sessionEnvironment(homeDir, rundir, extraEnv));
     p.setStandardInputFile(QProcess::nullDevice());
     p.setProcessChannelMode(QProcess::SeparateChannels);
-    if (::geteuid() == 0 && uid != 0) {
-        // in the child, before exec: leave root's groups first, then the group, then the user (the order matters: after setuid there is no right to change either)
-        p.setChildProcessModifier([uid, gid]() {
-            if (::setgroups(0, nullptr) != 0 || ::setgid(gid) != 0 || ::setuid(uid) != 0) ::_exit(126);
-        });
-    }
+    if (const auto drop = dropToUser(uid, gid)) p.setChildProcessModifier(drop);
     p.start(program, cmd.mid(1));
     if (!p.waitForStarted(timeoutMs)) return std::nullopt;
     QByteArray out;
@@ -131,43 +156,6 @@ std::optional<Run> hyprctl(uint uid, const QString &rundir, const QStringList &a
 }
 
 }  // namespace session
-
-namespace nightLight {
-
-static const QStringList MODES{"off", "permanent", "schedule"};
-
-static QJsonObject defaults() {
-    return {{"mode", "off"}, {"permanent_temp", 4000}, {"day_temp", 6500}, {"day_time", "07:00"}, {"night_temp", 4000}, {"night_time", "20:00"}};
-}
-
-QJsonObject checkSaved(const QJsonValue &saved) {
-    if (!saved.isObject()) throw Failure{QStringLiteral("the night light setup is malformed")};
-    const QJsonObject in = saved.toObject(), def = defaults();
-    QJsonObject cfg;
-    for (auto it = def.begin(); it != def.end(); ++it) cfg[it.key()] = in.contains(it.key()) ? in[it.key()] : it.value();
-    const QString mode = cfg["mode"].toString();
-    if (!cfg["mode"].isString() || !MODES.contains(mode)) throw Failure{QStringLiteral("mode must be one of ('off', 'permanent', 'schedule')")};
-    for (const char *k : {"permanent_temp", "day_temp", "night_temp"}) {
-        qint64 t = 0;
-        if (!py::wholeNumber(cfg[QLatin1String(k)], &t) || t < 1000 || t > 6500) throw Failure{QStringLiteral("%1 must be between 1000 and 6500").arg(QLatin1String(k))};
-    }
-    static const QRegularExpression time(QStringLiteral("^([01]\\d|2[0-3]):[0-5]\\d$"));
-    for (const char *k : {"day_time", "night_time"})
-        if (!cfg[QLatin1String(k)].isString() || !time.match(cfg[QLatin1String(k)].toString()).hasMatch()) throw Failure{QStringLiteral("%1 must be HH:MM").arg(QLatin1String(k))};
-    if (mode == QLatin1String("schedule") && cfg["day_time"] == cfg["night_time"]) throw Failure{QStringLiteral("day and night times can't be the same")};
-    return cfg;
-}
-
-QJsonObject restore(const QJsonObject &cfg) {
-    const QString was = config::get()["nightlight"].toObject().value(QStringLiteral("mode")).toString(QStringLiteral("off"));
-    config::update({{"nightlight", cfg}});
-    if (cfg["mode"].toString() == QLatin1String("off") && was == QLatin1String("off")) return {};
-    if (!session::findHyprland()) return {{"nightlight", "skipped: no Hyprland session"}};
-    // switching it on a running desktop is the part that works inside the user's session: phase 2e
-    return {{"nightlight", "error: this service can't switch the night light yet"}};
-}
-
-}  // namespace nightLight
 
 namespace alerts {
 

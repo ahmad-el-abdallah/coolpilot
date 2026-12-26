@@ -374,6 +374,14 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
             return ok(QJsonObject{{"boots", crashdiag::crashHistory()}, {"now", static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0}});
         }
 
+        // ---- night light (Hyprland only)
+        if (seg.size() == 3 && area == QLatin1String("nightlight")) {
+            if (is("GET")) return ok(nightLight::describe());
+            if (!is("POST")) return wrong();
+            const QJsonObject body = objectBody(rawBody);
+            return ok(nightLight::setMode(py::str(body["mode"]), body));
+        }
+
         // ---- pointer speed
         if (area == QLatin1String("pointer")) {
             if (seg.size() == 3) return is("GET") ? ok(pointer::describe()) : wrong();

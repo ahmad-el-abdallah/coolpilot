@@ -1,6 +1,6 @@
 # Plan: CoolPilot in C++ and Qt Quick
 
-**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is half done: workspaces and pointer speed (PR #3, draft, branch `qt-window`). Next: the rest of 2e (night light, Displays, desktop GPU, alerts), then 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py`, `processes.py` and the `desktop/` files (`session.home`, `user_files`): nothing changes until the new variables are set, so it isn't urgent.** Update the status of each phase here as it is done, and delete this file
+**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is half done: workspaces and pointer speed (PR #3, draft, branch `qt-window`). Next: the rest of 2e (Displays, desktop GPU, alerts), then 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py`, `processes.py` and the `desktop/` files (`session.home`, `user_files`): nothing changes until the new variables are set, so it isn't urgent.** Update the status of each phase here as it is done, and delete this file
 when the last one is: by then the other docs describe the result.
 
 **Goal:** the same CoolPilot, using as little of the laptop as possible. React, Flask, Python and WebKitGTK go; C++20 and Qt 6
@@ -276,7 +276,7 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       waits meanwhile; the answer for each finished boot is remembered, so only the first History visit is slow. The recorder writes with
       `synchronous=FULL` on the same thread (milliseconds). Both go to a worker with "spend less". A bad date line in a crash test log
       is skipped by the report (Python answered 400).
-- [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU, alert delivery. **In progress (2 of 6 done).**
+- [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU, alert delivery. **In progress (3 of 6 done).**
       **Done:** the fake desktop session in the contract suite (`faketree.add_session()` makes a logged-in user and, with `hypr=True`, a running Hyprland;
       `fake_script(name, shell)` is a fake program that decides its answer from its arguments; `test_session_isolation.py` fails if the service's
       environment holds `WAYLAND_DISPLAY`, `HYPRLAND_INSTANCE_SIGNATURE`, `DISPLAY`, `SWAYSOCK`, `DBUS_SESSION_BUS_ADDRESS`, `XDG_RUNTIME_DIR` and the like),
@@ -288,7 +288,14 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       asked `pwd` for the home). Both services now ask `session.home(uid)` / `session::home(uid)`, which `COOLPILOT_SESSION_HOME` replaces, and the suite sets it.
       The X11 pointer snippet was fixed at `/etc/X11/xorg.conf.d/`: `COOLPILOT_X11_CONF` moves it (tests).
       **Files in the home** are read, written and copied with the user's own file rights (`setfsuid`, `userfiles.*` and `user_files.py`; see `docs/security.md`), so a link in the home can't make root read or write what the user couldn't. **Not tested** (the tests don't run as root): that files end up owned by the user and not root, `runAsUser` and `userFiles` dropping rights, a link to a root-only file or folder being refused. A link to the user's own file is tested (dotfiles kept in git).
-      **Left:** night light (and its use at boot and in a backup restore), Displays (five backends, the 15 s keep-or-undo timer, the 3 s plug watcher), desktop GPU, alert
+      **Night light** is done too (10 contract tests, Python first, then C++ without changing one): `hyprsunset.conf`'s marked block with Omarchy's own
+      profiles commented out, the autostart line, the daemon started detached in the user's session (`session::startAsUser`; the child modifier that drops
+      root runs under `QProcess::startDetached`, tried on Qt 6.12, **not yet on 6.4**), restarted when the file really changed, the temperature pushed until
+      it sticks (blocks the one thread for up to 2 s, as Python's sleep did), at boot and after sleep (`--apply`), and in a restored backup. The "can't switch
+      the night light yet" stub is gone. The C++ service now passes **185** contract tests.
+      **Known differences:** a file the service can't write is an error answer (400) in C++ and an uncaught error (500) in Python's `/api/nightlight`; `3500.0` is
+      taken as `3500` (Qt keeps no difference, see 2b). **Not tested:** the schedule's temperature right at the minute it changes.
+      **Left:** Displays (five backends, the 15 s keep-or-undo timer, the 3 s plug watcher), desktop GPU, alert
       delivery and `/api/alerts/test`; `/api/monitors/identify` starts a GTK window today: decide whether the service starts it or the window does (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.
 - [ ] Spend less: remember where the sensors are instead of searching every 2 s, and wait for kernel events (udev, inotify) instead of
