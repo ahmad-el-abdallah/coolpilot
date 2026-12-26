@@ -108,11 +108,10 @@ ApplicationWindow {
                     visible: shown
                     enabled: shown
                     active: false
-                    source: window.nativePages[modelData.id] || "PlaceholderPage.qml"
+                    source: window.nativePages[modelData.id]
                     // Only the open page is kept: a page is cheap to build again, and the rest would stay in memory.
                     onShownChanged: { active = shown; if (!shown) Qt.callLater(gc) }
                     Component.onCompleted: if (shown) active = true
-                    onLoaded: if (window.nativePages[modelData.id] === undefined) { item.pageId = modelData.id; item.title = modelData.label }
                 }
             }
         }

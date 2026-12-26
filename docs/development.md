@@ -48,12 +48,12 @@ COOLPILOT_CONTRACT_CMD="/path/to/coolpilot-service" COOLPILOT_CONTRACT_APPLY_CMD
 - **The fake machine** (`contract/faketree.py`) is made of temporary folders: a sysfs tree, the config, data and diagnostics folders, an empty
   `/run/user`, and a `bin` folder that is the service's **whole `PATH`**. A fake program is a script in `bin` (`fake_tool(name, answer)`) that logs
   its arguments and prints what the test told it to; the test reads the log (`tool_calls(name)`).
-- **TCP only:** the token and Host tests (`test_security_tcp.py`). The caller check of the future socket will get its own file.
+- **TCP only:** the token and Host tests (`test_security_tcp.py`). The caller check of the socket has its own file (`test_security_socket.py`).
 - **A test file can change the service's environment** with `SERVICE_ENV = {...}` (the recorder and alert tests use a 0.1 s interval).
 - **Left out on purpose:** Vibe, Omo Agent, Wipe files and the user's files (phase 3 moves them into the window, the C++ service won't serve
   them); everything that needs a desktop session (monitors, pointer, workspaces, night light, desktop GPU, alert delivery): phase 2e, with a fake
-  compositor; what Docker answers (containers, logs, exec, limits): phase 2f, with a fake Engine socket; crashed sessions and history over
-  time: phase 2d; the 24-hour timeout of "charge to 100% once": a C++ unit test.
+  compositor; what Docker answers (containers, logs, exec, limits): phase 2f, with a fake Engine socket. (Crashed sessions and history
+  over time are covered since 2d, the 24-hour timeout of "charge to 100% once" since 2c, both as contract tests.)
 
 **The C++ service** (`service/`, phase 2 of the rewrite) is built and tried on its own; `install.sh` doesn't touch it yet. It links the system SQLite (the black box history): `sqlite` on Arch, `libsqlite3-dev` on Debian and Ubuntu, `sqlite-devel` on Fedora and openSUSE. Phase 3 adds it to the install step.
 

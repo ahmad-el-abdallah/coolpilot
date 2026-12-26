@@ -322,6 +322,7 @@ frontend/                React + TypeScript UI
     styles.css           all styles
   dist/                  the built UI, committed so installing needs no Node
 wipe/                    C++ helper for the Wipe files page
+service/                 the new C++ root service (Qt Core + Network + SQLite), rewrite phase 2, not installed yet
 bar/                     C++ `coolpilot bar` for status bars (a few ms per run)
 window/                  the new Qt Quick window, in progress (see the native rewrite plan)
 crashdiag/               stand-alone crash-test script
