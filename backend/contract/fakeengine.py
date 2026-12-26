@@ -64,6 +64,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, status, body=None, raw=None, ctype="application/json"):   # maps are written sorted, as Go does
         data = raw if raw is not None else (json.dumps(body, sort_keys=True).encode() if body is not None else b"")
+        self.answer = (status, data, ctype)   # sent once the state is saved: a test that reads the state after the answer must see the change
+
+    def send_answer(self):
+        status, data, ctype = self.answer
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
@@ -102,8 +106,10 @@ class Handler(BaseHTTPRequestHandler):
                     done = fn(self, state, m, query, body)
                     if done is not False:
                         save(state)
+                self.send_answer()
                 return
         self.fail(404, f"page not found: {self.command} {path}")
+        self.send_answer()
 
     do_GET = do_POST = do_DELETE = do_HEAD = do_PUT = handle_any
 
@@ -222,6 +228,106 @@ def volume_json(h, s, m, q, b):
 def system_df(h, s, m, q, b):
     h.reply(200, s["df"])
     return False
+
+
+# ---- what the actions change (answers as the Engine gives them: 204 done, 304 already so, 409 not possible now, 404 no such container)
+
+def _container(h, s, m):
+    c = find(s["containers"], "Id", m.group(1))
+    if not c:
+        h.fail(404, f"No such container: {m.group(1)}")
+    return c
+
+
+def _name(c):
+    return c["Name"].lstrip("/")
+
+
+@route("POST", "/containers/([^/]+)/start")
+def container_start(h, s, m, q, b):
+    c = _container(h, s, m)
+    if not c:
+        return False
+    if c["State"]["Running"]:
+        return h.reply(304) or False
+    c["State"].update(Status="running", Running=True, Paused=False, ExitCode=0)
+    h.reply(204)
+
+
+@route("POST", "/containers/([^/]+)/stop")
+def container_stop(h, s, m, q, b):
+    c = _container(h, s, m)
+    if not c:
+        return False
+    if not c["State"]["Running"]:
+        return h.reply(304) or False
+    c["State"].update(Status="exited", Running=False, Paused=False, ExitCode=137)
+    h.reply(204)
+
+
+@route("POST", "/containers/([^/]+)/restart")
+def container_restart(h, s, m, q, b):
+    c = _container(h, s, m)
+    if not c:
+        return False
+    c["State"].update(Status="running", Running=True, Paused=False, ExitCode=0)
+    h.reply(204)
+
+
+@route("POST", "/containers/([^/]+)/pause")
+def container_pause(h, s, m, q, b):
+    c = _container(h, s, m)
+    if not c:
+        return False
+    if not c["State"]["Running"] or c["State"]["Paused"]:
+        return h.fail(409, f"Container {c['Id']} is not running" if not c["State"]["Running"] else f"Container {c['Id']} is already paused") or False
+    c["State"].update(Status="paused", Paused=True)
+    h.reply(204)
+
+
+@route("POST", "/containers/([^/]+)/unpause")
+def container_unpause(h, s, m, q, b):
+    c = _container(h, s, m)
+    if not c:
+        return False
+    if not c["State"]["Paused"]:
+        return h.fail(409, f"Container {c['Id']} is not paused") or False
+    c["State"].update(Status="running", Paused=False)
+    h.reply(204)
+
+
+@route("POST", "/containers/([^/]+)/kill")
+def container_kill(h, s, m, q, b):
+    c = _container(h, s, m)
+    if not c:
+        return False
+    if not c["State"]["Running"]:
+        return h.fail(409, f"Container {c['Id']} is not running") or False
+    if q.get("signal", "SIGKILL") not in ("SIGKILL", "KILL", "9", "SIGTERM", "TERM", "15", "SIGHUP", "HUP", "1"):
+        return h.fail(500, f"Error response from daemon: Invalid signal: {q.get('signal')}") or False
+    c["State"].update(Status="exited", Running=False, Paused=False, ExitCode=137)
+    h.reply(204)
+
+
+@route("DELETE", "/containers/([^/]+)")
+def container_remove(h, s, m, q, b):
+    c = _container(h, s, m)
+    if not c:
+        return False
+    if c["State"]["Running"] and q.get("force", "0") not in ("1", "true", "True"):
+        return h.fail(409, f"cannot remove container \"/{_name(c)}\": container is running: stop the container before removing or force remove") or False
+    s["containers"] = [x for x in s["containers"] if x is not c]
+    h.reply(204)
+
+
+@route("POST", "/containers/([^/]+)/update")
+def container_update(h, s, m, q, b):
+    c = _container(h, s, m)
+    if not c:
+        return False
+    for key, value in (b or {}).items():
+        c["HostConfig"][key] = value
+    h.reply(200, {"Warnings": []})
 
 
 if __name__ == "__main__":

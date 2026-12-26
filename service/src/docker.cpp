@@ -5,10 +5,13 @@
 #include "tools.h"
 
 #include <QDateTime>
+#include <QHash>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
 #include <QTimer>
+#include <cmath>
 #include <memory>
 
 namespace docker {
@@ -38,7 +41,7 @@ QString whatItIs(const Response &r) { return r.failure(); }
 
 // What to tell the person when a call failed; `missing` names what was looked up
 QString apiError(const Response &r, const QString &missing) {
-    if (r.status == 404) return QStringLiteral("%1 not found").arg(missing);
+    if (r.status == 404 || r.failure().contains(QLatin1String("404"))) return QStringLiteral("%1 not found").arg(missing);
     return QStringLiteral("Docker API error: %1").arg(r.failure());
 }
 
@@ -159,6 +162,150 @@ void containerDetails(const QString &ref, Done done) {
                                       {"blkio_weight", get(host, "BlkioWeight", 0)}, {"oom_score_adj", get(host, "OomScoreAdj", 0)},
                                       {"oom_kill_disable", get(host, "OomKillDisable", false)}}},
             {"hostname", get(config, "Hostname", QString())}, {"domainname", get(config, "Domainname", QString())}});
+    });
+}
+
+// ------------------------------------------------------------------ doing things to a container
+
+// The request's JSON object, {} when there is none; empty optional (and a 400 answered) when it is something else
+bool bodyObject(const QJsonValue &body, QJsonObject *out, const Done &done) {
+    if (body.isNull() || body.isUndefined()) {
+        *out = {};
+        return true;
+    }
+    if (!body.isObject()) {
+        fail(done, QStringLiteral("the request must be a JSON object"));
+        return false;
+    }
+    *out = body.toObject();
+    return true;
+}
+
+// Look the container up, then ask the Engine to do `method path` on its full id (what the SDK does); `after(response)` gets the answer
+void onContainer(const QString &ref, const QString &method, const QString &verb, const engine::Query &query, const QByteArray &payload, int idleMs, const Done &done,
+                 std::function<void(const QJsonObject &c)> success) {
+    oneContainer(ref, [=](QJsonObject c, QString err) {
+        if (!err.isEmpty()) return fail(done, err);
+        const QString id = c["Id"].toString();
+        const QString path = QStringLiteral("/containers/%1").arg(engine::quote(id)) + (verb.isEmpty() ? QString() : QStringLiteral("/") + verb);
+        engine::request(method, path, query, payload, idleMs, [=](const Response &r) {
+            if (!r.ok()) return fail(done, apiError(r, QStringLiteral("Container %1").arg(ref)));
+            success(c);
+        });
+    });
+}
+
+void simpleAction(const QString &ref, const QString &action, const engine::Query &query, int idleMs, const Done &done) {
+    const QString verb = action == QLatin1String("remove") ? QString() : action;
+    onContainer(ref, action == QLatin1String("remove") ? QStringLiteral("DELETE") : QStringLiteral("POST"), verb, query, {}, idleMs, done, [=](const QJsonObject &c) {
+        say(done, 200, QJsonObject{{"ok", true}, {"action", action}, {"container", shortId(c)}});
+    });
+}
+
+void setRestartPolicy(const QString &ref, const QString &policy, const Done &done) {
+    static const QStringList valid{QStringLiteral("no"), QStringLiteral("always"), QStringLiteral("unless-stopped"), QStringLiteral("on-failure")};
+    if (!valid.contains(policy))
+        return fail(done, QStringLiteral("Invalid restart policy: %1. Must be one of {'always', 'no', 'on-failure', 'unless-stopped'}").arg(policy));
+    const QByteArray payload = QJsonDocument(QJsonObject{{"RestartPolicy", QJsonObject{{"Name", policy}}}}).toJson(QJsonDocument::Compact);
+    onContainer(ref, QStringLiteral("POST"), QStringLiteral("update"), {}, payload, 15000, done, [=](const QJsonObject &c) {
+        say(done, 200, QJsonObject{{"ok", true}, {"container", shortId(c)}, {"restart_policy", policy}});
+    });
+}
+
+// docker.utils.parse_bytes: "512m", "1g", "100", "64mb", 2048; the words of its errors are the SDK's
+bool parseBytes(const QJsonValue &v, QJsonValue *out, QString *error) {
+    if (v.isDouble() || v.isBool()) {
+        *out = v;
+        return true;
+    }
+    if (!v.isString()) {
+        *error = QStringLiteral("unsupported value for memory");
+        return false;
+    }
+    QString s = v.toString();
+    if (s.isEmpty()) {
+        *out = 0;
+        return true;
+    }
+    if (s.size() >= 2 && s[s.size() - 2].isLetter() && s[s.size() - 1].isLetter() && (s.endsWith(QLatin1Char('b')) || s.endsWith(QLatin1Char('B')))) s.chop(1);
+    QString suffix = s.right(1).toLower();
+    QString digits;
+    if (suffix.at(0).isDigit()) {
+        digits = s;
+        suffix = QStringLiteral("b");
+    } else {
+        digits = s.left(s.size() - 1);
+    }
+    static const QHash<QString, double> units{{"b", 1.0}, {"k", 1024.0}, {"m", 1024.0 * 1024}, {"g", 1024.0 * 1024 * 1024}};
+    if (!units.contains(suffix)) {
+        *error = QStringLiteral("The specified value for memory (%1) should specify the units. The postfix should be one of the `b` `k` `m` `g` characters").arg(v.toString());
+        return false;
+    }
+    double d = 0;
+    QString why;
+    if (!py::floatFromValue(QJsonValue(digits), &d, &why)) {
+        *error = QStringLiteral("Failed converting the string value for memory (%1) to an integer.").arg(digits);
+        return false;
+    }
+    d *= units[suffix];
+    if (std::isinf(d)) { *error = QStringLiteral("cannot convert float infinity to integer"); return false; }
+    if (std::isnan(d)) { *error = QStringLiteral("cannot convert float NaN to integer"); return false; }
+    *out = static_cast<qint64>(d);   // int(), which cuts toward zero
+    return true;
+}
+
+void updateContainer(const QString &ref, const QJsonObject &changes, const Done &done) {
+    for (const char *key : {"oom_score_adj", "oom_kill_disable"})
+        if (changes.contains(QLatin1String(key))) return fail(done, QStringLiteral("%1 can only be chosen when a container is created").arg(QLatin1String(key)));
+    oneContainer(ref, [=](QJsonObject c, QString err) {
+        if (!err.isEmpty()) return fail(done, err);
+        QJsonObject data;
+        QJsonArray updated;
+        auto bad = [&](const QString &why) { fail(done, QStringLiteral("Docker API error: ") + why); };
+        struct Limit { const char *key, *name; };
+        for (const Limit &l : {Limit{"cpus", "NanoCpus"}, {"memory", "Memory"}, {"memory_swap", "MemorySwap"}, {"cpuset_cpus", "CpusetCpus"}, {"cpu_shares", "CpuShares"}, {"blkio_weight", "BlkioWeight"}}) {
+            const QString key = QLatin1String(l.key);
+            if (!changes.contains(key)) continue;
+            const QJsonValue raw = changes[key];
+            QJsonValue value;
+            QString why;
+            if (key == QLatin1String("cpus")) {
+                double d = 0;
+                if (!py::floatFromValue(raw, &d, &why)) return bad(why);
+                d *= 1e9;
+                if (std::isinf(d)) return bad(QStringLiteral("cannot convert float infinity to integer"));
+                if (std::isnan(d)) return bad(QStringLiteral("cannot convert float NaN to integer"));
+                value = static_cast<qint64>(py::round(d, 0));
+            } else if (key == QLatin1String("memory") || key == QLatin1String("memory_swap")) {
+                if (!parseBytes(raw, &value, &why)) return bad(why);
+            } else if (key == QLatin1String("cpuset_cpus")) {
+                value = py::str(raw);
+            } else {
+                qint64 n = 0;
+                if (!py::intFromValue(raw, &n, &why)) return bad(why);
+                value = n;
+            }
+            if (!py::truthy(value)) continue;   // 0 and "" mean "leave it as it is"
+            data[QLatin1String(l.name)] = value;
+            updated.append(key);
+        }
+        if (changes.contains(QStringLiteral("restart_policy"))) {
+            QJsonObject policy{{"Name", changes["restart_policy"]}};
+            qint64 retries = 0;
+            const QJsonValue r = changes["restart_max_retry"];
+            QString why;
+            if (py::truthy(r) && !py::intFromValue(r, &retries, &why)) return bad(why);
+            if (changes["restart_policy"].toString() == QLatin1String("on-failure") && retries > 0) policy["MaximumRetryCount"] = retries;
+            data["RestartPolicy"] = policy;
+            updated.append(QStringLiteral("restart_policy"));
+        }
+        auto finish = [=] { say(done, 200, QJsonObject{{"ok", true}, {"container", shortId(c)}, {"updated", updated}}); };
+        if (data.isEmpty()) return finish();
+        engine::request(QStringLiteral("POST"), QStringLiteral("/containers/%1/update").arg(engine::quote(c["Id"].toString())), {},
+                        QJsonDocument(data).toJson(QJsonDocument::Compact), 15000, [=](const Response &r) {
+            if (!r.ok()) return fail(done, apiError(r, QStringLiteral("Container %1").arg(ref)));
+            finish();
+        });
     });
 }
 
@@ -391,7 +538,6 @@ void available(Done done) {
 }  // namespace
 
 void handle(const QString &method, const QStringList &seg, const QUrlQuery &query, const QJsonValue &body, Done done) {
-    Q_UNUSED(body);
     auto is = [&](const char *m) { return method == QLatin1String(m); };
     auto wrong = [&] { fail(done, QStringLiteral("method not allowed"), 405); };
     const QString what = seg.value(3);
@@ -403,6 +549,42 @@ void handle(const QString &method, const QStringList &seg, const QUrlQuery &quer
     }
     if (what == QLatin1String("containers") && n == 5) return is("GET") ? inspectContainer(seg[4], done) : wrong();
     if (what == QLatin1String("containers") && n == 6 && seg[5] == QLatin1String("details")) return is("GET") ? containerDetails(seg[4], done) : wrong();
+    if (what == QLatin1String("containers") && n == 6 && is("POST")) {
+        const QString ref = seg[4], act = seg[5];
+        QJsonObject b;
+        if (act == QLatin1String("start") || act == QLatin1String("restart") || act == QLatin1String("pause") || act == QLatin1String("unpause")) {
+            const bool restart = act == QLatin1String("restart");   // the SDK asks for a ten second wait and gives the call that much longer
+            return simpleAction(ref, act, restart ? engine::Query{{QStringLiteral("t"), QStringLiteral("10")}} : engine::Query{}, restart ? 25000 : 15000, done);
+        }
+        if (act == QLatin1String("stop")) {
+            if (!bodyObject(body, &b, done)) return;
+            QJsonValue t = b.contains(QStringLiteral("timeout")) ? b["timeout"] : QJsonValue(query.hasQueryItem(QStringLiteral("timeout")) ? query.queryItemValue(QStringLiteral("timeout"), QUrl::FullyDecoded) : QStringLiteral("10"));
+            qint64 secs = 0;
+            QString why;
+            if (!py::intFromValue(t, &secs, &why)) return fail(done, QStringLiteral("timeout must be a whole number"));
+            if (secs < 0 || secs > 600) return fail(done, QStringLiteral("timeout must be 0-600"));
+            return simpleAction(ref, act, {{QStringLiteral("t"), QString::number(secs)}}, 15000 + static_cast<int>(secs) * 1000, done);
+        }
+        if (act == QLatin1String("kill")) {
+            if (!bodyObject(body, &b, done)) return;
+            return simpleAction(ref, act, {{QStringLiteral("signal"), b.contains(QStringLiteral("signal")) ? py::str(b["signal"]) : QStringLiteral("SIGKILL")}}, 15000, done);
+        }
+        if (act == QLatin1String("remove")) {
+            if (!bodyObject(body, &b, done)) return;
+            const QString yes = QStringLiteral("True"), no = QStringLiteral("False");
+            return simpleAction(ref, act, {{QStringLiteral("v"), py::truthy(b["volumes"]) ? yes : no}, {QStringLiteral("link"), no}, {QStringLiteral("force"), py::truthy(b["force"]) ? yes : no}}, 15000, done);
+        }
+        if (act == QLatin1String("restart-policy")) {
+            if (!bodyObject(body, &b, done)) return;
+            return setRestartPolicy(ref, b.contains(QStringLiteral("policy")) ? py::str(b["policy"]) : QStringLiteral("unless-stopped"), done);
+        }
+        if (act == QLatin1String("enable")) return setRestartPolicy(ref, QStringLiteral("always"), done);
+        if (act == QLatin1String("disable")) return setRestartPolicy(ref, QStringLiteral("no"), done);
+        if (act == QLatin1String("update")) {
+            if (!bodyObject(body, &b, done)) return;
+            return updateContainer(ref, b, done);
+        }
+    }
     if (what == QLatin1String("stats") && n == 4) return is("GET") ? containerStats(done) : wrong();
     if (what == QLatin1String("images") && n == 4) return is("GET") ? listImages(done) : wrong();
     if (what == QLatin1String("networks") && n == 4) return is("GET") ? listNetworks(done) : wrong();

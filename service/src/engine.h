@@ -15,7 +15,7 @@ struct Response {
     int status = 0;        // 0: there was no answer, `error` says why
     QByteArray body;
     QString error;
-    bool ok() const { return status >= 200 && status < 300; }
+    bool ok() const { return status >= 200 && status < 400; }   // as requests: only 4xx and 5xx fail (304: already so)
     QJsonValue json() const;     // the body as JSON; Undefined when it isn't
     QString reason() const;      // the Engine's own words ({"message": ...}), or the body's text
     QString failure() const;     // one line for the person: why this call did not work
