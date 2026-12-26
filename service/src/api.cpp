@@ -454,7 +454,7 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
             }
         }
 
-        // ---- alerts (the settings; the watching and showing come with the black box)
+        // ---- alerts (the settings, the test button; the watching comes with the black box)
         if (area == QLatin1String("alerts")) {
             if (seg.size() == 3) {
                 if (is("GET")) return ok(alerts::state());
@@ -462,6 +462,10 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
                 const QJsonObject body = objectBody(rawBody);
                 objectField(body, QStringLiteral("items"));
                 return ok(alerts::update(body));
+            }
+            if (seg.size() == 4 && seg[3] == QLatin1String("test")) {
+                if (!is("POST")) return wrong();
+                return ok(alerts::test());
             }
             if (seg.size() == 4 && seg[3] == QLatin1String("recent")) {
                 if (!is("DELETE")) return wrong();

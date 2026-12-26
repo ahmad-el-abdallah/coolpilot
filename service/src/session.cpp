@@ -7,6 +7,8 @@
 #include "tuning.h"
 
 #include <QDateTime>
+#include <QTimer>
+#include <cmath>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -310,13 +312,113 @@ bool isOn(const QString &kind) {
     return s["enabled"].toBool() && s["items"].toObject()[kind].toObject()["enabled"].toBool();
 }
 
-// Record an alert in the short list the window shows. (Showing it on the desktop is the session's job: phase 2e. `sent` stays null.)
+// ---- showing an alert on the desktop
+
+static const int SHOW_MS = 15000;           // how long a normal pop-up stays
+static const int RECENT_MAX = 30;
+static const double PENDING_MAX_AGE = 3600;  // an alert that found no desktop is retried for an hour
+
+static double nowSeconds() { return static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0; }
+
+static bool onPath(const char *tool) { return !QStandardPaths::findExecutable(QLatin1String(tool)).isEmpty(); }
+
+// The notification tools to try, in order. Omarchy hides notifications in quiet mode, except critical ones from a sender named exactly
+// "notify-send": a low battery must not be swallowed by that. (COOLPILOT_OMARCHY_SHELL replaces the folder that says it is Omarchy, for tests.)
+static QList<QStringList> commands(const QString &title, const QString &body, bool critical, bool bypassQuiet) {
+    QString app = QStringLiteral("CoolPilot");
+    const QByteArray omarchy = qgetenv("COOLPILOT_OMARCHY_SHELL");
+    if (bypassQuiet && critical && QFileInfo(omarchy.isNull() ? QStringLiteral("/usr/share/omarchy/shell") : QString::fromUtf8(omarchy)).isDir())
+        app = QStringLiteral("notify-send");
+    const QString urgency = critical ? QStringLiteral("critical") : QStringLiteral("normal");
+    const QString timeout = critical ? QStringLiteral("0") : QString::number(SHOW_MS);   // 0 = stays until dismissed (freedesktop spec)
+    const QString level = critical ? QStringLiteral("2") : QStringLiteral("1");
+    QList<QStringList> cmds;
+    if (onPath("notify-send"))
+        cmds.append({"notify-send", "-a", app, "-i", "coolpilot", "-u", urgency, "-t", timeout, title, body});
+    if (onPath("gdbus"))
+        cmds.append({"gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications",
+                     "--method", "org.freedesktop.Notifications.Notify", app, "0", "coolpilot", title, body, "[]",
+                     QStringLiteral("{'urgency': <byte %1>}").arg(level), timeout});
+    if (onPath("busctl"))
+        cmds.append({"busctl", "--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
+                     "Notify", "susssasa{sv}i", app, "0", "coolpilot", title, body, "0", "1", "urgency", "y", level, timeout});
+    return cmds;
+}
+
+// Show one notification on one user's desktop: the tool that worked, or empty
+static QString sendOne(uint uid, const QString &rundir, const QString &title, const QString &body, bool critical, bool bypassQuiet) {
+    for (const QStringList &cmd : commands(title, body, critical, bypassQuiet)) {
+        const auto r = session::runAsUser(uid, rundir, cmd);
+        if (r && r->exitCode == 0) return cmd.first();
+    }
+    return {};
+}
+
+static QJsonObject deliver(const QString &title, const QString &body, bool critical = false, bool bypassQuiet = false) {
+    int sent = 0;
+    QStringList tools;
+    for (const auto &s : session::sessions()) {
+        const QString tool = sendOne(s.first, s.second, title, body, critical, bypassQuiet);
+        if (tool.isEmpty()) continue;
+        ++sent;
+        if (!tools.contains(tool)) tools.append(tool);
+    }
+    tools.sort();
+    return {{"sent", sent}, {"via", QJsonArray::fromStringList(tools)}};
+}
+
+QJsonObject test() {
+    QJsonObject r = deliver(QStringLiteral("CoolPilot test alert"), QStringLiteral("Desktop alerts work. You can change them on the Alerts page."));
+    if (r["sent"].toInt() == 0)
+        r["error"] = session::sessions().isEmpty() ? QStringLiteral("no logged-in desktop session found") : QStringLiteral("no desktop session could show it");
+    return r;
+}
+
+// ---- the recent list, and trying again for alerts nobody saw
+
+static QList<QJsonObject> &pending() {
+    static QList<QJsonObject> p;
+    return p;
+}
+
+static void remember(const QJsonObject &alert) {
+    QJsonArray recent{alert};
+    for (const QJsonValue &v : config::get()["alerts_recent"].toArray())
+        if (v.toObject()["id"].toString() != alert["id"].toString() && recent.size() < RECENT_MAX) recent.append(v);
+    config::update({{"alerts_recent", recent}});
+}
+
+// Python shows an alert from a thread of its own; this runs it from the event loop right after the request that raised it is answered
+static void deliverLater(QJsonObject alert) {
+    QTimer::singleShot(0, [alert]() mutable {
+        const QJsonObject r = deliver(alert["title"].toString(), alert["body"].toString(), alert["critical"].toBool(), alert["kind"].toString() == QLatin1String("battery_low"));
+        if (r["sent"].toInt() > 0) {
+            alert["sent"] = nowSeconds();
+            remember(alert);
+        } else if (nowSeconds() - alert["ts"].toDouble() < PENDING_MAX_AGE) {
+            pending().append(alert);
+        }
+    });
+}
+
+static void retryPending() {
+    QList<QJsonObject> todo;
+    for (const QJsonObject &a : pending())
+        if (nowSeconds() - a["ts"].toDouble() < PENDING_MAX_AGE) todo.append(a);
+    pending().clear();
+    if (!todo.isEmpty() && !session::sessions().isEmpty()) {
+        for (const QJsonObject &a : todo) deliverLater(a);
+    } else {
+        pending() = todo;
+    }
+}
+
+// Record an alert in the short list the window shows, and show it on the desktop
 static void fire(const watch::Alert &a) {
     const QString id = QStringLiteral("%1-%2").arg(a.kind).arg(static_cast<qint64>(a.ts * 1000));
-    QJsonArray recent{QJsonObject{{"id", id}, {"kind", a.kind}, {"ts", a.ts}, {"title", a.title}, {"body", a.body}, {"critical", a.critical}, {"sent", QJsonValue::Null}}};
-    for (const QJsonValue &v : config::get()["alerts_recent"].toArray())
-        if (v.toObject()["id"].toString() != id && recent.size() < 30) recent.append(v);
-    config::update({{"alerts_recent", recent}});
+    const QJsonObject alert{{"id", id}, {"kind", a.kind}, {"ts", a.ts}, {"title", a.title}, {"body", a.body}, {"critical", a.critical}, {"sent", QJsonValue::Null}};
+    remember(alert);
+    deliverLater(alert);
 }
 
 void watchReading(const QJsonObject &s) {
@@ -336,6 +438,11 @@ void watchReading(const QJsonObject &s) {
     r.onAc = py::truthy(s["ac"]);
     r.stabilityOn = py::truthy(s["stability"]);
     for (const watch::Alert &a : watcher.check(r, s["ts"].toDouble(), rules)) fire(a);
+    static double lastRetry = 0;   // a minute (COOLPILOT_ALERT_RETRY_SECONDS replaces it, for tests)
+    static const double every = [] { bool ok = false; const double v = qEnvironmentVariable("COOLPILOT_ALERT_RETRY_SECONDS").toDouble(&ok); return ok ? qMax(0.05, v) : 60.0; }();
+    const double t = nowSeconds();
+    if (lastRetry > 0 && std::floor(t / every) != std::floor(lastRetry / every)) retryPending();
+    lastRetry = t;
 }
 
 void crashHappened(const QJsonObject &event) {

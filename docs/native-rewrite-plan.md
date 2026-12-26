@@ -1,6 +1,6 @@
 # Plan: CoolPilot in C++ and Qt Quick
 
-**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is under way (PR #3, draft, branch `qt-window`): workspaces, pointer speed, night light, the display arithmetic and the Displays core with Hyprland, Sway, KDE, X11, GNOME and the plug watcher are done; next are desktop GPU, alert delivery, then 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py`, `processes.py` and the `desktop/` files, and it **does** change the running Python service: every file it writes in the user's home is now written with the user's own rights (`user_files.as_user`), which only fails on a file root owns (checked on this laptop, read-only: the only ones are 20 old `*.bak.*` copies and an unrelated Raspberry Pi Imager config, none of which is rewritten); `CLAUDE.md` is git-ignored, so its edits live on this machine only.** Update the status of each phase here as it is done, and delete this file
+**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is under way (PR #3, draft, branch `qt-window`): workspaces, pointer speed, night light, the display arithmetic and the Displays core with Hyprland, Sway, KDE, X11, GNOME and the plug watcher are done; the desktop GPU switch and alert delivery are done too (2e); next is 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py`, `processes.py` and the `desktop/` files, and it **does** change the running Python service: every file it writes in the user's home is now written with the user's own rights (`user_files.as_user`), which only fails on a file root owns (checked on this laptop, read-only: the only ones are 20 old `*.bak.*` copies and an unrelated Raspberry Pi Imager config, none of which is rewritten); `CLAUDE.md` is git-ignored, so its edits live on this machine only.** Update the status of each phase here as it is done, and delete this file
 when the last one is: by then the other docs describe the result.
 
 **Goal:** the same CoolPilot, using as little of the laptop as possible. React, Flask, Python and WebKitGTK go; C++20 and Qt 6
@@ -276,7 +276,7 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       waits meanwhile; the answer for each finished boot is remembered, so only the first History visit is slow. The recorder writes with
       `synchronous=FULL` on the same thread (milliseconds). Both go to a worker with "spend less". A bad date line in a crash test log
       is skipped by the report (Python answered 400).
-- [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU, alert delivery. **In progress (5 of 6 done).**
+- [x] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU, alert delivery. **Done on the C++ side; the Identify overlay is phase 3.**
       **Done:** the fake desktop session in the contract suite (`faketree.add_session()` makes a logged-in user and, with `hypr=True`, a running Hyprland;
       `fake_script(name, shell)` is a fake program that decides its answer from its arguments; `test_session_isolation.py` fails if the service's
       environment holds `WAYLAND_DISPLAY`, `HYPRLAND_INSTANCE_SIGNATURE`, `DISPLAY`, `SWAYSOCK`, `DBUS_SESSION_BUS_ADDRESS`, `XDG_RUNTIME_DIR` and the like),
@@ -355,7 +355,12 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       **The desktop GPU switch is done** (`gpumode.*`, from `gpu_mode.py`): 20 contract tests (`test_gpu_desktop_mode.py`, Python first): the PCI devices and which one owns the panel, the
       active mode from the Hyprland session's environment, the env file's exact text, the `hyprland.lua` block with its single backup and the round trip, the restart with `uwsm` or `hyprctl`.
       The C++ service passes **300** contract tests.
-      **Left:** alert delivery and `/api/alerts/test`. Identify is decided: the window draws it (phase 3).
+      **Alert delivery is done** (`session.cpp`, in the `alerts` namespace): notify-send, then gdbus, then busctl, as the user, for every logged-in session; the same command lines as Python
+      (critical = stays until dismissed, `-t 0`; normal = 15 s; a low battery goes out as the app `notify-send` on Omarchy to get past quiet mode); `sent` is set when one worked; an alert that found
+      no desktop is tried again for an hour, once a minute; `POST /api/alerts/test`. 13 contract tests (`test_alert_delivery.py`), Python first. Two variables are for tests only:
+      `COOLPILOT_OMARCHY_SHELL` (the folder that says it is Omarchy) and `COOLPILOT_ALERT_RETRY_SECONDS` (60). Python shows an alert from a thread of its own; the service has one, so it shows it from the
+      event loop right after the request that raised it is answered, and a tool that hangs holds the service for up to 5 s (the same wait as the night light's).
+      **Identify is decided:** the window draws it (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.
 - [ ] Spend less: remember where the sensors are instead of searching every 2 s, and wait for kernel events (udev, inotify) instead of
       looking at the monitors every 3 s.

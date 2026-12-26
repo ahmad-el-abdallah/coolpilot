@@ -50,7 +50,7 @@ SHOW_MS = 15000  # how long a normal pop-up stays (servers may use their own tim
 BATTERY_CRITICAL = 10  # second follow-up warning if the battery keeps draining after the main alert
 # Omarchy hides notifications while a window is fullscreen (or on Do Not Disturb), except critical
 # ones whose sender name is exactly "notify-send". A low battery must not be swallowed by that.
-OMARCHY_SHELL = "/usr/share/omarchy/shell"
+OMARCHY_SHELL = os.environ.get("COOLPILOT_OMARCHY_SHELL", "/usr/share/omarchy/shell")   # the variable is for tests
 QUIET_PROOF = {"battery_low"}
 
 

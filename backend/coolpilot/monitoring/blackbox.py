@@ -291,7 +291,8 @@ def _loop() -> None:
         watcher.crash(crashes[0] if crashes else None)
     except (sqlite3.Error, OSError, ValueError):
         pass
-    last_minute = last_prune = last_crash_check = time.time()
+    last_minute = last_prune = last_crash_check = last_retry = time.time()
+    retry_every = _retry_seconds()
     while not _stop.wait(INTERVAL):
         recording = enabled()
         if not recording and not alerts.settings()["enabled"]:
@@ -300,8 +301,9 @@ def _loop() -> None:
             s = sampler.sample()
             watcher.check(s)  # alerts work even with the recorder switched off
             now = time.time()
-            if now // 60 != last_minute // 60:
+            if now // retry_every != last_retry // retry_every:
                 alerts.retry_pending()
+            last_retry = now
             if not recording:
                 last_minute = now
                 continue
@@ -318,6 +320,14 @@ def _loop() -> None:
                 last_prune = now
         except (sqlite3.Error, OSError, ValueError) as e:
             _error = str(e)
+
+
+def _retry_seconds() -> float:
+    """How often alerts nobody saw are tried again: a minute (COOLPILOT_ALERT_RETRY_SECONDS is for tests)."""
+    try:
+        return max(0.05, float(os.environ.get("COOLPILOT_ALERT_RETRY_SECONDS", "60")))
+    except ValueError:
+        return 60.0
 
 
 def start() -> None:

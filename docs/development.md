@@ -57,7 +57,7 @@ COOLPILOT_CONTRACT_CMD="/path/to/coolpilot-service" COOLPILOT_CONTRACT_APPLY_CMD
 - **TCP only:** the token and Host tests (`test_security_tcp.py`). The caller check of the socket has its own file (`test_security_socket.py`).
 - **A test file can change the service's environment** with `SERVICE_ENV = {...}` (the recorder and alert tests use a 0.1 s interval).
 - **Left out on purpose:** Vibe, Omo Agent, Wipe files and the user's files (phase 3 moves them into the window, the C++ service won't serve
-  them); everything that needs a desktop session (alert delivery): phase 2e (pointer speed, workspaces and night light are done), with a fake
+  them); everything that needs a desktop session: done in phase 2e, with a fake
   compositor; what Docker answers (containers, logs, exec, limits): phase 2f, with a fake Engine socket. (Crashed sessions and history
   over time are covered since 2d, the 24-hour timeout of "charge to 100% once" since 2c, both as contract tests.)
 
@@ -92,6 +92,8 @@ C++ service passes it. The token and Host tests (`test_security_tcp.py`) are ski
 | `COOLPILOT_DIST` * | `frontend/dist` | the built UI the service serves |
 | `COOLPILOT_BLACKBOX_INTERVAL` * | `2` | seconds between recorder readings |
 | `COOLPILOT_CHARGE_CHECK_INTERVAL` * | `30` | seconds between looks at the battery for "charge once" |
+| `COOLPILOT_OMARCHY_SHELL` * | `/usr/share/omarchy/shell` | the folder that says this is Omarchy (a low battery alert then borrows the app name that gets past quiet mode) |
+| `COOLPILOT_ALERT_RETRY_SECONDS` * | `60` | how often alerts nobody could see are shown again |
 | `COOLPILOT_DISPLAY_CONFIRM_SECONDS` * | `15` | how long a display change waits to be kept before it is undone |
 | `COOLPILOT_DISPLAY_SETTLE_SECONDS` * | `4` | how long a desktop gets to switch to a new arrangement before it is put back |
 | `COOLPILOT_DISPLAY_WATCH_INTERVAL` * | `3` | seconds between looks for a monitor plugged in or out (the contract suite sets 3600 so nothing changes under a test) |
