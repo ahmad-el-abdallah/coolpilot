@@ -55,10 +55,11 @@ COOLPILOT_CONTRACT_CMD="/path/to/coolpilot-service" COOLPILOT_CONTRACT_APPLY_CMD
   compositor; what Docker answers (containers, logs, exec, limits): phase 2f, with a fake Engine socket; crashed sessions and history over
   time: phase 2d; the 24-hour timeout of "charge to 100% once": a C++ unit test.
 
-**The C++ service** (`service/`, phase 2 of the rewrite) is built and tried on its own; `install.sh` doesn't touch it yet.
+**The C++ service** (`service/`, phase 2 of the rewrite) is built and tried on its own; `install.sh` doesn't touch it yet. It links the system SQLite (the black box history): `sqlite` on Arch, `libsqlite3-dev` on Debian and Ubuntu, `sqlite-devel` on Fedora and openSUSE. Phase 3 adds it to the install step.
 
 ```bash
-cmake -S service -B service/build && cmake --build service/build          # Qt 6.4+, Core and Network
+cmake -S service -B service/build && cmake --build service/build          # Qt 6.4+ (Core, Network, Test for ctest) and sqlite3
+(cd service/build && ctest)                                              # the alert rules (service/tests/watcher_test.cpp)
 cd backend && B=$PWD/../service/build/coolpilotd COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD=$B COOLPILOT_CONTRACT_APPLY_CMD="$B --apply" uv run pytest contract
 ```
 
@@ -298,7 +299,9 @@ There are two dialogs on purpose: `EscapeModal` closes with Esc, `Modal` does no
 ```
 service/            C++ (Qt Core + Network) service, rewrite phase 2, not installed yet: src/main.cpp (env, socket, signals), server.* (socket, caller check,
                     JSON lines), api.* (the calls), sysfs.*, config.* (config.json), settings.* (whitelist), sensors.cpp, gpu.cpp, fans.cpp, keyboard.cpp, hardware.h,
-                    tuning.h with profiles.cpp, fanmode.cpp, stability.cpp, chargelimit.cpp, backup.cpp; session.* (desktop sessions, night light setup, alert settings, device name)
+                    tuning.h with profiles.cpp, fanmode.cpp, stability.cpp, chargelimit.cpp, backup.cpp; session.* (desktop sessions, night light setup, alert settings and recording, device name);
+                    blackbox.* + sqlite.* (recorder, history, crash events), crashdiag.* (crash history, crash tests), watcher.* (alert rules, tested by tests/watcher_test.cpp),
+                    processes.*, system.* (/api/system, /api/status), report.cpp (repair report), tools.* (run journalctl, dmesg...)
 wipe/               C++ (Qt Core) helper for the Wipe files page, with its own README
 bar/                C++ (Qt Core) `coolpilot bar` for status bars: src/main.cpp, tests/compare.py (same output as the Python one)
 window/             the CoolPilot window in Qt Quick (work in progress, runs from its build folder): src/ (client.* asks the service, poller.* asks one address again and again for the pages, dashboard.* is the Dashboard's data, theme.* follows Omarchy), src/qml/ (one file per page and component; SettingsStore.qml, SettingControl.qml, ValueSlider.qml, FanCurve.qml, SearchPalette.qml, Select.qml, TimeField.qml, ColorPicker.qml, DisplayArrangement.qml + DisplayPlacement.js are shared; files.* reads text files, saves into Downloads and writes the PDF of the repair report; LineChart.qml + Chart.js draw the History charts; Report.js builds the report's HTML; Confirm.qml is the yes/no sheet; WipeText.js, Docker.js and Processes.js hold the words and sums of those pages, so QtQuickTest can run them), tests/ (smoke.py, run-qml.sh, fixtures/)

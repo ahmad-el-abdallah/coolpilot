@@ -276,6 +276,8 @@ void start() {
     g_timer->start();
 }
 
+QJsonObject lastSample() { return g_last; }
+
 QJsonObject status() {
     qint64 size = 0;
     for (const QString &p : {dbPath(), dbPath() + QStringLiteral("-wal")}) size += QFileInfo(p).exists() ? QFileInfo(p).size() : 0;

@@ -7,11 +7,13 @@
 #include "processes.h"
 #include "pyformat.h"
 #include "session.h"
+#include "system.h"
 #include "settings.h"
 #include "sysfs.h"
 #include "tuning.h"
 
 #include <QDateTime>
+#include <algorithm>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -248,6 +250,70 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
                 if (!parts.isArray()) return error(QStringLiteral("parts must be a list"));
                 return ok(backup::restore(body["data"], parts.toArray()));
             }
+        }
+
+        // ---- this laptop
+        if (seg.size() == 3 && area == QLatin1String("system")) return is("GET") ? ok(systemInfo::info()) : wrong();
+        if (seg.size() == 4 && area == QLatin1String("system") && seg[3] == QLatin1String("warranty")) return is("POST") ? ok(systemInfo::setWarranty(objectBody(rawBody))) : wrong();
+        if (seg.size() == 3 && area == QLatin1String("status")) {
+            if (!is("GET")) return wrong();
+            const QUrlQuery q(pathAndQuery.section(QLatin1Char('?'), 1));
+            return ok(systemInfo::status(!q.queryItemValue(QStringLiteral("crash"), QUrl::FullyDecoded).isEmpty()));
+        }
+
+        // ---- the repair report
+        if (area == QLatin1String("report")) {
+            if (seg.size() == 3) {
+                if (!is("GET")) return wrong();
+                const QUrlQuery q(pathAndQuery.section(QLatin1Char('?'), 1));
+                qint64 days = 30;
+                QString why;
+                if (q.hasQueryItem(QStringLiteral("days")) && !py::intFromText(q.queryItemValue(QStringLiteral("days"), QUrl::FullyDecoded), &days, &why)) return error(why);
+                return ok(repairReport::build(static_cast<int>(std::clamp<qint64>(days, -1, 100000))));
+            }
+            if (seg.size() == 4 && seg[3] == QLatin1String("exclude")) {
+                if (!is("POST")) return wrong();
+                static const QRegularExpression bootId(QStringLiteral("^[0-9a-f]{32}$"));
+                const QJsonObject body = objectBody(rawBody);
+                const QString boot = body.contains(QStringLiteral("boot")) ? py::str(body["boot"]) : QString();
+                if (!bootId.match(boot).hasMatch()) return error(QStringLiteral("bad session id"));
+                return ok(QJsonObject{{"excluded", repairReport::setExcluded(boot, !body.contains(QStringLiteral("excluded")) || py::truthy(body["excluded"]))}});
+            }
+            if (seg.size() == 4 && seg[3] == QLatin1String("symptoms")) {
+                if (!is("POST")) return wrong();
+                const QJsonObject body = objectBody(rawBody);
+                return ok(repairReport::saveSymptoms(body.contains(QStringLiteral("symptoms")) ? py::str(body["symptoms"]) : QString()));
+            }
+        }
+
+        // ---- crash tests
+        if (area == QLatin1String("diag") && seg.size() >= 3 && !(seg.size() == 4 && seg[3] == QLatin1String("crashes"))) {
+            if (seg.size() == 3) return is("GET") ? ok(crashdiag::status()) : wrong();
+            const QString what = seg[3];
+            if (seg.size() == 4 && what == QLatin1String("start")) {
+                if (!is("POST")) return wrong();
+                const QJsonObject body = objectBody(rawBody);
+                const QString test = py::str(body["test"]);
+                qint64 minutes = 10;
+                QString why;
+                if (body.contains(QStringLiteral("minutes")) && !py::intFromValue(body["minutes"], &minutes, &why)) return error(why);
+                return ok(crashdiag::start(test, minutes));
+            }
+            if (seg.size() == 4 && what == QLatin1String("stop")) return is("POST") ? ok(crashdiag::stop()) : wrong();
+            if (seg.size() == 4 && what == QLatin1String("mark")) return is("POST") ? ok(crashdiag::mark(py::str(objectBody(rawBody)["area"]))) : wrong();
+            if (seg.size() == 4 && what == QLatin1String("logs")) {
+                if (!is("GET")) return wrong();
+                return ok(QJsonObject{{"logs", crashdiag::logs()}, {"results", crashdiag::results()}});
+            }
+            if (seg.size() == 5 && what == QLatin1String("logs")) {
+                if (!is("GET")) return wrong();
+                try {
+                    return ok(crashdiag::readLog(seg[4]));
+                } catch (const Failure &e) {
+                    return error(e.message, 404);
+                }
+            }
+            if (seg.size() == 4 && what == QLatin1String("report")) return is("GET") ? ok(QJsonObject{{"report", crashdiag::report()}}) : wrong();
         }
 
         // ---- processes

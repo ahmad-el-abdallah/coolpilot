@@ -13,6 +13,8 @@ void start();
 // Called when the service is told to stop (the init system's SIGTERM): this boot ended cleanly
 void markCleanShutdown();
 QJsonObject status();
+// The recorder's newest reading, {} before the first
+QJsonObject lastSample();
 // Sessions from the black box's own data, newest first (what crashdiag::crashHistory uses with no journal)
 QJsonArray bootsFromSamples(int limit);
 // Crash sessions newest first, with the black box's last readings where recorded

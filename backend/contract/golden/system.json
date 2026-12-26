@@ -1,0 +1,26 @@
+{
+ "bios": {
+  "date": null,
+  "version": null
+ },
+ "conflicts": {
+  "list of": []
+ },
+ "cpu": null,
+ "cpu_driver": null,
+ "device": "string",
+ "features": {
+  "diagnostics": "bool",
+  "fan_curves": "bool",
+  "gpu_mode_switch": "bool"
+ },
+ "governor": null,
+ "gpu_state": null,
+ "hostname": "string",
+ "kernel": "string",
+ "model": "string",
+ "serial": "string",
+ "uptime_min": "number",
+ "vendor": "string",
+ "warranty": null
+}

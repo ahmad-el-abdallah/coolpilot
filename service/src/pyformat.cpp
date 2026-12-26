@@ -69,4 +69,29 @@ bool wholeNumber(const QJsonValue &v, qint64 *out) {
     return true;
 }
 
+bool intFromText(const QString &text, qint64 *out, QString *error) {
+    bool good = false;
+    const qint64 n = text.trimmed().toLongLong(&good);
+    if (!good || text.trimmed().isEmpty()) {
+        if (error) *error = QStringLiteral("invalid literal for int() with base 10: %1").arg(repr(text));
+        return false;
+    }
+    *out = n;
+    return true;
+}
+
+bool intFromValue(const QJsonValue &v, qint64 *out, QString *error) {
+    switch (v.type()) {
+    case QJsonValue::Bool: *out = v.toBool() ? 1 : 0; return true;
+    case QJsonValue::Double: *out = static_cast<qint64>(v.toDouble()); return true;
+    case QJsonValue::String: return intFromText(v.toString(), out, error);
+    default: break;
+    }
+    if (error) {
+        const char *kind = v.isArray() ? "list" : v.isObject() ? "dict" : "NoneType";
+        *error = QStringLiteral("int() argument must be a string, a bytes-like object or a real number, not '%1'").arg(QLatin1String(kind));
+    }
+    return false;
+}
+
 }  // namespace py

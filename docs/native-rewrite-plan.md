@@ -247,7 +247,33 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       even when nothing is active: "spend less" replaces it with a timer that exists only while "100% once" is on.
       **Known differences:** `40.0` as a fan-curve point is accepted (see 2b); `results` objects list their keys in alphabetical order, not in
       the order things were applied (checked: the window never lists them by key). User profiles are listed in the order they were made, as before: the service sorts them by `created`, because a JSON object in C++ keeps its keys sorted.
-- [ ] **2d.** Black box, history, crash detection (journal and OpenRC), alerts, processes, crash tests, repair report.
+- [x] **2d.** Black box, history, crash detection (journal and OpenRC), the alert rules, processes, crash tests, repair report, `/api/system`,
+      `/api/status`, the warranty. The recorder runs every `COOLPILOT_BLACKBOX_INTERVAL` seconds (2), writes the same `blackbox.db`
+      (SQLite through the system `libsqlite3`, not Qt Sql, whose plugin is a separate package on Debian and Ubuntu; same `CREATE TABLE`
+      text, `journal_mode=WAL`, `synchronous=FULL`), rolls finished minutes up, prunes hourly, keeps the last two minutes of each crashed
+      session, and writes the clean-shutdown marker when SIGTERM ends the loop (`--apply` opens no database and clears no marker).
+      **Crash history:** with `journalctl` on the PATH the journal decides (JSON boot list, or the text list of systemd older than 251);
+      without it the recorder's markers do (a boot that is not the running one and has no marker was a crash). The repair report asks
+      `journalctl -k` for hardware errors and falls back to `dmesg`. Crash tests (`/api/diag*`) run `crashdiag.sh` as the desktop user in
+      their own session; the report runs as root. `/proc` for processes and the cache drop are found under `COOLPILOT_SYSFS_ROOT` in
+      **both** services now (it was the real `/proc`, so a test could have written the real `drop_caches`).
+      **Tests:** the C++ service passes **154** contract tests (of 165; the rest are Docker, 2f, and the TCP security tests). Written against
+      Python first: `test_blackbox_schema.py` (golden of `PRAGMA table_info` for the four tables, one recorded row, the marker after a clean stop
+      and after a kill), `test_crash_history.py` (a seeded history: crash against clean stop, what is kept, History buckets and markers, a fake
+      `journalctl` in both formats), `test_crash_alert.py`, `test_processes.py`, `test_crash_tests.py` (a fake `crashdiag.sh`), `test_report.py`,
+      `test_system_info.py`, and more goldens in `test_shapes.py`. The alert rules are a pure class (`service/src/watcher.*`) with 13 QtTest
+      cases run by `ctest` in the Arch job: a short spike isn't enough, re-arm only after cooling 5 °C and ten minutes, "already off at
+      startup" stays quiet, no duplicate at 10%, the plug re-arms, 94.5 rounds to 94 as in Python.
+      **Test harness fixes found on the way:** the fake machine was rebuilt in place, so a 0.1 s recorder sometimes read it half built (a
+      reading with boot `unknown`, which then counted as a crashed session); it is swapped in one step now (a link to the tree in use) and
+      each file is written in one step. Two tests were changed because they raced a reading the same way in Python (switch the alert off before
+      unplugging; wait for a reading of the finished machine). No test was changed to make C++ pass.
+      **Left for 2e:** showing an alert on the desktop and retrying the ones nobody saw (the service records it with `sent: null`),
+      `/api/alerts/test` (404 here), the session variables of the crash test (the script doesn't use them), the night light.
+      **Known differences:** `journalctl` and `dmesg` are asked on the one thread (up to 15 s, 60 s for the report), so the service
+      waits meanwhile; the answer for each finished boot is remembered, so only the first History visit is slow. The recorder writes with
+      `synchronous=FULL` on the same thread (milliseconds). Both go to a worker with "spend less". A bad date line in a crash test log
+      is skipped by the report (Python answered 400).
 - [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU.
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.
 - [ ] Spend less: remember where the sensors are instead of searching every 2 s, and wait for kernel events (udev, inotify) instead of

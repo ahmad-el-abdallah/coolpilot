@@ -19,4 +19,9 @@ double round(double x, int digits);
 // A whole number as Python's int(): false if it is not one (bool, text, a fraction)
 bool wholeNumber(const QJsonValue &v, qint64 *out);
 
+// int(text): the number, or false with Python's words for why not in `error`
+bool intFromText(const QString &text, qint64 *out, QString *error);
+// int(value) of a JSON value (a number is cut to whole, true is 1, text is read, anything else is Python's TypeError)
+bool intFromValue(const QJsonValue &v, qint64 *out, QString *error);
+
 }  // namespace py

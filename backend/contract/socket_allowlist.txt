@@ -34,6 +34,11 @@ test_blackbox.py::test_switching_the_recorder_off_stops_the_samples
 test_crash_history.py
 test_blackbox.py::test_crash_pages_ask_for_a_real_boot_id
 test_blackbox.py::test_history_ranges
+test_blackbox.py::test_repair_report
 test_alerts.py
 test_crash_alert.py
 test_processes.py
+test_crash_tests.py
+test_report.py
+test_system_info.py
+test_system.py

@@ -2,6 +2,7 @@
 // The Python service stays in charge of the hardware until phase 3. This one is not installed and has no unit files.
 #include "blackbox.h"
 #include "config.h"
+#include "crashdiag.h"
 #include "tuning.h"
 #include <QJsonDocument>
 #include "server.h"
@@ -54,6 +55,11 @@ int main(int argc, char **argv) {
     } else {
         allowed = static_cast<uint>(-1);  // a name that doesn't exist: only root
     }
+
+    // ~/crashdiag belongs to that user (COOLPILOT_DIAG_DIR moves it)
+    QString home;
+    if (const passwd *pw = ::getpwuid(allowed)) home = QString::fromLocal8Bit(pw->pw_dir);
+    crashdiag::configure(env("COOLPILOT_DIAG_DIR", home.isEmpty() ? QString() : home + QStringLiteral("/crashdiag")), user, allowed, home);
 
     Server server(env("COOLPILOT_SOCKET", QStringLiteral("/run/coolpilot/socket")), allowed);
     QString why;

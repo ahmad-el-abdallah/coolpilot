@@ -9,7 +9,9 @@ import os
 import pytest
 
 GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden")
-PATHS = {"settings": "/api/settings", "sensors": "/api/sensors", "fans": "/api/fans", "keyboard": "/api/keyboard"}
+PATHS = {"settings": "/api/settings", "sensors": "/api/sensors", "fans": "/api/fans", "keyboard": "/api/keyboard",
+         "system": "/api/system", "status": "/api/status", "report": "/api/report", "diag": "/api/diag",
+         "blackbox": "/api/blackbox", "processes": "/api/processes"}
 
 
 def shape(v):

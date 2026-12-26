@@ -139,7 +139,8 @@ def reset():
     for folder in (CONF, DIAG, BIN, LOGS):
         for f in os.listdir(folder):
             if f != "token":
-                os.remove(os.path.join(folder, f))
+                path = os.path.join(folder, f)
+                shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
     for f in os.listdir(DATA):
         if not f.startswith("blackbox.db"):   # the recorder holds this open; its tests clear it through the API
             os.remove(os.path.join(DATA, f))
