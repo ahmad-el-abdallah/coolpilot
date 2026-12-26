@@ -180,14 +180,31 @@ Talks to `127.0.0.1:8787` through one class (`Client`), which later switches to 
       the laptop (Docker, Wipe, Clean RAM and the installers act on the real machine; the demo server on `--port 8790` fakes Wipe and Vibe only, so Docker, Omo Agent and Processes there are the real ones too), Hyprland, Qt 6.4.
 - [ ] `coolpilot open` starts the native window. The web page still works next to it.
 
-**Decision point.** Most of the gain is there now. Continue with the service, or stop here and only trim the Python one.
+**Decision point.** Most of the gain is there now. Continue with the service, or stop here and only trim the Python one. *Decided: continue (phase 2 started).*
 
 ### Phase 2: the service
 Built next to the Python one, which stays in charge of the hardware until phase 3.
 
-- [ ] **2a. Contract tests.** Turn the tests that go through the API into tests of any running service: fake sysfs
-      (`COOLPILOT_SYSFS_ROOT`), and fake `hyprctl`, `docker`, `nvidia-smi` as small scripts on `PATH`. They must pass on the **Python**
-      service first. Tests that replace Python functions from inside can't be reused and are rewritten this way.
+- [x] **2a. Contract tests.** `backend/contract/`: 96 tests that start a real service process and see it only through HTTP, the files it saves
+      and a fake machine (sysfs tree, config and data folders, an empty `/run/user`, a `bin` folder that is the whole `PATH`). They pass on the
+      **Python** service locally and in CI (job "Contract tests"); the old in-process tests (256) stay until phase 4 and guard Python.
+      `COOLPILOT_CONTRACT_CMD` points the suite at another program. How to run it and every `COOLPILOT_*` variable: `development.md`.
+      **Covered:** security (TCP: token, Host, token in the page), settings and ranges, other laptops, system, sensors, fans, charge limit
+      (once, boot, Stability), Stability, profiles, backup, keyboard RGB, the Docker daemon switch, the recorder, alerts, the repair report.
+      **Left out, and where it goes:**
+      - Vibe, Omo Agent, Wipe files, the user's files: phase 3 moves them into the window, the C++ service won't serve them.
+      - Everything that needs a desktop session (monitors, pointer, workspaces, night light, desktop GPU, alert delivery, the night light at
+        backup restore): **2e**, with a fake compositor socket and a fake session bus.
+      - What Docker answers (containers, logs, exec, limits, stats): **2f**, with a fake Engine on a socket. Only the daemon switch is here.
+      - Crashed sessions and history over time (a service killed without a clean shutdown, the minute roll-up, the crash alert): **2d**, with
+        a seeded history, once the format below is decided.
+      - The 24-hour timeout of "charge to 100% once": a C++ unit test.
+      **Found on the way:** the Python service reached the real desktop when a test restored a night light (it looks in `/run/user`); the suite
+      now points `COOLPILOT_RUN_USER` at an empty folder. The charge check interval was fixed at 30 s; `COOLPILOT_CHARGE_CHECK_INTERVAL` was added.
+      **For 2b:** Qt HttpServer is packaged for Qt 6.4 on Ubuntu 24.04 (`qt6-httpserver-dev`), Debian stable and Arch; Fedora, openSUSE and
+      Alpine not checked yet, and 6.4 binds only a `QTcpServer`. A Unix socket with a caller check (`SO_PEERCRED`) needs a small HTTP/1.1
+      handler on `QLocalServer` anyway, so plan that and don't depend on HttpServer.
+      **For 2d:** history stays in SQLite (decision 2 above, same `blackbox.db`), so the Python service can read it again if we go back.
 - [ ] **2b.** Socket, caller check, settings whitelist, sensors, fans, keyboard, GPU.
 - [ ] **2c.** Profiles, Stability, fan mode, charge limit, backup, boot and resume.
 - [ ] **2d.** Black box, history, crash detection (journal and OpenRC), alerts, processes, crash tests, repair report.

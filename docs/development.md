@@ -35,7 +35,45 @@ cd frontend && npm run build && cd ../backend && uv run python tests/demo_server
 /usr/bin/python3 -I backend/coolpilot/app_window.py http://127.0.0.1:8790/   # --check: can this system show it?
 ```
 
-**Continuous integration** — every push runs the backend tests on Python 3.9–3.14, type-checks and
+**Contract tests** (`backend/contract/`) — the same API checks as `backend/tests/`, but against a **running service** in its own
+process, so they also hold for the C++ service that replaces it (rewrite phase 2). They see the service only through HTTP, the files
+it saves and the fake machine around it: no `import coolpilot` (a test enforces this), no monkeypatching.
+
+```bash
+cd backend && uv run pytest contract                       # starts `python -m coolpilot` once per test file, on a free port
+COOLPILOT_CONTRACT_CMD="/path/to/coolpilot-service" COOLPILOT_CONTRACT_APPLY_CMD="/path/to/coolpilot-service --apply" \
+    uv run pytest contract                                 # any other program that follows the same rules (the apply one gets --reapply too)
+```
+
+- **The fake machine** (`contract/faketree.py`) is made of temporary folders: a sysfs tree, the config, data and diagnostics folders, an empty
+  `/run/user`, and a `bin` folder that is the service's **whole `PATH`**. A fake program is a script in `bin` (`fake_tool(name, answer)`) that logs
+  its arguments and prints what the test told it to; the test reads the log (`tool_calls(name)`).
+- **TCP only:** the token and Host tests (`test_security_tcp.py`). The caller check of the future socket will get its own file.
+- **A test file can change the service's environment** with `SERVICE_ENV = {...}` (the recorder and alert tests use a 0.1 s interval).
+- **Left out on purpose:** Vibe, Omo Agent, Wipe files and the user's files (phase 3 moves them into the window, the C++ service won't serve
+  them); everything that needs a desktop session (monitors, pointer, workspaces, night light, desktop GPU, alert delivery): phase 2e, with a fake
+  compositor; what Docker answers (containers, logs, exec, limits): phase 2f, with a fake Engine socket; crashed sessions and history over
+  time: phase 2d; the 24-hour timeout of "charge to 100% once": a C++ unit test.
+
+**Environment variables of the service** (all optional; the contract tests set the ones marked *)
+
+| Variable | Default | What it does |
+|---|---|---|
+| `COOLPILOT_PORT` * | `8787` | port on 127.0.0.1 |
+| `COOLPILOT_TOKEN` * | read from `/etc/coolpilot/token` | the API token |
+| `COOLPILOT_EXTRA_HOSTS` | none | more Host names to accept |
+| `COOLPILOT_SYSFS_ROOT` * | `/` | where `/sys` and `/proc` are read from and written to |
+| `COOLPILOT_CONFIG_DIR` * | `/etc/coolpilot` | `config.json`, `profiles.json`, `stability.json`, token |
+| `COOLPILOT_DATA_DIR` * | `/var/lib/coolpilot` | `blackbox.db` |
+| `COOLPILOT_DIAG_DIR` * | `~/crashdiag` of the desktop user | the crash-test script and its logs |
+| `COOLPILOT_RUN_USER` * | `/run/user` | where logged-in users' sessions are looked for |
+| `COOLPILOT_DIST` * | `frontend/dist` | the built UI the service serves |
+| `COOLPILOT_BLACKBOX_INTERVAL` * | `2` | seconds between recorder readings |
+| `COOLPILOT_CHARGE_CHECK_INTERVAL` * | `30` | seconds between looks at the battery for "charge once" |
+| `COOLPILOT_USER` | `$SUDO_USER`, else the user running it | the desktop user the service works for |
+| `COOLPILOT_NVCC`, `COOLPILOT_OMEGA_HOME`, `COOLPILOT_VIBE_HOME`, `COOLPILOT_WIPE_HELPER`, `COOLPILOT_WIPE_TRASH_TOPS` | | Omo Agent, Vibe and Wipe files (not part of the contract) |
+
+**Continuous integration** — every push runs the backend tests on Python 3.9–3.14 (and the contract tests on 3.12), type-checks and
 builds the UI (and checks the committed `frontend/dist` matches), runs shellcheck, and installs,
 uses and uninstalls CoolPilot in systemd containers of Ubuntu, Debian, Fedora, openSUSE and Arch,
 and in an Alpine/OpenRC container (`ci/distro-test.sh`, run against both `ci/Dockerfile` and
