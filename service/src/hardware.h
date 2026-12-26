@@ -19,20 +19,16 @@ struct HardwareError {
 
 namespace fans {
 bool available();
+QJsonObject presetsObject();
 QJsonObject readAll();                                           // {available, fans, presets}
 void setCurve(int fan, const QJsonValue &points, bool enable);   // throws HardwareError
 void setMode(int fan, bool custom);
 void reset(int fan);
 }  // namespace fans
 
-namespace fanMode {
-// What the Fans page shows beside the curves. Who decides (Stability mode) comes with phase 2c.
-QJsonObject state();
-void rememberCustom();
-}  // namespace fanMode
-
 namespace keyboard {
 bool available();
+QJsonObject enforce();                                                          // put the saved colours back (boot, resume)
 QJsonObject state();
 void set(const QString &mode, const QJsonArray &rgb, const QJsonValue &speed);  // throws HardwareError
 }  // namespace keyboard

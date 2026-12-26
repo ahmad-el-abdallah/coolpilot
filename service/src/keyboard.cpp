@@ -43,4 +43,20 @@ void set(const QString &mode, const QJsonArray &rgb, const QJsonValue &speedValu
     config::update({{"keyboard_rgb", QJsonObject{{"mode", mode}, {"rgb", rgb}, {"speed", speed}}}});
 }
 
+// Re-apply the last saved colours (boot, resume): the hardware can't be read back, and the firmware may not keep them.
+QJsonObject enforce() {
+    if (!available()) return {};
+    const QJsonObject saved = config::get().value(QStringLiteral("keyboard_rgb")).toObject();
+    if (saved.isEmpty()) return {};
+    try {
+        if (!saved.contains(QStringLiteral("mode")) || !saved.contains(QStringLiteral("rgb")) || !saved.contains(QStringLiteral("speed")))
+            return {{"keyboard_rgb", QStringLiteral("error: 'mode'")}};
+        set(saved["mode"].toString(), saved["rgb"].toArray(), saved["speed"]);
+        config::update({{"keyboard_rgb", saved}});   // set() saves what it was given: put back exactly what was there
+        return {{"keyboard_rgb", QStringLiteral("ok")}};
+    } catch (const HardwareError &e) {
+        return {{"keyboard_rgb", QStringLiteral("error: ") + e.message}};
+    }
+}
+
 }  // namespace keyboard

@@ -306,6 +306,13 @@ QJsonArray describeAll() {
     return out;
 }
 
+QJsonObject snapshot() {
+    QJsonObject out;
+    for (const Setting &s : all())
+        if (s.available()) out.insert(s.key, s.get());
+    return out;
+}
+
 QJsonObject set(const QString &key, const QJsonValue &value) {
     const Setting *s = find(key);
     if (!s) throw SettingError{QStringLiteral("unknown setting '%1'").arg(key)};

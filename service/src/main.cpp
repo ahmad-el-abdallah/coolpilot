@@ -1,6 +1,8 @@
 // coolpilotd: the CoolPilot service. Phase 2b: the socket, the caller check, settings, sensors, fans, keyboard and GPU readings.
 // The Python service stays in charge of the hardware until phase 3. This one is not installed and has no unit files.
 #include "config.h"
+#include "tuning.h"
+#include <QJsonDocument>
 #include "server.h"
 #include "sysfs.h"
 
@@ -30,6 +32,15 @@ int main(int argc, char **argv) {
     sysfs::setRoot(env("COOLPILOT_SYSFS_ROOT", QStringLiteral("/")));
     config::setDir(env("COOLPILOT_CONFIG_DIR", QStringLiteral("/etc/coolpilot")));
 
+    // `--apply [--reapply]`: what the boot and resume units run. It puts the saved choices back and exits; it never touches the socket.
+    if (app.arguments().contains(QStringLiteral("--apply"))) {
+        const QJsonObject results = profiles::applyBoot(app.arguments().contains(QStringLiteral("--reapply")));
+        std::puts(results.isEmpty() ? "no profile to apply" : QJsonDocument(results).toJson(QJsonDocument::Indented).constData());
+        for (auto it = results.begin(); it != results.end(); ++it)
+            if (!profiles::isOk(it.value().toString())) return 1;
+        return 0;
+    }
+
     // The user CoolPilot was installed for: COOLPILOT_USER, else who ran sudo, else whoever runs this.
     QString user = env("COOLPILOT_USER", env("SUDO_USER"));
     uint allowed = ::geteuid();
@@ -57,6 +68,9 @@ int main(int argc, char **argv) {
         sigaction(SIGTERM, &sa, nullptr);
         sigaction(SIGINT, &sa, nullptr);
     }
+    bool intervalOk = false;
+    const double every = env("COOLPILOT_CHARGE_CHECK_INTERVAL", QStringLiteral("30")).toDouble(&intervalOk);
+    chargeLimit::startWatcher(intervalOk && every > 0 ? every : 30);
     std::fprintf(stderr, "coolpilotd %s listening\n", SERVICE_VERSION);
     return app.exec();
 }

@@ -5,12 +5,10 @@
 #include "pyformat.h"
 #include "settings.h"
 #include "sysfs.h"
+#include "tuning.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QProcess>
-#include <QStandardPaths>
-#include <QThread>
 
 namespace {
 
@@ -34,33 +32,18 @@ QJsonObject merged(const QJsonObject &a, const QJsonObject &b) {
     return out;
 }
 
-// Goes through power-profiles-daemon when it is there, so it doesn't fight us.
-void setPlatformProfile(const QString &value) {
-    static const QHash<QString, QString> ppd{{"quiet", "power-saver"}, {"low-power", "power-saver"}, {"cool", "power-saver"},
-                                             {"balanced", "balanced"}, {"performance", "performance"}};
-    const QString tool = QStandardPaths::findExecutable(QStringLiteral("powerprofilesctl"));
-    if (!tool.isEmpty() && ppd.contains(value)) {
-        QProcess p;
-        p.start(tool, {QStringLiteral("set"), ppd[value]});
-        if (p.waitForFinished(5000) && p.exitCode() == 0 && p.exitStatus() == QProcess::NormalExit) {
-            QThread::msleep(400);  // let the daemon finish writing EPP and the platform profile
-            if (settings::find(QStringLiteral("platform_profile"))->get() == value) return;
-        }
-    }
-    settings::set(QStringLiteral("platform_profile"), value);
-    QThread::msleep(200);
-}
-
 Reply changeSetting(const QString &key, const QJsonObject &body) {
     if (!body.contains(QStringLiteral("value"))) return error(QStringLiteral("missing 'value'"));
     const QJsonValue value = body[QStringLiteral("value")];
     QJsonObject res;
     if (key == QLatin1String("platform_profile")) {
         const Setting *s = settings::find(key);
-        setPlatformProfile(s->validate(value).toString());
-        // the firmware just reloaded its own fan curves: putting the chosen fan mode back comes with phase 2c
+        profiles::setPlatformProfile(s->validate(value).toString());
+        fanMode::enforce();  // the firmware just reloaded its own fan curves
         res = s->describe();
     } else {
+        if (key == QLatin1String("charge_limit") && chargeLimit::fullOnceActive())
+            chargeLimit::stopFullOnce(QStringLiteral("manual"), false);  // a hand-picked limit ends "100% once"
         res = settings::set(key, value);
         if (key == QLatin1String("charge_limit")) config::update({{"charge_limit_boot", res["value"]}});  // sticks, like the Fans page mode
     }
@@ -69,6 +52,19 @@ Reply changeSetting(const QString &key, const QJsonObject &body) {
 }
 
 QJsonObject fansAnswer() { return merged(fans::readAll(), fanMode::state()); }
+
+QJsonObject objectField(const QJsonObject &body, const QString &name) {
+    const QJsonValue v = body[name];
+    if (v.isNull() || v.isUndefined()) return {};
+    if (!v.isObject()) throw BadRequest{name + QStringLiteral(" must be a JSON object")};
+    return v.toObject();
+}
+
+QJsonObject profilesAnswer() {
+    QJsonObject cfg = config::get();
+    cfg["stability_on"] = stability::isOn();
+    return {{"profiles", profiles::list()}, {"config", cfg}};
+}
 
 Reply editFanCurve(int fan, const QJsonObject &body) {
     if (py::truthy(body["reset"])) fans::reset(fan);
@@ -130,6 +126,12 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
             return changeSetting(seg[3], objectBody(rawBody));
         }
         if (seg.size() == 3 && area == QLatin1String("fans")) return is("GET") ? ok(fansAnswer()) : wrong();
+        if (seg.size() == 4 && area == QLatin1String("fans") && seg[3] == QLatin1String("mode")) {
+            if (!is("POST")) return wrong();
+            const QJsonObject body = objectBody(rawBody);
+            const QJsonObject results = fanMode::setMode(py::str(body["mode"]));
+            return ok(merged(fansAnswer(), {{"results", results}}));
+        }
         if (seg.size() == 4 && area == QLatin1String("fans")) {
             bool isNumber = false;
             const int fan = seg[3].toInt(&isNumber);
@@ -142,7 +144,91 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
             if (is("POST")) return setKeyboard(objectBody(rawBody));
             return wrong();
         }
+
+        // ---- profiles
+        if (area == QLatin1String("profiles")) {
+            if (seg.size() == 3) {
+                if (is("GET")) return ok(profilesAnswer());
+                if (!is("POST")) return wrong();
+                const QJsonObject body = objectBody(rawBody);
+                profiles::saveCurrent(body.contains(QStringLiteral("name")) ? py::str(body["name"]) : QString(),
+                                      body.contains(QStringLiteral("description")) ? py::str(body["description"]) : QString(),
+                                      body.contains(QStringLiteral("include_fans")) ? py::truthy(body["include_fans"]) : true);
+                return ok(profilesAnswer());
+            }
+            if (seg.size() == 4 && !seg[3].isEmpty()) {
+                if (!is("DELETE")) return wrong();
+                profiles::remove(seg[3]);
+                return ok(profilesAnswer());
+            }
+            if (seg.size() == 5 && seg[4] == QLatin1String("apply")) {
+                if (!is("POST")) return wrong();
+                objectBody(rawBody);
+                try {
+                    return ok(QJsonObject{{"results", profiles::apply(seg[3])}});
+                } catch (const Failure &e) {
+                    return error(e.message, 404);
+                }
+            }
+            if (seg.size() == 5 && seg[4] == QLatin1String("boot")) {
+                if (!is("POST")) return wrong();
+                const QJsonObject body = objectBody(rawBody);
+                try {
+                    profiles::setBoot(!body.contains(QStringLiteral("enabled")) || py::truthy(body["enabled"]) ? std::optional<QString>(seg[3]) : std::nullopt);
+                } catch (const Failure &e) {
+                    return error(e.message, 404);
+                }
+                return ok(profilesAnswer());
+            }
+        }
+        if (seg.size() == 3 && area == QLatin1String("reset")) {
+            if (!is("POST")) return wrong();
+            return ok(QJsonObject{{"results", profiles::factoryReset(py::truthy(objectBody(rawBody)["delete_profiles"]))}});
+        }
+
+        // ---- Stability mode
+        if (area == QLatin1String("stability")) {
+            if (seg.size() == 3) {
+                if (is("GET")) return ok(stability::state());
+                if (!is("POST")) return wrong();
+                const bool on = py::truthy(objectBody(rawBody)["enabled"]);
+                const QJsonObject results = on ? stability::turnOn() : stability::turnOff();
+                return ok(QJsonObject{{"results", results}, {"config", config::get()}, {"state", stability::state()}});
+            }
+            if (seg.size() == 4 && is("POST")) {
+                const QJsonObject body = objectBody(rawBody);
+                if (seg[3] == QLatin1String("config")) {
+                    const QJsonObject results = stability::update(objectField(body, QStringLiteral("items")), objectField(body, QStringLiteral("fans")));
+                    return ok(QJsonObject{{"results", results}, {"state", stability::state()}});
+                }
+                if (seg[3] == QLatin1String("reset")) {
+                    const QJsonValue key = body["key"];
+                    if (!key.isNull() && !key.isUndefined() && !key.isString()) return error(QStringLiteral("key must be text"));
+                    const QJsonObject results = stability::reset(key.isString() ? std::optional<QString>(key.toString()) : std::nullopt);
+                    return ok(QJsonObject{{"results", results}, {"state", stability::state()}});
+                }
+                if (seg[3] == QLatin1String("section")) {
+                    const QJsonObject results = stability::setSection(py::str(body["section"]), py::str(body["mode"]));
+                    return ok(QJsonObject{{"results", results}, {"state", stability::state()}});
+                }
+                if (seg[3] == QLatin1String("boot")) {
+                    stability::setBoot(py::truthy(body["enabled"]));
+                    return ok(stability::state());
+                }
+            }
+        }
+
+        // ---- charge to 100% once
+        if (seg.size() == 4 && area == QLatin1String("battery") && seg[3] == QLatin1String("full-once")) {
+            if (is("GET")) return ok(chargeLimit::fullOnceState());
+            if (!is("POST")) return wrong();
+            const QJsonObject body = objectBody(rawBody);
+            if (!body.contains(QStringLiteral("enabled")) || py::truthy(body["enabled"])) return ok(chargeLimit::startFullOnce());
+            return ok(chargeLimit::stopFullOnce(QStringLiteral("cancelled")));
+        }
         return error(QStringLiteral("not found"), 404);
+    } catch (const Failure &e) {
+        return error(e.message);
     } catch (const BadRequest &e) {
         return error(e.message);
     } catch (const SettingError &e) {

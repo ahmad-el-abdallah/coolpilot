@@ -21,3 +21,6 @@ test_settings.py::test_locked_setting_direct_change_explains
 test_other_laptops.py::test_intel_turbo_switch_is_inverted
 test_other_laptops.py::test_battery_and_charger_found_by_type
 test_other_laptops.py::test_intel_cpu_temperature
+test_fans.py
+test_profiles.py
+test_keyboard_rgb.py::test_keyboard_rgb_reapplies_at_boot

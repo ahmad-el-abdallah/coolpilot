@@ -110,34 +110,8 @@ void reset(int fan) {
 
 }  // namespace fans
 
-namespace fanMode {
+namespace fans {
 
-static QString mode() {
-    const QString m = config::get().value(QStringLiteral("fan_mode")).toString(QStringLiteral("default"));
-    static const QStringList modes{"default", "stability", "performance", "custom"};
-    return modes.contains(m) ? m : QStringLiteral("default");
-}
+QJsonObject presetsObject() { return presets(); }
 
-QJsonObject state() {
-    const QString m = mode();
-    QString by = QStringLiteral("default");
-    if (m == QLatin1String("stability") || m == QLatin1String("performance")) by = m;
-    else if (m == QLatin1String("custom") && !config::get().value(QStringLiteral("fan_custom")).toObject().isEmpty()) by = m;
-    return {{"mode", m}, {"controlled_by", by}, {"stability_curve", presets()["stability"]}};
-}
-
-// Hand edits on the Fans page become the "custom" fan mode, and stick.
-void rememberCustom() {
-    const QJsonArray now = fans::readAll()["fans"].toArray();
-    QJsonObject spec;
-    bool any = false;
-    for (const QJsonValue &f : now) {
-        const QJsonObject o = f.toObject();
-        spec.insert(QString::number(o["fan"].toInt()), QJsonObject{{"custom", o["custom"]}, {"points", o["points"]}});
-        any = any || o["custom"].toBool();
-    }
-    if (any) config::update({{"fan_mode", "custom"}, {"fan_custom", spec}});
-    else config::update({{"fan_mode", "default"}, {"fan_custom", QJsonValue::Null}});
-}
-
-}  // namespace fanMode
+}  // namespace fans

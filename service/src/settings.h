@@ -37,6 +37,7 @@ namespace settings {
 const std::vector<Setting> &all();
 const Setting *find(const QString &key);
 QJsonArray describeAll();
+QJsonObject snapshot();   // the value of every available setting (to save a profile)
 // Validates and writes; returns the setting as it is now. Throws SettingError.
 QJsonObject set(const QString &key, const QJsonValue &value);
 
