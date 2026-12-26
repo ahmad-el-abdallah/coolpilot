@@ -51,3 +51,4 @@ test_monitors_plug.py
 test_monitors_sway.py
 test_monitors_kde.py
 test_monitors_x11.py
+test_monitors_gnome.py

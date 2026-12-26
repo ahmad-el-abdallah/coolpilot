@@ -99,8 +99,7 @@ std::optional<Found> find() {
             std::sort(socks.begin(), socks.end(), [](const QFileInfo &a, const QFileInfo &b) { return a.lastModified() < b.lastModified(); });
             return Found{&sway, {uid, rundir, QStringList{QStringLiteral("SWAYSOCK=") + socks.last().absoluteFilePath()} + wayland(rundir)}};
         }
-        if (processEnv(uid, {QStringLiteral("gnome-shell"), QStringLiteral("mutter")}) && onPath(QStringLiteral("gdbus")))
-            return std::nullopt;   // GNOME: the next step
+        if (processEnv(uid, {QStringLiteral("gnome-shell"), QStringLiteral("mutter")}) && onPath(QStringLiteral("gdbus"))) return Found{&gnome, {uid, rundir, {}}};
         if (const auto env = processEnv(uid, {QStringLiteral("plasmashell"), QStringLiteral("kwin_wayland"), QStringLiteral("kwin_x11")});
             env && onPath(QStringLiteral("kscreen-doctor")))
             return Found{&kde, {uid, rundir, wayland(rundir) + picked(*env, {QStringLiteral("WAYLAND_DISPLAY"), QStringLiteral("DISPLAY"), QStringLiteral("XAUTHORITY")})}};

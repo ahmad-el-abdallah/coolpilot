@@ -555,3 +555,100 @@ def fake_x11():
     fake_state_write("xrandr", state)
     _install("xrandr", _XRANDR, state=_state("xrandr"))
     return state
+
+
+# ------------------------------------------------------------------ GNOME: gdbus answers like Mutter's DisplayConfig, and keeps what it was told
+_GDBUS = '''#!{python} -I
+import json, re, sys
+STATE = {state!r}
+args = sys.argv[1:]
+with open({log!r}, "a") as f:
+    f.write(" ".join(args) + "\\n")
+with open(STATE) as f:
+    st = json.load(f)
+
+def text(x):
+    if "'" in x and '"' not in x:
+        return '"' + x.replace("\\\\", "\\\\\\\\") + '"'
+    return "'" + x.replace("\\\\", "\\\\\\\\").replace("'", "\\\\'") + "'"
+
+def number(x):
+    return repr(float(x))
+
+def props(d):
+    return "{{" + ", ".join(f"{{text(k)}}: <{{v}}>" for k, v in d.items()) + "}}" if d else "@a{{sv}} {{}}"
+
+def state_text():
+    monitors = []
+    for m in st["monitors"]:
+        modes = []
+        for mode in m["modes"]:
+            p = {{}}
+            if mode["id"] == m["current"]:
+                p["is-current"] = "true"
+            if mode.get("interlaced"):
+                p["is-interlaced"] = "true"
+            if mode.get("variable"):
+                p["refresh-rate-mode"] = "'variable'"
+            modes.append(f"({{text(mode['id'])}}, {{mode['w']}}, {{mode['h']}}, {{number(mode['rate'])}}, {{number(mode['preferred'])}}, "
+                         f"[{{', '.join(number(s) for s in mode['scales'])}}], {{props(p)}})")
+        mp = {{}}
+        if m.get("builtin"):
+            mp["is-builtin"] = "true"
+        if m.get("display_name"):
+            mp["display-name"] = text(m["display_name"])
+        monitors.append(f"(({{text(m['name'])}}, {{text(m['vendor'])}}, {{text(m['product'])}}, {{text(m['serial'])}}), [{{', '.join(modes)}}], {{props(mp)}})")
+    logical = []
+    for lm in st["logical"]:
+        conns = ", ".join("(" + ", ".join(text(v) for v in (n, *next((m["vendor"], m["product"], m["serial"]) for m in st["monitors"] if m["name"] == n))) + ")" for n in lm["monitors"])
+        logical.append(f"({{lm['x']}}, {{lm['y']}}, {{number(lm['scale'])}}, uint32 {{lm['transform']}}, {{'true' if lm['primary'] else 'false'}}, [{{conns}}], @a{{{{sv}}}} {{{{}}}})")
+    empty = "@a(iiduba(ssss)a{{sv}}) " if not logical else ""
+    return f"(uint32 {{st['serial']}}, [{{', '.join(monitors)}}], {{empty}}[{{', '.join(logical)}}], {{{{'layout-mode': <uint32 {{st['layout_mode']}}>}}}})"
+
+if st.get("silent"):
+    sys.exit(0)
+if "GetCurrentState" in args[-1]:
+    print(state_text())
+    sys.exit(0)
+if st.get("refuse"):
+    print("Error: GDBus.Error:org.freedesktop.DBus.Error.InvalidArgs: " + st["refuse"], file=sys.stderr)
+    sys.exit(1)
+if args[args.index("--method") + 1].endswith("ApplyMonitorsConfig"):
+    serial, save, logical = args[-4:-1][0], args[-4:-1][1], args[-4:-1][2]
+    if serial != f"uint32 {{st['serial']}}":
+        print("Error: GDBus.Error:org.freedesktop.DBus.Error.AccessDenied: The requested configuration is based on stale information", file=sys.stderr)
+        sys.exit(1)
+    st["logical"] = []
+    for x, y, scale, transform, primary, conns in re.findall(r"\\((-?\\d+), (-?\\d+), ([\\d.]+), uint32 (\\d+), (true|false), \\[(.*?)\\]\\)", logical):
+        names = re.findall(r"\\('([^']+)', '([^']+)', @a\\{{sv\\}} \\{{\\}}\\)", conns)
+        for n, mode_id in names:
+            m = next(m for m in st["monitors"] if m["name"] == n)
+            m["current"] = mode_id
+        st["logical"].append({{"x": int(x), "y": int(y), "scale": float(scale), "transform": int(transform), "primary": primary == "true", "monitors": [n for n, _ in names]}})
+    st["serial"] += 1
+    with open(STATE, "w") as f:
+        json.dump(st, f)
+'''
+
+
+def _gnome_monitor(name, vendor, product, serial, builtin=False, display_name=""):
+    modes = [{"id": "1920x1080@60.050", "w": 1920, "h": 1080, "rate": 60.05, "preferred": 1.0, "scales": [1.0, 1.25, 1.5]},
+             {"id": "1920x1080@74.973", "w": 1920, "h": 1080, "rate": 74.973, "preferred": 1.0, "scales": [1.0, 1.25, 1.5]},
+             {"id": "1280x720@60.000", "w": 1280, "h": 720, "rate": 60.0, "preferred": 1.0, "scales": [1.0]}]
+    return {"name": name, "vendor": vendor, "product": product, "serial": serial, "builtin": builtin, "display_name": display_name, "modes": modes,
+            "current": modes[0]["id"]}
+
+
+def fake_gnome():
+    """A GNOME session (gnome-shell in the fake /proc) and a gdbus that answers GetCurrentState in GVariant text and keeps what ApplyMonitorsConfig sets.
+    `fake_state_read("gdbus")` has the monitors, the logical monitors, the serial and `layout_mode`."""
+    add_session(hypr=False)
+    fake_process("gnome-shell", {"WAYLAND_DISPLAY": "wayland-1"})
+    state = {"serial": 7, "layout_mode": 1,
+             "monitors": [_gnome_monitor("eDP-1", "AUO", "B156", "0x0", True, 'Built-in "display", true < 2'), _gnome_monitor("HDMI-1", "WBT", "GOB", "0x1", False, "Don't panic")],
+             "logical": [{"x": 0, "y": 0, "scale": 1.25, "transform": 0, "primary": True, "monitors": ["eDP-1"]},
+                         {"x": 1536, "y": 0, "scale": 1.0, "transform": 0, "primary": False, "monitors": ["HDMI-1"]}],
+             "refuse": "", "silent": False}
+    fake_state_write("gdbus", state)
+    _install("gdbus", _GDBUS, state=_state("gdbus"))
+    return state

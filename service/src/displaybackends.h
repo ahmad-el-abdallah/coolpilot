@@ -43,7 +43,7 @@ struct Backend {
     void (*apply)(const Desktop &, const displayLayout::Layout &);   // throws DisplayError
 };
 
-extern const Backend hyprland, sway, kde, x11;
+extern const Backend hyprland, sway, kde, x11, gnome;
 
 // Programs in the user's session (a DesktopSession's run / output): none when it can't be started or takes longer than the timeout
 std::optional<session::Run> run(const Desktop &s, const QStringList &cmd, int timeoutMs = 10000);

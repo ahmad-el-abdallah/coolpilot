@@ -1,6 +1,6 @@
 # Plan: CoolPilot in C++ and Qt Quick
 
-**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is under way (PR #3, draft, branch `qt-window`): workspaces, pointer speed, night light, the display arithmetic and the Displays core with Hyprland, Sway, KDE, X11 and the plug watcher are done; next are GNOME, desktop GPU, alert delivery, then 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py`, `processes.py` and the `desktop/` files, and it **does** change the running Python service: every file it writes in the user's home is now written with the user's own rights (`user_files.as_user`), which only fails on a file root owns (checked on this laptop, read-only: the only ones are 20 old `*.bak.*` copies and an unrelated Raspberry Pi Imager config, none of which is rewritten); `CLAUDE.md` is git-ignored, so its edits live on this machine only.** Update the status of each phase here as it is done, and delete this file
+**Status: approved on 2026-12-26. Phases 0, 1 and 2a–2d are built, 2e is under way (PR #3, draft, branch `qt-window`): workspaces, pointer speed, night light, the display arithmetic and the Displays core with Hyprland, Sway, KDE, X11, GNOME and the plug watcher are done; next are desktop GPU, alert delivery, then 2f. Open: the `c0051b0` commit lacks the Co-Authored-By trailer; `sudo ./install.sh` is pending for `charge_limit.py`, `processes.py` and the `desktop/` files, and it **does** change the running Python service: every file it writes in the user's home is now written with the user's own rights (`user_files.as_user`), which only fails on a file root owns (checked on this laptop, read-only: the only ones are 20 old `*.bak.*` copies and an unrelated Raspberry Pi Imager config, none of which is rewritten); `CLAUDE.md` is git-ignored, so its edits live on this machine only.** Update the status of each phase here as it is done, and delete this file
 when the last one is: by then the other docs describe the result.
 
 **Goal:** the same CoolPilot, using as little of the laptop as possible. React, Flask, Python and WebKitGTK go; C++20 and Qt 6
@@ -276,7 +276,7 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       waits meanwhile; the answer for each finished boot is remembered, so only the first History visit is slow. The recorder writes with
       `synchronous=FULL` on the same thread (milliseconds). Both go to a worker with "spend less". A bad date line in a crash test log
       is skipped by the report (Python answered 400).
-- [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU, alert delivery. **In progress (4 of 6 done; Displays: 3 of 4 steps).**
+- [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU, alert delivery. **In progress (5 of 6 done).**
       **Done:** the fake desktop session in the contract suite (`faketree.add_session()` makes a logged-in user and, with `hypr=True`, a running Hyprland;
       `fake_script(name, shell)` is a fake program that decides its answer from its arguments; `test_session_isolation.py` fails if the service's
       environment holds `WAYLAND_DISPLAY`, `HYPRLAND_INSTANCE_SIGNATURE`, `DISPLAY`, `SWAYSOCK`, `DBUS_SESSION_BUS_ADDRESS`, `XDG_RUNTIME_DIR` and the like),
@@ -336,10 +336,20 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       `/proc`, which both services now read under `COOLPILOT_SYSFS_ROOT` (`session.process_env`). `session::Run` has the program's error output (`err`): Sway and X11 say why they refused in it.
       **Found on the way: `QDir` hides sockets** unless it is given `QDir::System`, so the C++ service would not have found a real `wayland-1` (the night light's daemon start) or
       `sway-ipc.*.sock`: the fakes' sockets were plain files, so no test noticed. `add_session` now binds real Unix sockets (`faketree.socket_file`); with the flag taken out of the night
-      light's listing 6 of its 11 tests fail. The C++ service passes **265** contract tests. Until step 4 a GNOME session answers "not available".
+      light's listing 6 of its 11 tests fail. The C++ service passes **265** contract tests. 
       **Not tested:** the system's `/etc/sway/config` as a starting point (the tests give Sway a config of its own, so the real file on the machine is never read); X11's `xrandr` printing a rate
       without a decimal point.
-      **Left:** Displays (step 4) (GNOME), desktop GPU, alert
+      **Displays, step 4 of 4 is done: GNOME** (`gnomedisplays.cpp`, and `gvariant.*`, a reader for the GVariant text `gdbus` prints). 15 contract tests (`test_monitors_gnome.py`),
+      Python first, against `faketree.fake_gnome()`: a `gdbus` that prints Mutter's `GetCurrentState` in GVariant text (quotes, commas and `<` in a display's name, empty arrays with their
+      `@a(...)` mark, interlaced and variable-rate modes) and keeps what `ApplyMonitorsConfig` sets (it also refuses a stale serial). **The reader is compared with Python on 1,691 texts**
+      (`service/tests/golden/gvariant.json`, made by `make_gvariant_golden.py`, seeded; ctest "gvariant"): what gdbus prints, by-hand cases for numbers, strings and brackets, seeded random
+      values in GVariant dress, and the same with one character taken out, added or changed. A hunt with two other seeds (60,000 and 120,000 texts, `GVARIANT_SEED` / `GVARIANT_COUNT` /
+      `GVARIANT_OUT`, then `GVARIANT_GOLDEN=<file> build/gvariant_test`) found what Python's `literal_eval` also accepts: a bare `1, 2` as a tuple, hex, octal and binary numbers
+      (gdbus prints a byte as `0x0f`), `'a' 'b'`, `1_000`, a backslash before a line end, and that a line end outside brackets ends the expression; all are in the reader now.
+      **Known differences:** a character named with `\N{...}`, sets, bytes, complex numbers, dictionaries whose keys aren't text, numbers beyond 2^53 and brackets nested more than 100 deep are refused
+      (Python reads the first five, and raises RecursionError on the last, which the service would have answered with a 500). The C++ service passes **280** contract tests.
+      **Displays is done on all five desktops.**
+      **Left:** desktop GPU, alert
       delivery and `/api/alerts/test`; `/api/monitors/identify` starts a GTK window today: decide whether the service starts it or the window does (phase 3).
 - [ ] **2f.** Docker. The rest of the `coolpilot` commands.
 - [ ] Spend less: remember where the sensors are instead of searching every 2 s, and wait for kernel events (udev, inotify) instead of
