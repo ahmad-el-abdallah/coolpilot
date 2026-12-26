@@ -134,6 +134,10 @@ def main(binary):
     failed += check("page that isn't built yet", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-300:])
     failed += check("a page that isn't built asks for nothing", not [p for p, c in seen if p.startswith("/api")], str(seen))
 
+    # Opening pages one after the other (and back) loads and drops them without a warning.
+    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TOUR": "stability,power,fans,gpu,battery,dashboard,fans", "OMARCHY_LOOK_DELAY_MS": "10000"})
+    failed += check("pages come and go without warnings", "page=fans" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-400:])
+
     # "/" opens the search; a setting found there takes you to its page, an action does what it says.
     del seen[:]
     r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/max cpu freq\n", "OMARCHY_LOOK_DELAY_MS": "4000"})

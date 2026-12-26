@@ -15,7 +15,7 @@ Measured on the FA507NVR, 2026-12-26. CPU is in percent of **one** core.
 | `coolpilot bar` (status bar, every 5 s) | always | 1.2% CPU: each run starts Python, 62 ms of CPU. **Now 0.16%** (7.8 ms, measured through the `coolpilot` wrapper the bar calls), done in phase 0 | 0.2% |
 | Service, CPU | always | 0.9% | under 0.4% |
 | Service, memory | always | 54 MB (RSS) | under 20 MB (RSS) |
-| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 74 MB** (57 MB with `QT_QUICK_BACKEND=software`), Dashboard open, phase 1a | under 100 MB |
+| Window, memory | while open | 230 MB (PSS, 3 processes). **Now 93 MB** after opening every page of phases 1a and 1b (74 MB with only the Dashboard; 57 MB with `QT_QUICK_BACKEND=software`) | under 100 MB |
 | Window, CPU on the Dashboard | while open | 2%. **Now 0.3%**, and 0 while hidden | under 1% |
 | Service, extra CPU for the Dashboard | while open | 1.9%: 28 ms per `/api/sensors`, every 1.5 s. Measured again with the new window: 2.1%, back to idle when the window is hidden | under 0.5% (phase 2) |
 | Installed size | on disk | 27 MB, plus WebKitGTK (137 MB) | under 10 MB, plus Qt |
@@ -124,7 +124,17 @@ Talks to `127.0.0.1:8787` through one class (`Client`), which later switches to 
       opened by the window (the card was already awake for other reasons, so "stays asleep" is not proved). Under 100 MB and 1%:
       carry on. Not yet seen on Hyprland.** Programs the window starts don't inherit the Mesa variables it sets for itself.
       The window runs from its build folder (`cmake -S window -B window/build`); `install.sh` and `coolpilot open` are not touched until phase 1 ends.
-- [ ] **1b. Power:** Stability, Power & CPU, Fans (curve editor), GPU, Battery & Display. Also `Ctrl+K` search, and measure again with every built page visited (pages stay loaded once opened: unload hidden ones if memory climbs).
+- [x] **1b. Power:** Stability (presets, per-section Default/Stability, every protection with its own slider), Power & CPU, Fans (mode tiles,
+      drag-to-edit curve with keyboard arrows, presets, apply), GPU (readings, power limits, Desktop GPU switch), Battery & Display
+      (charge limit, charge to 100% once, low-battery warning). `Ctrl+K` (or `/`) searches pages, every setting and the actions, then
+      scrolls to the setting and lets it glow. The same words as the web pages, except that emoji became plain words and icons.
+      One `Poller` type asks the service for the pages (only while its page is open and the window can be seen, never twice at once),
+      and one settings store does what `App.tsx` does for the web page.
+      **Measured with every 1a/1b page opened one after another (hidden Sway, real service): 93 MB and 0.1% of a core with Battery open;
+      0 CPU on another workspace. With hidden pages kept loaded it was 106 MB, so only the open page is loaded now.**
+      Tests: each page loads without a warning and asks for exactly its own endpoints (fixtures copied from the demo server), `/` finds
+      a setting and opens its page, an action posts what it says, pages come and go, and `window/tests/run-qml.sh` drags the slider and
+      the fan curve with the mouse and the keyboard (QtQuickTest). Not yet checked with the real laptop's buttons, on Hyprland, or on Qt 6.4.
 - [ ] **1c. Desktop:** Displays (canvas), Workspaces (drag and drop), Input & Keyboard (color picker), Night Light.
 - [ ] **1d. Records:** History (charts), Alerts, Profiles & backup, Repair report (PDF), Crash diagnostics, System.
 - [ ] **1e. Tools:** Processes, Docker (6 tabs and the detail drawer), Wipe files, Set up Vibe, Omo Agent.

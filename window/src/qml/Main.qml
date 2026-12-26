@@ -92,7 +92,7 @@ ApplicationWindow {
             anchors { left: side.right; right: parent.right; top: parent.top; bottom: parent.bottom }
             Repeater {
                 id: pagesRepeater
-                // A page stays once it was opened, so it keeps its place.
+                // Only the open page is loaded.
                 model: window.pageList
                 delegate: Loader {
                     id: loader
@@ -103,7 +103,8 @@ ApplicationWindow {
                     enabled: shown
                     active: false
                     source: window.nativePages[modelData.id] || "PlaceholderPage.qml"
-                    onShownChanged: if (shown) active = true
+                    // Only the open page is kept: a page is cheap to build again, and the rest would stay in memory.
+                    onShownChanged: { active = shown; if (!shown) Qt.callLater(gc) }
                     Component.onCompleted: if (shown) active = true
                     onLoaded: if (window.nativePages[modelData.id] === undefined) { item.pageId = modelData.id; item.title = modelData.label }
                 }

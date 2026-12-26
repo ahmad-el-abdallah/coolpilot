@@ -245,7 +245,7 @@ There are two dialogs on purpose: `EscapeModal` closes with Esc, `Modal` does no
 ```
 wipe/               C++ (Qt Core) helper for the Wipe files page, with its own README
 bar/                C++ (Qt Core) `coolpilot bar` for status bars: src/main.cpp, tests/compare.py (same output as the Python one)
-window/             the CoolPilot window in Qt Quick (work in progress, runs from its build folder): src/ (client.* asks the service, dashboard.* is the Dashboard's data, theme.* follows Omarchy), src/qml/ (one file per page and component), tests/smoke.py
+window/             the CoolPilot window in Qt Quick (work in progress, runs from its build folder): src/ (client.* asks the service, poller.* asks one address again and again for the pages, dashboard.* is the Dashboard's data, theme.* follows Omarchy), src/qml/ (one file per page and component; SettingsStore.qml, SettingControl.qml, ValueSlider.qml, FanCurve.qml, SearchPalette.qml are shared), tests/ (smoke.py, run-qml.sh, fixtures/)
 crashdiag/          standalone crash-test script
 systemd/            3 service units + udev rules (systemd distros)
 openrc/             3 init scripts + udev rules + elogind sleep hook (OpenRC distros)
@@ -256,15 +256,19 @@ install.sh / uninstall.sh   detect systemd vs OpenRC and install the matching on
 ## The Qt Quick window (in progress)
 
 `window/` is the CoolPilot window without a browser engine, built page by page (`docs/native-rewrite-plan.md`, phase 1). For now
-it only has the Dashboard; the other pages open the web page. It asks the running service, so the service must be up:
+it has the Dashboard, Stability, Power & CPU, Fans, GPU and Battery & Display, plus `Ctrl+K` search; the other pages open the web page. It asks the running service, so the service must be up:
 
 ```bash
 cmake -S window -B window/build -DCMAKE_BUILD_TYPE=Release && cmake --build window/build -j"$(nproc)"
 window/build/coolpilot-window [--port 8790] [--page ID]   # 8790 is the demo server
 python3 window/tests/smoke.py window/build/coolpilot-window   # offscreen, against a fake service; any QML warning fails
+window/tests/run-qml.sh                                        # sliders and fan curve with mouse and keyboard (QtQuickTest)
 ```
 
 Needs Qt 6.4+ (Core, Gui, Qml, Quick, QuickControls2, Svg, Network, DBus). Rules learned from Vibe, whose components it copies:
 no private Qt API, no endless animation (it keeps the window drawing 60 times a second), sparklines are `Shape` paths and not
 `Canvas`, and every timer is tied to the window being visible. To see the window without a display, set
 `OMARCHY_LOOK_SCREENSHOT=out.png` (and `OMARCHY_LOOK_SIZE=1280x900`, `QT_QPA_PLATFORM=offscreen`).
+`OMARCHY_LOOK_TOUR=power,fans` opens pages in turn and `OMARCHY_LOOK_TYPE='/fan\n'` types into the window. Set `QT_FORCE_STDERR_LOGGING=1`:
+under systemd Qt writes its warnings to the journal and a broken QML file looks like a blank page. QML types from C++ (`Poller`)
+need `import CoolPilot` in every file that uses them. Only the open page is loaded (hidden ones cost 13 MB).
