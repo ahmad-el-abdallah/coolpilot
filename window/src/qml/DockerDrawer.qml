@@ -32,15 +32,16 @@ Sheet {
         Words { text: drawer.dock.container ? drawer.dock.container.id.slice(0, 12) : ""; color: theme.dim; font.family: monoFont; font.pixelSize: 12; Layout.fillWidth: true }
         IconButton { objectName: "drawer-close"; glyph: "close"; hint: "Close"; onClicked: drawer.close() }
     }
-    Words { visible: !drawer.ready; text: "Loading…"; color: theme.dim }
     Segmented { objectName: "drawer-tabs"; options: drawer.tabs; labels: drawer.labels; current: drawer.dock.drawerTab; onPicked: v => drawer.dock.drawerTab = v }
 
+    Words { visible: !drawer.ready; text: "Loading…"; color: theme.dim }
     Loader {
         active: drawer.ready
         Layout.fillWidth: true
         sourceComponent: ColumnLayout {
             id: content
             readonly property var d: drawer.d
+            readonly property var mounts: (d && d.mounts) || []
             readonly property var ref: ({ id: d.id, name: d.name })
             readonly property bool busy: drawer.dock.busyKey === d.id
             width: parent ? parent.width : 0
@@ -143,13 +144,13 @@ Sheet {
                 Layout.fillWidth: true
                 spacing: 8
                 Heading { text: "Mounts"; font.pixelSize: 14 }
-                Words { visible: content.d.mounts.length === 0; text: "No mounts"; color: theme.dim }
+                Words { visible: content.mounts.length === 0; text: "No mounts"; color: theme.dim }
                 Repeater {
-                    model: content.d.mounts.length
+                    model: content.mounts.length
                     delegate: Card {
                         id: mount
                         required property int index
-                        readonly property var m: content.d.mounts[index]
+                        readonly property var m: content.mounts[index] || ({})
                         Layout.fillHeight: false
                         Words { text: mount.m.source + " → " + mount.m.destination; font.family: monoFont; color: theme.foreground; Layout.fillWidth: true; elide: Text.ElideMiddle }
                         RowLayout {

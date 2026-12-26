@@ -42,7 +42,7 @@ for name, path in (("settings", "/api/settings"), ("stability", "/api/stability"
                    ("docker-images", "/api/docker/images"),
                    ("docker-networks", "/api/docker/networks"),
                    ("docker-volumes", "/api/docker/volumes"),
-                   ("docker-system-df", "/api/docker/system/df")):
+                   ("docker-system-df", "/api/docker/system/df"), ("docker-details", "/api/docker/containers/a1b2c3d4e5f6/details")):
     with open(os.path.join(FIXTURES, name + ".json")) as f:
         ANSWERS[path] = json.load(f)
 # what the window asked for, as (path, status); and what it sent, as (path, body)
@@ -133,7 +133,7 @@ def main(binary):
     others = {"/api/settings", "/api/stability", "/api/fans", "/api/alerts", "/api/gpu/desktop-mode", "/api/monitors", "/api/workspaces",
               "/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/nightlight", "/api/alerts", "/api/history?range=24h",
               "/api/blackbox", "/api/report?days=30", "/api/diag", "/api/diag/logs", "/api/diag/crashes",
-              "/api/processes", "/api/vibe", "/api/omega-agent", "/api/wipe-files", "/api/wipe-files/trash", "/api/wipe-files/leftovers", "/api/wipe-files/drives", "/api/docker/available", "/api/docker/daemon/status", "/api/docker/containers", "/api/docker/stats", "/api/docker/images", "/api/docker/networks", "/api/docker/volumes", "/api/docker/system/df"}
+              "/api/processes", "/api/vibe", "/api/omega-agent", "/api/wipe-files", "/api/wipe-files/trash", "/api/wipe-files/leftovers", "/api/wipe-files/drives", "/api/docker/available", "/api/docker/daemon/status", "/api/docker/containers", "/api/docker/stats", "/api/docker/images", "/api/docker/networks", "/api/docker/volumes", "/api/docker/system/df", "/api/docker/containers/a1b2c3d4e5f6/details"}
     r, shot = run(binary, port)
     asked = {p for p, c in seen if c == 200 and p != "/"}
     failed += check("dashboard draws", r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000, r.stderr[-300:])
