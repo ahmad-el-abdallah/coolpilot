@@ -28,7 +28,15 @@ ANSWERS = {
     "/api/blackbox/crashes": {"crashes": [{"boot": "b1", "start": NOW - 4000, "end": NOW - 3600, "minutes": 7, "recorded": True, "summary": {}}], "seen": None},
     "/api/battery/full-once": {"available": True, "active": False, "since": None, "until": None, "back_to": 80, "percent": 80, "last": None},
 }
+# Answers copied from the demo server (backend/tests/demo_server.py), so the pages get the real shapes.
+FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
+for name, path in (("settings", "/api/settings"), ("stability", "/api/stability"), ("fans", "/api/fans"), ("alerts", "/api/alerts"),
+                   ("gpu-desktop-mode", "/api/gpu/desktop-mode")):
+    with open(os.path.join(FIXTURES, name + ".json")) as f:
+        ANSWERS[path] = json.load(f)
+# what the window asked for, as (path, status); and what it sent, as (path, body)
 seen = []
+posted = []
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -50,6 +58,20 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         except OSError:
             pass  # the window quit while it was waiting
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(length) if length else b""
+        ok = self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}" and self.headers.get("X-CoolPilot-Token") == "t0k"
+        posted.append((self.path, json.loads(raw or b"{}")))
+        body = json.dumps({"ok": True} if ok else {"error": "host not allowed"}).encode()
+        self.send_response(200 if ok else 403)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except OSError:
+            pass
 
     def log_message(self, *args):
         pass
@@ -84,16 +106,41 @@ def main(binary):
     port = server.server_port
     failed = 0
 
+    others = {"/api/settings", "/api/stability", "/api/fans", "/api/alerts", "/api/gpu/desktop-mode"}
     r, shot = run(binary, port)
-    asked = {p for p, c in seen if c == 200}
+    asked = {p for p, c in seen if c == 200 and p != "/"}
     failed += check("dashboard draws", r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000, r.stderr[-300:])
     failed += check("no QML warnings", not warnings(r.stderr), r.stderr[-600:])
-    failed += check("asks for what the page shows", set(ANSWERS) <= asked, f"asked {sorted(asked)}")
+    failed += check("asks for what the page shows", set(ANSWERS) - others <= asked, f"asked {sorted(asked)}")
 
+    # Starting on the Dashboard must not start the polls of the pages that aren't open.
+    failed += check("an unopened page asks for nothing", not (others & asked), str(sorted(others & asked)))
+
+    # Each page of phase 1b draws, prints no warning, and asks for what it shows and nothing more.
+    pages = {"power": {"/api/sensors", "/api/settings"}, "battery": {"/api/sensors", "/api/settings", "/api/battery/full-once", "/api/alerts"},
+             "gpu": {"/api/sensors", "/api/settings", "/api/gpu/desktop-mode"}, "fans": {"/api/sensors", "/api/fans"},
+             "stability": {"/api/sensors", "/api/stability"}}
+    everything = set().union(*pages.values()) | {"/api/profiles", "/api/system", "/api/blackbox/crashes"}
+    for page, wanted in pages.items():
+        del seen[:]
+        r, shot = run(binary, port, "--page", page)
+        asked = {p for p, c in seen if c == 200 and p != "/"}
+        failed += check(f"{page} page draws without warnings", r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000 and not warnings(r.stderr), (r.stderr[-500:]))
+        failed += check(f"{page} page asks for what it shows", asked == wanted, f"asked {sorted(asked)}, wanted {sorted(wanted)}")
+
+    # A page that isn't written yet opens its web page, and asks for nothing.
     del seen[:]
-    r, shot = run(binary, port, "--page", "fans")
+    r, shot = run(binary, port, "--page", "displays")
     failed += check("page that isn't built yet", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-300:])
-    failed += check("a page that isn't open asks for nothing", not [p for p, c in seen if p.startswith("/api")], str(seen))
+    failed += check("a page that isn't built asks for nothing", not [p for p, c in seen if p.startswith("/api")], str(seen))
+
+    # "/" opens the search; a setting found there takes you to its page, an action does what it says.
+    del seen[:]
+    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/max cpu freq\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
+    failed += check("search finds a setting and opens its page", "page=power" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-300:])
+    del posted[:]
+    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/turn stability mode off\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
+    failed += check("search runs an action", ("/api/stability", {"enabled": False}) in posted and not warnings(r.stderr), f"{posted} {r.stderr[-300:]}")
 
     # A program the window starts must not get the variables that keep the window itself off the NVIDIA card.
     folder = tempfile.mkdtemp(prefix="coolpilot-open-")

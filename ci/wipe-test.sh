@@ -33,4 +33,6 @@ su tester -c "
   cmake -S window -B window/build -DCMAKE_BUILD_TYPE=Release
   cmake --build window/build -j\$(nproc)
   python window/tests/smoke.py window/build/coolpilot-window
+  # The sliders and the fan curve take mouse and keyboard input (QtQuickTest, no desktop).
+  QMLTESTRUNNER=/usr/lib/qt6/bin/qmltestrunner window/tests/run-qml.sh
 "

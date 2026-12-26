@@ -8,6 +8,7 @@
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QKeyEvent>
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -81,6 +82,12 @@ private:
 // For tests and pictures: with OMARCHY_LOOK_SCREENSHOT set the window saves a picture once it has
 // settled and quits. OMARCHY_LOOK_SIZE=WxH sets its size.
 void lookHook(QQuickWindow *window) {
+    // OMARCHY_LOOK_TOUR=power,fans,...: opens these pages one after the other (a second apart) and stays on the
+    // last, so that measuring can see what a window costs after every page was opened.
+    if (const QStringList tour = qEnvironmentVariable("OMARCHY_LOOK_TOUR").split(',', Qt::SkipEmptyParts); !tour.isEmpty()) {
+        for (int i = 0; i < tour.size(); ++i)
+            QTimer::singleShot(2000 + i * 1000, window, [window, name = tour[i]] { QMetaObject::invokeMethod(window, "go", Q_ARG(QVariant, name), Q_ARG(QVariant, QVariant())); });
+    }
     const QString shot = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT");
     if (shot.isEmpty())
         return;
@@ -91,8 +98,26 @@ void lookHook(QQuickWindow *window) {
     // The tests set this to see what environment a program started from the window gets.
     if (const QString url = qEnvironmentVariable("OMARCHY_LOOK_OPEN"); !url.isEmpty())
         QTimer::singleShot(delay / 2, window, [url] { Client::openInBrowser(url); });
+    // OMARCHY_LOOK_TYPE: keys sent to the window, as if typed ('\n' is Return). Sent once the first
+    // "/" has opened the search.
+    if (const QString typed = qEnvironmentVariable("OMARCHY_LOOK_TYPE"); !typed.isEmpty()) {
+        auto key = [window](QChar c) {
+            const int code = c == QLatin1Char('\n') ? Qt::Key_Return : c == QLatin1Char('/') ? Qt::Key_Slash : c == QLatin1Char(' ') ? Qt::Key_Space
+                                                                                                                                      : Qt::Key_A + (c.toLower().unicode() - 'a');
+            const QString text = c == QLatin1Char('\n') ? QString() : QString(c);
+            QKeyEvent down(QEvent::KeyPress, code, Qt::NoModifier, text), up(QEvent::KeyRelease, code, Qt::NoModifier, text);
+            QCoreApplication::sendEvent(window, &down);
+            QCoreApplication::sendEvent(window, &up);
+        };
+        QTimer::singleShot(delay / 4, window, [key] { key(QLatin1Char('/')); });
+        QTimer::singleShot(delay / 2, window, [key, typed] {
+            for (QChar c : typed.mid(1))
+                key(c);
+        });
+    }
     QTimer::singleShot(delay, window, [window, shot] {
         window->grabWindow().save(shot);
+        QTextStream(stdout) << "page=" << window->property("page").toString() << "\n";
         QCoreApplication::exit(0);
     });
 }
