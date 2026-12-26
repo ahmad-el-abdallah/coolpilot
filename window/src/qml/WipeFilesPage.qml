@@ -315,6 +315,7 @@ ScrollPage {
 
         // look in a disk image for deleted files
         Card {
+            id: findCard
             visible: page.available
             title: "Find deleted files"
             subtitle: "A read-only look at a disk image for deleted files that may still be there. Nothing is changed, and nothing is wiped by looking."
@@ -331,44 +332,9 @@ ScrollPage {
                 AppButton { text: "Look"; enabled: page.imagePath.trim() !== "" && !(page.st && page.st.find && page.st.find.state === "running"); onClicked: page.act("/wipe-files/find", { path: page.imagePath.trim() }) }
             }
             readonly property var find: page.st ? page.st.find : null
-            Words { visible: !!parent.find && parent.find.state === "running"; text: parent.find ? "Looking in " + parent.find.path + "…" : ""; color: theme.dim }
-            Words { visible: !!parent.find && parent.find.state === "done" && !!parent.find.error; text: parent.find && parent.find.error ? parent.find.error : ""; color: theme.bad; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
-            ColumnLayout {
-                id: found
-                visible: !!parent.find && parent.find.state === "done" && !parent.find.error
-                Layout.fillWidth: true
-                spacing: 6
-                readonly property var f: parent.find
-                Words {
-                    visible: !!found.f && (found.f.total || 0) === 0
-                    text: "Nothing found by this scan. That does not mean nothing can be recovered: ext4 clears a deleted file's record, and a scan never sees what a different tool left."
-                    color: theme.dim; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true
-                }
-                Words { visible: !!found.f && (found.f.total || 0) > 0; text: found.f ? Wipe.plural(found.f.total || 0, "deleted file") + ": " + Wipe.foundSummary(found.f) : ""; color: theme.foreground; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
-                Repeater {
-                    model: found.f && found.f.files ? Math.min(200, found.f.files.length) : 0
-                    delegate: RowLayout {
-                        id: foundRow
-                        required property int index
-                        readonly property var file: found.f.files[index]
-                        Layout.fillWidth: true
-                        spacing: 12
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 0
-                            Words { text: Wipe.nameOf(foundRow.file.name); color: theme.foreground; font.weight: Font.DemiBold; Layout.fillWidth: true }
-                            Words { text: Wipe.folderOf(foundRow.file.name); color: theme.dim; font.pixelSize: 12; elide: Text.ElideMiddle; Layout.fillWidth: true }
-                        }
-                        Words { text: Wipe.size(foundRow.file.size); color: theme.dim }
-                        Badge { text: Wipe.FOUND_LABEL[foundRow.file.state]; tone: Wipe.FOUND_TONE[foundRow.file.state] }
-                    }
-                }
-                Words { visible: !!found.f && (found.f.truncated || (found.f.files ? found.f.files.length : 0) > 200); text: "There are more than are shown."; color: theme.dim }
-                Words {
-                    text: "May still be there means its contents read back and nothing marks them as wiped. It is not a promise that they can be restored. Wiped is shown only for space that CoolPilot overwrote itself, which it marks; space overwritten by another tool looks like intact contents here. To wipe a deleted file, wipe the drive's free space. A name and size can stay in the filesystem's own records either way."
-                    color: theme.dim; font.pixelSize: 12; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true
-                }
-            }
+            Words { visible: !!findCard.find && findCard.find.state === "running"; text: findCard.find ? "Looking in " + findCard.find.path + "…" : ""; color: theme.dim }
+            Words { visible: !!findCard.find && findCard.find.state === "done" && !!findCard.find.error; text: findCard.find && findCard.find.error ? findCard.find.error : ""; color: theme.bad; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+            FindResult { visible: !!findCard.find && findCard.find.state === "done" && !findCard.find.error; f: findCard.find }
         }
 
         Card {

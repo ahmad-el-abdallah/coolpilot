@@ -66,6 +66,8 @@ Item {
     }
     ContainerRow { id: crow; width: 800; y: 400; dock: dock; c: ({ id: "c1", name: "web-1", project: "shop", service: "web", image: "nginx", status: "running", ports: [], restart_policy: "no", oneoff: false }) }
     DockerDrawer { id: ddrawer; dock: dock }
+    FindResult { id: found; width: 700; y: 500; f: ({ state: "done", path: "/x.img", total: 3, recoverable: 2, wiped: 1, truncated: false,
+        files: [{ name: "/Documents/passport-scan.pdf", size: 2400000, state: "recoverable" }, { name: "/notes.txt", size: 9, state: "unknown" }, { name: "/old/a.png", size: 5000, state: "wiped" }] }) }
     WipePicker { id: picker }
     SignalSpy { id: chosen; target: picker; signalName: "chosen" }
 
@@ -260,6 +262,18 @@ Item {
             mouseClick(root.find(ddrawer.contentItem, "log-load"))
             verify(dock.calls.some(c => c[0] === "logs"))
             ddrawer.close()
+        }
+    }
+
+    TestCase {
+        name: "FindResult"
+        when: windowShown
+        function test_showsWhatWasFound() {
+            compare(root.find(found, "found-summary").text, "3 deleted files: 2 may still be there, 1 wiped.")
+            const row = root.find(found, "found-row-0")
+            verify(row !== null, "a row for each file")
+            verify(root.find(found, "found-row-2") !== null)
+            verify(root.find(found, "found-row-3") === null)
         }
     }
 }

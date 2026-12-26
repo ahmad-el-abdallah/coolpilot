@@ -174,6 +174,20 @@ def main(binary):
     ANSWERS["/api/monitors"] = real
     failed += check("a change waiting to be kept draws its sheet without warnings", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-400:])
 
+    # A list with a finished look into a disk image, and one with a wipe running: they draw their own parts without warnings.
+    real = ANSWERS["/api/wipe-files"]
+    found = {"state": "done", "path": "/x.img", "total": 2, "truncated": False, "error": "", "recoverable": 1, "partly": 0, "wiped": 1, "unreadable": 0, "unknown": 0,
+             "files": [{"name": "/Documents/a.pdf", "size": 2400000, "state": "recoverable"}, {"name": "/b.txt", "size": 9, "state": "wiped"}]}
+    ANSWERS["/api/wipe-files"] = dict(real, find=found)
+    r, shot = run(binary, port, "--page", "wipe")
+    failed += check("a finished look for deleted files draws without warnings", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-400:])
+    ANSWERS["/api/wipe-files"] = dict(real, state="wiping", job="files", scanning=0, ready=True, stopping=False,
+                                      items=[{"id": 1, "path": "/home/me/a.pdf", "verdict": "wiped", "label": "Wiped", "detail": "Overwritten in place.", "type": "file", "bytes": 5000, "files": 1}],
+                                      progress={"path": "/home/me/a.pdf", "bytesDone": 2000, "bytesTotal": 5000, "filesDone": 0, "filesTotal": 1, "speed": 1000, "elapsed": 3})
+    r, shot = run(binary, port, "--page", "wipe")
+    failed += check("a wipe in progress draws without warnings", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-400:])
+    ANSWERS["/api/wipe-files"] = real
+
     # Docker that isn't running: the page offers to start it, and asks for no containers.
     real = ANSWERS["/api/docker/available"]
     ANSWERS["/api/docker/available"] = {"available": False}

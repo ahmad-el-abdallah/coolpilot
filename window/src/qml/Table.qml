@@ -42,37 +42,45 @@ ColumnLayout {
                 Layout.preferredWidth: (table.widths[col] || 1) * 100
                 Layout.minimumWidth: 0
                 Layout.alignment: Qt.AlignTop
-                implicitHeight: cell.c.elide ? oneLine.implicitHeight + 12 : Math.max(words.visible ? words.implicitHeight : 0, badge.visible ? badge.implicitHeight : 0, link.visible ? link.implicitHeight : 0) + 12
+                implicitHeight: (cell.c.elide ? 16 : cell.c.badge !== undefined ? 20 : cell.c.link ? 24 : words.implicitHeight) + 12
                 Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: theme.line }
                 Words {
                     id: words
                     visible: cell.c.badge === undefined && !cell.c.link && !cell.c.elide
                     anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 6 }
-                    text: cell.c.text
+                    text: visible ? cell.c.text : ""
                     wrapMode: Text.Wrap; elide: Text.ElideNone
                     color: cell.c.tone === "bad" ? theme.bad : theme.foreground
                     font.pixelSize: 13
                     font.family: cell.c.mono ? monoFont : Qt.application.font.family
                 }
-                Words {
-                    id: oneLine
-                    visible: !!cell.c.elide
+                // Built only for the cells that need them: a table of 250 plain cells holds 250 texts and nothing else.
+                Loader {
+                    id: oneLineLoader
+                    active: !!cell.c.elide
                     anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 6 }
-                    text: cell.c.text
-                    wrapMode: Text.NoWrap; elide: Text.ElideRight
-                    color: theme.foreground
-                    font.pixelSize: 13
-                    font.family: cell.c.mono ? monoFont : Qt.application.font.family
+                    sourceComponent: Words {
+                        text: cell.c.text
+                        wrapMode: Text.NoWrap; elide: Text.ElideRight
+                        color: theme.foreground
+                        font.pixelSize: 13
+                        font.family: cell.c.mono ? monoFont : Qt.application.font.family
+                    }
                 }
-                Badge { id: badge; visible: cell.c.badge !== undefined; y: 6; text: cell.c.text; tone: cell.c.badge || "" }
-                AppButton {
-                    id: link
-                    visible: !!cell.c.link
+                Loader {
+                    active: cell.c.badge !== undefined
+                    y: 6
+                    sourceComponent: Badge { text: cell.c.text; tone: cell.c.badge || "" }
+                }
+                Loader {
+                    active: !!cell.c.link
                     y: 3
-                    flat: true; implicitHeight: 24; leftPadding: 0; font.pixelSize: 13; font.weight: Font.Normal
-                    ink: hovered ? theme.foreground : theme.accent
-                    text: cell.c.text
-                    onClicked: table.linked(cell.row, cell.col)
+                    sourceComponent: AppButton {
+                        flat: true; implicitHeight: 24; leftPadding: 0; font.pixelSize: 13; font.weight: Font.Normal
+                        ink: hovered ? theme.foreground : theme.accent
+                        text: cell.c.text
+                        onClicked: table.linked(cell.row, cell.col)
+                    }
                 }
             }
         }

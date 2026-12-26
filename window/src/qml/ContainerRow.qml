@@ -8,7 +8,7 @@ Item {
     property var c
     property var dock
     property bool grouped: false         // inside an app: the service first
-    readonly property bool busy: dock.busyKey === c.id || dock.busyKey === "app:" + c.project
+    readonly property bool busy: dock.busyKey === c.id || dock.busyKey === "app:" + (c.project || "__standalone__")
     readonly property var widths: [2.2, 1, 2.4, 2, .8, 2.2]
     implicitHeight: 44
     Layout.fillWidth: true
