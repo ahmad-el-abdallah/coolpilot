@@ -87,7 +87,7 @@ window/          the window (phase 1)
   tests/         smoke.py: offscreen, against a fake service
 bar/             coolpilot bar for status bars (phase 0)
 wipe/            unchanged
-service/         the root service (phase 2): hw/ desktop/ tuning/ monitoring/ docker/, the calls, SQLite for the history
+service/         the root service (phase 2): src/ has the socket (`server`), the calls (`api`), `sysfs`, `config`, `settings`, sensors, GPU, fans, keyboard; later desktop/ tuning/ monitoring/ docker/ and SQLite for the history
 ```
 
 Vibe's files are copied, not shared as a library: two apps with their own release dates shouldn't break each other.
@@ -207,11 +207,31 @@ Built next to the Python one, which stays in charge of the hardware until phase 
         the socket with the rest.
       **Found on the way:** the Python service reached the real desktop when a test restored a night light (it looks in `/run/user`); the suite
       now points `COOLPILOT_RUN_USER` at an empty folder. The charge check interval was fixed at 30 s; `COOLPILOT_CHARGE_CHECK_INTERVAL` was added.
-      **For 2b:** Qt HttpServer is packaged for Qt 6.4 on Ubuntu 24.04 (`qt6-httpserver-dev`), Debian stable and Arch; Fedora, openSUSE and
-      Alpine not checked yet, and 6.4 binds only a `QTcpServer`. A Unix socket with a caller check (`SO_PEERCRED`) needs a small HTTP/1.1
-      handler on `QLocalServer` anyway, so plan that and don't depend on HttpServer.
+      **For 2b:** Qt HttpServer is packaged for Qt 6.4 on Ubuntu 24.04, Debian stable and Arch, but binds only a `QTcpServer`, and the socket
+      speaks JSON lines (decision table above), so it isn't used.
       **For 2d:** history stays in SQLite (decision 2 above, same `blackbox.db`), so the Python service can read it again if we go back.
-- [ ] **2b.** Socket, caller check, settings whitelist, sensors, fans, keyboard, GPU.
+- [x] **2b.** `service/` (`coolpilotd`): Qt Core and Network only, one thread, built next to the Python service, **not installed** and
+      without unit files. It listens on `COOLPILOT_SOCKET` (default `/run/coolpilot/socket`) and answers the same API paths.
+      **Wire format** (one JSON object per line each way, as the table says):
+      `{"method": "POST", "path": "/api/fans/1", "body": {...}}` gets `{"status": 200, "body": {...}}`. A body that isn't JSON is sent
+      as `"text"` and counts as no body, as Flask's `get_json(silent=True)` did. A connection may ask any number of times. A line over 1 MiB is
+      thrown away as it arrives and answered `413`; bad JSON is `400`. The socket file is open to everybody; the caller's user id
+      (`SO_PEERCRED`) decides: root and `COOLPILOT_USER` (else `SUDO_USER`, else whoever runs it) are answered, anybody else gets `403`.
+      **Done:** the caller check, the settings whitelist (all 15 settings, same ranges, same messages), sensors, the NVIDIA readings (not
+      while the card sleeps), fan curves (read, write, validate, reset), keyboard lighting, `config.json` (written beside and renamed).
+      **Tests:** `socket_allowlist.txt` holds the contract tests the C++ service must pass: **34**, of the 115 in the suite. Run it with
+      `COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD=service/build/coolpilotd pytest contract` (`development.md`). CI builds it on Arch
+      with the address and undefined-behaviour checkers and runs the list. New for this step, written against Python first: `test_gpu.py`
+      (fake `nvidia-smi`), `test_shapes.py` (every key and kind of value in `/api/settings`, `/api/sensors`, `/api/fans`, `/api/keyboard`
+      against `golden/*.json`, so a service that passes the other tests can't break a page), `test_security_socket.py`.
+      Answers matched the Python service's on the fake machine key for key and value for value (only `15.0` against `15`: the window
+      doesn't tell them apart).
+      **Not yet in the C++ service, and where it goes:** after a performance-mode change the chosen fan mode is not put back (2c: it needs
+      `fan_mode.enforce`); `charge_limit` doesn't end "100% once" (2c); `/api/fans/mode`, `/api/system`, `/api/status` (2c, 2d);
+      "who decides" in the fan answer is always the fan mode (Stability mode is 2c); `apply_boot` and the keyboard replay at boot (2c).
+      **Known differences:** `40.0` as a fan-curve point is accepted (Qt doesn't keep the difference between `40` and `40.0`; Python refused it);
+      a slow `nvidia-smi` (3 s limit) and the 0.2 s wait after a mode change block the one thread, so it answers nobody meanwhile. Moving
+      those to a worker comes with "spend less".
 - [ ] **2c.** Profiles, Stability, fan mode, charge limit, backup, boot and resume.
 - [ ] **2d.** Black box, history, crash detection (journal and OpenRC), alerts, processes, crash tests, repair report.
 - [ ] **2e.** The user's session: displays on five desktops, pointer, workspaces, night light, desktop GPU.

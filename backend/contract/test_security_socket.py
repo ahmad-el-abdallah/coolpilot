@@ -28,9 +28,9 @@ def test_the_user_it_was_installed_for_may_ask(client):
     assert client.get("/api/settings").status_code == 200
 
 
-def test_the_socket_is_not_open_to_everybody(client):
-    mode = os.stat(client.path).st_mode & 0o777
-    assert mode & 0o007 == 0                     # nothing for "others"; the caller check is the real gate
+def test_anyone_can_connect_but_only_the_right_user_is_answered(client):
+    """The socket file is open to all (a user who may not ask still gets a clear 403); who is answered is decided by the caller's user id."""
+    assert os.stat(client.path).st_mode & 0o006 == 0o006
 
 
 def test_a_line_that_is_not_json_is_a_400(client):

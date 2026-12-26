@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.21)
+project(coolpilotd VERSION 0.1.0 LANGUAGES CXX)
+
+# The CoolPilot service (rewrite phase 2): runs as root, no interface, Qt Core and Network only.
+# It is built next to the Python service and is not installed by install.sh yet (docs/native-rewrite-plan.md).
+# Tested with the contract suite: cd backend && COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD=<this binary> uv run pytest contract
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+# 6.4 is what Debian 12 and Ubuntu 24.04 ship.
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Network)
+
+file(GLOB service_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
+add_executable(coolpilotd ${service_sources})
+target_link_libraries(coolpilotd PRIVATE Qt6::Core Qt6::Network)
+target_compile_options(coolpilotd PRIVATE -Wall -Wextra)
+target_compile_definitions(coolpilotd PRIVATE SERVICE_VERSION="${PROJECT_VERSION}" QT_NO_CAST_FROM_BYTEARRAY)
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+  target_link_options(coolpilotd PRIVATE -s)
+endif()
+
+include(GNUInstallDirs)
+install(TARGETS coolpilotd RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/coolpilot)

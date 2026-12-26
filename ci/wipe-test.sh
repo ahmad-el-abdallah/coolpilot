@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds and tests the C++ programs on Arch Linux: the "Wipe files" helper (wipe/), the status bar
-# command (bar/) and the Qt Quick window (window/). Run as root inside
+# command (bar/), the Qt Quick window (window/) and the service (service/). Run as root inside
 # an archlinux container started with --privileged (the free-space tests use an
 # unprivileged user namespace, which the default container profile blocks; --tmpfs /tmp:exec
 # because the tests expect the plain filesystem a desktop has, not an overlay):
@@ -14,7 +14,7 @@ id tester >/dev/null 2>&1 || useradd -m tester
 # The source is mounted read-only: work in a copy the user owns.
 work=$(mktemp -d)
 cp -R /src/. "$work/"
-rm -rf "$work/wipe/build" "$work/bar/build" "$work/window/build"
+rm -rf "$work/wipe/build" "$work/bar/build" "$work/window/build" "$work/service/build"
 chown -R tester "$work"
 
 su tester -c "
@@ -35,4 +35,9 @@ su tester -c "
   python window/tests/smoke.py window/build/coolpilot-window
   # The sliders and the fan curve take mouse and keyboard input (QtQuickTest, no desktop).
   QMLTESTRUNNER=/usr/lib/qt6/bin/qmltestrunner window/tests/run-qml.sh
+  # The C++ service (phase 2) must pass the contract tests on its socket (backend/contract/socket_allowlist.txt),
+  # built with the address and undefined-behaviour checkers on, so a memory mistake fails here and not on a laptop.
+  cmake -S service -B service/build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'
+  cmake --build service/build -j\$(nproc)
+  (cd backend && ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD='$work/service/build/coolpilotd' python -m pytest contract -q)
 "
