@@ -46,6 +46,17 @@ def seed(folder, boot, start, count, step=10, clean_at=None):
     con.close()
 
 
+def wait_kept(client, kept=1, seconds=15):
+    """The service has caught up with the history it started on (the crash it kept, from the first lines of its start). Python does this in its
+    recorder thread after it already answers, so a test that looks at once would race it."""
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        if client.get("/api/blackbox").get_json()["crashes_kept"] >= kept:
+            return
+        time.sleep(0.05)
+    raise AssertionError("the crash was not kept")
+
+
 def history_folder():
     folder = tempfile.mkdtemp(prefix="coolpilot-contract-crash-")
     seed(folder, CLEAN_BOOT, T - 7200, 19, clean_at=T - 7000)     # three minutes, stopped on purpose
@@ -64,6 +75,7 @@ def test_a_session_without_a_clean_stop_is_a_crash(start_service):
 
 def test_the_black_box_keeps_the_last_two_minutes_of_a_crash(start_service):
     s = start_service({"COOLPILOT_DATA_DIR": history_folder()}).client
+    wait_kept(s)
     crashes = s.get("/api/blackbox/crashes").get_json()
     assert crashes["seen"] is None and len(crashes["crashes"]) == 1
     event = crashes["crashes"][0]
@@ -113,6 +125,7 @@ def test_a_restart_does_not_keep_a_crash_twice(start_service):
     folder = history_folder()
     start_service({"COOLPILOT_DATA_DIR": folder}).stop()
     s = start_service({"COOLPILOT_DATA_DIR": folder}).client
+    wait_kept(s)
     assert len(s.get("/api/blackbox/crashes").get_json()["crashes"]) == 1
     assert s.get("/api/blackbox").get_json()["crashes_kept"] == 1
 
@@ -154,6 +167,7 @@ def test_the_journal_decides_which_boots_ended_badly(start_service):
              {"index": 0, "boot_id": NOW_BOOT, "first_entry": (T - 600) * 1e6, "last_entry": T * 1e6}]
     fake_journalctl("printf '%s\\n' '" + json.dumps(boots) + "'")
     s = start_service({"COOLPILOT_DATA_DIR": journal_folder()}).client
+    wait_kept(s)
     got = s.get("/api/diag/crashes").get_json()["boots"]
     assert got == [
         {"index": 0, "boot_id": NOW_BOOT, "start": T - 600, "end": T, "ending": "running", "minutes": 10.0},

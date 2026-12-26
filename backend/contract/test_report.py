@@ -6,7 +6,7 @@ import time
 
 from faketree import BIN, CRASH_BOOT, DIAG, w
 
-from test_crash_history import CLEAN_BOOT, T, history_folder
+from test_crash_history import CLEAN_BOOT, T, history_folder, wait_kept
 
 MCE_LINES = ["2025-01-01T10:00:00+0000 host kernel: mce: [Hardware Error]: CPU 3: Machine Check: 0 Bank 5",
              "2025-01-01T10:00:01+0000 host kernel: [Hardware Error]: Corrected error",
@@ -50,6 +50,7 @@ def test_the_report(start_service):
     machine()
     diag_logs()
     s = start_service({"COOLPILOT_DATA_DIR": history_folder()}).client
+    wait_kept(s)
     r = s.get("/api/report").get_json()
     assert abs(r["generated"] - time.time()) < 60 and r["window_days"] == 30
     assert r["device"] == {"name": "ASUS TUF Gaming A15 FA507NVR", "vendor": "ASUSTeK COMPUTER INC.", "model": "ASUS TUF Gaming A15 FA507NVR_FA507NVR",
@@ -72,6 +73,7 @@ def test_sessions_the_owner_says_were_on_purpose_are_left_out(start_service):
     machine()
     diag_logs()
     s = start_service({"COOLPILOT_DATA_DIR": history_folder()}).client
+    wait_kept(s)
     assert s.post("/api/report/exclude", json={"boot": CRASH_BOOT}).get_json() == {"excluded": [CRASH_BOOT]}
     assert s.post("/api/report/exclude", json={"boot": CRASH_BOOT}).get_json() == {"excluded": [CRASH_BOOT]}
     r = s.get("/api/report").get_json()

@@ -261,13 +261,15 @@ Built next to the Python one, which stays in charge of the hardware until phase 
       Python first: `test_blackbox_schema.py` (golden of `PRAGMA table_info` for the four tables, one recorded row, the marker after a clean stop
       and after a kill), `test_crash_history.py` (a seeded history: crash against clean stop, what is kept, History buckets and markers, a fake
       `journalctl` in both formats), `test_crash_alert.py`, `test_processes.py`, `test_crash_tests.py` (a fake `crashdiag.sh`), `test_report.py`,
-      `test_system_info.py`, and more goldens in `test_shapes.py`. The alert rules are a pure class (`service/src/watcher.*`) with 13 QtTest
+      `test_system_info.py`, and more goldens in `test_shapes.py`. The alert rules are a pure class (`service/src/watcher.*`) with 12 QtTest
       cases run by `ctest` in the Arch job: a short spike isn't enough, re-arm only after cooling 5 °C and ten minutes, "already off at
       startup" stays quiet, no duplicate at 10%, the plug re-arms, 94.5 rounds to 94 as in Python.
       **Test harness fixes found on the way:** the fake machine was rebuilt in place, so a 0.1 s recorder sometimes read it half built (a
       reading with boot `unknown`, which then counted as a crashed session); it is swapped in one step now (a link to the tree in use) and
       each file is written in one step. Two tests were changed because they raced a reading the same way in Python (switch the alert off before
       unplugging; wait for a reading of the finished machine). No test was changed to make C++ pass.
+      **Not tested:** pruning and retention (3 days of readings, a year of minutes) run once an hour in both services, which no contract test can wait for; the SQL is
+      the same text as Python's. A C++ unit test of `prune()` would need the database split from the recorder: left for "spend less".
       **Left for 2e:** showing an alert on the desktop and retrying the ones nobody saw (the service records it with `sent: null`),
       `/api/alerts/test` (404 here), the session variables of the crash test (the script doesn't use them), the night light.
       **Known differences:** `journalctl` and `dmesg` are asked on the one thread (up to 15 s, 60 s for the report), so the service

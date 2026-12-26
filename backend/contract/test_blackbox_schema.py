@@ -88,7 +88,14 @@ def test_a_clean_stop_is_marked_and_a_kill_is_not(start_service, data_dir):
     con.close()
 
 
-def test_the_apply_program_leaves_the_history_alone(apply_boot, data_dir):
-    before = sorted(os.listdir(faketree.DATA))
-    apply_boot()
-    assert sorted(os.listdir(faketree.DATA)) == before
+def test_the_apply_program_leaves_the_history_alone(apply_boot, start_service, data_dir):
+    s = start_service({**FAST, "COOLPILOT_DATA_DIR": data_dir})
+    wait_for(data_dir, "SELECT COUNT(*) FROM samples")
+    s.stop()                                                      # a clean stop: this boot's marker is in the file
+    before = {name: os.path.getsize(os.path.join(data_dir, name)) for name in os.listdir(data_dir)}
+    apply_boot(env={"COOLPILOT_DATA_DIR": data_dir})              # the boot unit runs in this same boot, before the service starts
+    apply_boot(reapply=True, env={"COOLPILOT_DATA_DIR": data_dir})
+    assert {name: os.path.getsize(os.path.join(data_dir, name)) for name in os.listdir(data_dir)} == before
+    con = db(data_dir)
+    assert [r[0] for r in con.execute("SELECT boot FROM shutdowns")] == [NOW_BOOT]    # an apply that started the black box would have cleared it
+    con.close()

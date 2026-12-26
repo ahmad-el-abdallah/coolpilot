@@ -68,7 +68,7 @@ tests listed in `contract/socket_allowlist.txt` (a whole file, or `file::test`);
 C++ service passes it. The token and Host tests (`test_security_tcp.py`) are skipped there and `test_security_socket.py` runs instead.
 `COOLPILOT_CONTRACT_APPLY_CMD` is the program the boot and resume units run (`coolpilotd --apply`; it gets `--reapply` added after sleep or a charger change): it puts the saved choices back and exits, and must not start listening, or it would delete the running service's socket. `contract/test_shapes.py` compares the shape of the main answers with `contract/golden/*.json`; make them again from the Python service with
 `COOLPILOT_CONTRACT_WRITE_GOLDEN=1 uv run pytest contract/test_shapes.py`. To try the service by hand as a normal user:
-`COOLPILOT_SOCKET=/tmp/cp.sock COOLPILOT_CONFIG_DIR=/tmp/cp-conf service/build/coolpilotd`.
+`COOLPILOT_SOCKET=/tmp/cp.sock COOLPILOT_CONFIG_DIR=/tmp/cp-conf COOLPILOT_DATA_DIR=/tmp/cp-data service/build/coolpilotd` (without the data folder it would open `/var/lib/coolpilot/blackbox.db`)..
 
 **Environment variables of the service** (all optional; the contract tests set the ones marked *)
 

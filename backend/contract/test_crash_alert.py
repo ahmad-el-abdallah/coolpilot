@@ -4,17 +4,29 @@ import time
 import faketree
 from faketree import CRASH_BOOT, write_config
 
-from test_crash_history import T, history_folder, seed
+from test_crash_history import T, history_folder, seed, wait_kept
 
 
-def recent(client):
-    return client.get("/api/alerts").get_json()["recent"]
+def recent(client, count=None, seconds=15):
+    """The alerts so far. With `count`: wait until there are that many (Python raises it in its recorder thread, after it already answers).
+    Without: wait until the history is caught up, then a moment for the alert to have been raised if it was going to be."""
+    if count is None:
+        wait_kept(client)
+        time.sleep(0.5)
+        return client.get("/api/alerts").get_json()["recent"]
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        got = client.get("/api/alerts").get_json()["recent"]
+        if len(got) >= count:
+            return got
+        time.sleep(0.05)
+    return got
 
 
 def test_a_recent_crash_raises_one_alert_and_a_restart_does_not_repeat_it(start_service):
     folder = history_folder()
     s = start_service({"COOLPILOT_DATA_DIR": folder})
-    alerts = recent(s.client)
+    alerts = recent(s.client, 1)
     assert len(alerts) == 1
     a = alerts[0]
     assert a["kind"] == "crash" and a["title"] == "The laptop froze or restarted" and a["critical"] is True and a["sent"] is None
