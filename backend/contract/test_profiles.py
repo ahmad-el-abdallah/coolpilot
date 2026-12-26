@@ -162,3 +162,11 @@ def test_saved_profiles_are_listed_in_the_order_they_were_made(client):
         client.post("/api/profiles", json={"name": name})
     names = [p["name"] for p in client.get("/api/profiles").get_json()["profiles"] if not p["builtin"]]
     assert names == ["Zed", "Alpha", "Middle"]
+
+
+def test_an_encoded_slash_in_a_path_piece_never_matches(client):
+    """%2F is not a way into another route or a file name: Flask matches nothing (404, or 405 where a catch-all route takes the page), and so must the C++ service."""
+    assert client.post("/api/profiles", json={"name": "A/B"}).status_code == 200
+    assert client.post("/api/profiles/A%2FB/apply").status_code in (404, 405)
+    assert client.post("/api/profiles/A%2FB/boot", json={"enabled": True}).status_code in (404, 405)
+    assert client.get("/api/diag/logs/..%2F..%2Fetc%2Fpasswd").status_code in (400, 404)
