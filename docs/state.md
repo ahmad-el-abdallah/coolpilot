@@ -9,6 +9,9 @@
 | `stability.json` | Stability mode config (only user changes stored; recommended values in code) |
 | `token` | not used by this version (the socket checks who is calling); kept so going back to the Python version works |
 
+A change that can't be saved (full or read-only disk) still reaches the hardware, but its call answers 500 and says it won't last
+(`config::takeFailure()`, asked once per call in `api.cpp`). Calls that only read never fail for this; the journal has every failed save.
+
 ### config.json Example
 ```json
 {

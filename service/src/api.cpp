@@ -550,8 +550,13 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
     if (!isApiPath(r.seg)) return notFound();
     const Calls calls = areas().value(r.seg[2]);
     if (!calls) return notFound();
+    config::takeFailure(); // one from a timer or an earlier call isn't this call's
     try {
-        return calls(r);
+        const Reply reply = calls(r);
+        const QString unsaved = config::takeFailure();
+        // a page that only reads must keep working when the disk is full
+        if (unsaved.isEmpty() || method == QLatin1String("GET") || reply.status >= 400) return reply;
+        return error(QStringLiteral("this couldn't be saved, so it won't last - %1").arg(unsaved), 500);
     } catch (const Failure &e) {
         return error(e.message);
     } catch (const BadRequest &e) {
