@@ -1,5 +1,7 @@
 #pragma once
 // The user's desktop, as far as the service needs to find it. (Talking to it, the night light itself, displays: phase 2e.)
+#include "tools.h"
+
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
@@ -25,20 +27,15 @@ QString waylandSocket(const QString &rundir);
 QString processName(const QString &procDir);
 std::optional<QHash<QString, QString>> processEnvironment(const QString &procDir);
 
-struct Run {
-    int exitCode = -1;
-    QString out;
-    QString err;   // what the program wrote to its error output
-};
 // Runs `cmd` (program and arguments, no shell) inside uid's session: its runtime dir and D-Bus bus, `extraEnv` ("NAME=value") added, with
 // the user's own rights when this runs as root (no extra groups). None when it can't start or takes longer than the timeout (killed then).
+std::optional<tools::Output> runAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv = {}, int timeoutMs = 5000);
 // The same, but the program is left running by itself (nothing to wait for or read); false when it can't be started
 bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv = {});
-std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv = {}, int timeoutMs = 5000);
 // The same without waiting: `done(true)` when it ended with 0, `done(false)` when it failed, could not start or ran past the timeout (killed then)
 void runAsUserAsync(uint uid, const QString &rundir, const QStringList &cmd, int timeoutMs, std::function<void(bool ok)> done);
 // hyprctl inside the user's Hyprland session; None when there is no Hyprland instance in `rundir` or hyprctl can't run
-std::optional<Run> hyprctl(uint uid, const QString &rundir, const QStringList &args);
+std::optional<tools::Output> hyprctl(uint uid, const QString &rundir, const QStringList &args);
 
 }  // namespace session
 

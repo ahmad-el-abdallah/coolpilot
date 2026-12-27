@@ -14,7 +14,7 @@
 
 namespace displays {
 
-std::optional<session::Run> run(const Desktop &s, const QStringList &cmd, int timeoutMs) { return session::runAsUser(s.uid, s.rundir, cmd, s.env, timeoutMs); }
+std::optional<tools::Output> run(const Desktop &s, const QStringList &cmd, int timeoutMs) { return session::runAsUser(s.uid, s.rundir, cmd, s.env, timeoutMs); }
 
 std::optional<QString> output(const Desktop &s, const QStringList &cmd) {
     const auto r = run(s, cmd);

@@ -18,7 +18,6 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QCoreApplication>
-#include <QElapsedTimer>
 #include <functional>
 #include <QFileInfo>
 #include <QHash>
@@ -121,11 +120,15 @@ static QProcessEnvironment sessionEnvironment(const QString &homeDir, const QStr
     return env;
 }
 
+static bool mustDropRights(uint uid) { return ::geteuid() == 0 && uid != 0; }
+
 // In the child, before exec: leave root's groups first, then the group, then the user (after setuid there is no right to change either)
+static bool becomeUser(uint uid, gid_t gid) { return ::setgroups(0, nullptr) == 0 && ::setgid(gid) == 0 && ::setuid(uid) == 0; }
+
 static std::function<void()> dropToUser(uint uid, gid_t gid) {
-    if (::geteuid() != 0 || uid == 0) return {};
+    if (!mustDropRights(uid)) return {};
     return [uid, gid]() {
-        if (::setgroups(0, nullptr) != 0 || ::setgid(gid) != 0 || ::setuid(uid) != 0) ::_exit(126);
+        if (!becomeUser(uid, gid)) ::_exit(126);
     };
 }
 
@@ -137,7 +140,7 @@ bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const 
     const QString program = QStandardPaths::findExecutable(cmd.first());
     if (program.isEmpty()) return false;
     const gid_t gid = pw->pw_gid;
-    const bool drop = ::geteuid() == 0 && uid != 0;
+    const bool drop = mustDropRights(uid);
 
     // Everything the child needs is made before the fork: after it only plain system calls are safe.
     // Plain POSIX and not a QProcess: a QProcess that is still running is killed when it is destroyed (when the service or `--apply` ends), and Qt's
@@ -172,7 +175,7 @@ bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const 
             ::dup2(nul, 2);
         }
         int err = 0;
-        if (drop && (::setgroups(0, nullptr) != 0 || ::setgid(gid) != 0 || ::setuid(uid) != 0)) err = EPERM;
+        if (drop && !becomeUser(uid, gid)) err = EPERM;
         else {
             ::execve(argv[0], argv.data(), envp.data());
             err = errno;
@@ -190,38 +193,17 @@ bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const 
     return WIFEXITED(status) && WEXITSTATUS(status) == 0 && got <= 0;
 }
 
-std::optional<Run> runAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv, int timeoutMs) {
+std::optional<tools::Output> runAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv, int timeoutMs) {
     if (cmd.isEmpty()) return std::nullopt;
     const passwd *pw = ::getpwuid(uid);
     const QString homeDir = home(uid);
     if (!pw || homeDir.isEmpty()) return std::nullopt;
-    const gid_t gid = pw->pw_gid;
     const QString program = QStandardPaths::findExecutable(cmd.first());
     if (program.isEmpty()) return std::nullopt;
     QProcess p;
     p.setProcessEnvironment(sessionEnvironment(homeDir, rundir, extraEnv));
-    p.setStandardInputFile(QProcess::nullDevice());
-    p.setProcessChannelMode(QProcess::SeparateChannels);
-    if (const auto drop = dropToUser(uid, gid)) p.setChildProcessModifier(drop);
-    p.start(program, cmd.mid(1));
-    if (!p.waitForStarted(timeoutMs)) return std::nullopt;
-    QByteArray out, err;
-    QElapsedTimer clock;
-    clock.start();
-    while (p.state() != QProcess::NotRunning) {
-        const int left = timeoutMs - static_cast<int>(clock.elapsed());
-        if (left <= 0) {
-            p.kill();
-            p.waitForFinished(500);
-            return std::nullopt;
-        }
-        p.waitForReadyRead(std::min(left, 100));
-        out += p.readAllStandardOutput();
-        err += p.readAllStandardError();
-    }
-    out += p.readAllStandardOutput();
-    err += p.readAllStandardError();
-    return Run{p.exitStatus() == QProcess::NormalExit ? p.exitCode() : -1, QString::fromUtf8(out), QString::fromUtf8(err)};
+    if (const auto drop = dropToUser(uid, pw->pw_gid)) p.setChildProcessModifier(drop);
+    return tools::runToEnd(p, program, cmd.mid(1), timeoutMs);
 }
 
 void runAsUserAsync(uint uid, const QString &rundir, const QStringList &cmd, int timeoutMs, std::function<void(bool ok)> done) {
@@ -254,7 +236,7 @@ void runAsUserAsync(uint uid, const QString &rundir, const QStringList &cmd, int
     p->start(program, cmd.mid(1));
 }
 
-std::optional<Run> hyprctl(uint uid, const QString &rundir, const QStringList &args) {
+std::optional<tools::Output> hyprctl(uint uid, const QString &rundir, const QStringList &args) {
     const auto sig = hyprSignature(rundir);
     if (!sig) return std::nullopt;
     return runAsUser(uid, rundir, QStringList{QStringLiteral("hyprctl")} + args, {QStringLiteral("HYPRLAND_INSTANCE_SIGNATURE=") + *sig});

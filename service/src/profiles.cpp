@@ -8,11 +8,10 @@
 #include "session.h"
 #include "settings.h"
 #include "sysfs.h"
+#include "tools.h"
 
 #include <QFile>
 #include <QHash>
-#include <QProcess>
-#include <QStandardPaths>
 #include <QThread>
 
 namespace profiles {
@@ -144,14 +143,9 @@ bool isOk(const QString &result) {
 void setPlatformProfile(const QString &value) {
     static const QHash<QString, QString> ppd{{"quiet", "power-saver"}, {"low-power", "power-saver"}, {"cool", "power-saver"},
                                              {"balanced", "balanced"}, {"performance", "performance"}};
-    const QString tool = QStandardPaths::findExecutable(QStringLiteral("powerprofilesctl"));
-    if (!tool.isEmpty() && ppd.contains(value)) {
-        QProcess p;
-        p.start(tool, {QStringLiteral("set"), ppd[value]});
-        if (p.waitForFinished(5000) && p.exitCode() == 0 && p.exitStatus() == QProcess::NormalExit) {
-            QThread::msleep(400);  // let the daemon finish writing EPP and the platform profile
-            if (settings::find(QStringLiteral("platform_profile"))->get() == value) return;
-        }
+    if (ppd.contains(value) && tools::status(QStringLiteral("powerprofilesctl"), {QStringLiteral("set"), ppd[value]}, 5000) == 0) {
+        QThread::msleep(400);  // let the daemon finish writing EPP and the platform profile
+        if (settings::find(QStringLiteral("platform_profile"))->get() == value) return;
     }
     settings::set(QStringLiteral("platform_profile"), value);
     QThread::msleep(200);

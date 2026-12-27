@@ -963,7 +963,7 @@ QString daemonControl(const QString &action) {
             if (optional) continue;
             return QStringLiteral("Docker %1 failed: %2 did not run").arg(action, cmd.first());
         }
-        if (o->code != 0 && !optional) return QStringLiteral("Docker %1 failed: %2").arg(action, (o->err.isEmpty() ? o->out : o->err).trimmed());
+        if (o->exitCode != 0 && !optional) return QStringLiteral("Docker %1 failed: %2").arg(action, (o->err.isEmpty() ? o->out : o->err).trimmed());
     }
     return {};
 }

@@ -46,7 +46,7 @@ struct Backend {
 extern const Backend hyprland, sway, kde, x11, gnome;
 
 // Programs in the user's session (a DesktopSession's run / output): none when it can't be started or takes longer than the timeout
-std::optional<session::Run> run(const Desktop &s, const QStringList &cmd, int timeoutMs = 10000);
+std::optional<tools::Output> run(const Desktop &s, const QStringList &cmd, int timeoutMs = 10000);
 // What the program printed, or none if it failed
 std::optional<QString> output(const Desktop &s, const QStringList &cmd);
 // Starts a program that is left running by itself (a daemon, a mirror window)
