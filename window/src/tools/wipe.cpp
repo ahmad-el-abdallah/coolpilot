@@ -30,8 +30,6 @@ namespace {
 constexpr int kMaxPaths = 500;
 constexpr int kRequestTimeoutMs = 20000;
 
-struct WipeError { QString message; };
-
 double now() { return double(QDateTime::currentMSecsSinceEpoch()) / 1000.0; }
 
 QString findHelper() {
@@ -79,11 +77,8 @@ public:
     QJsonObject add(const QJsonValue &paths) {
         const QStringList clean = cleanPaths(paths);
         ensure();
-        if (state == QLatin1String("wiping")) throw WipeError{QStringLiteral("A wipe is running")};
-        if (state == QLatin1String("done")) {
-            send({{"cmd", "clear"}});
-            reset();
-        }
+        if (state == QLatin1String("wiping")) throw Refusal{QStringLiteral("A wipe is running")};
+        leaveFinishedList();
         QJsonArray list;
         for (const QString &p : clean) list << p;
         send({{"cmd", "add"}, {"paths", list}});
@@ -91,21 +86,21 @@ public:
     }
 
     QJsonObject remove(const QJsonValue &id) {
-        if (!id.isDouble() || id.toDouble() != std::floor(id.toDouble())) throw WipeError{QStringLiteral("id must be a number")};
-        if (state != QLatin1String("review")) throw WipeError{QStringLiteral("The list can't change now")};
+        if (!id.isDouble() || id.toDouble() != std::floor(id.toDouble())) throw Refusal{QStringLiteral("id must be a number")};
+        if (state != QLatin1String("review")) throw Refusal{QStringLiteral("The list can't change now")};
         send({{"cmd", "remove"}, {"id", id}});
         return {{"ok", true}};
     }
 
     QJsonObject clear() {
-        if (state == QLatin1String("wiping")) throw WipeError{QStringLiteral("A wipe is running")};
+        if (state == QLatin1String("wiping")) throw Refusal{QStringLiteral("A wipe is running")};
         send({{"cmd", "clear"}});
         return {{"ok", true}};
     }
 
     QJsonObject wipe(const QJsonValue &clearReadOnly) {
-        if (!clearReadOnly.isBool()) throw WipeError{QStringLiteral("clear_read_only must be true or false")};
-        if (state != QLatin1String("review") || !status().value(QStringLiteral("ready")).toBool()) throw WipeError{QStringLiteral("The list isn't ready to wipe")};
+        if (!clearReadOnly.isBool()) throw Refusal{QStringLiteral("clear_read_only must be true or false")};
+        if (state != QLatin1String("review") || !status().value(QStringLiteral("ready")).toBool()) throw Refusal{QStringLiteral("The list isn't ready to wipe")};
         send({{"cmd", "wipe"}, {"clearReadOnly", clearReadOnly}});
         return {{"ok", true}};
     }
@@ -118,20 +113,17 @@ public:
     }
 
     QJsonObject startSpace(const QJsonValue &folder) {
-        if (!folder.isString() || !folder.toString().startsWith(QLatin1Char('/'))) throw WipeError{QStringLiteral("folder must be one of the drives' folders")};
-        if (state == QLatin1String("wiping")) throw WipeError{QStringLiteral("A wipe is running")};
-        if (state == QLatin1String("done")) {
-            send({{"cmd", "clear"}});
-            reset();
-        }
+        if (!folder.isString() || !folder.toString().startsWith(QLatin1Char('/'))) throw Refusal{QStringLiteral("folder must be one of the drives' folders")};
+        if (state == QLatin1String("wiping")) throw Refusal{QStringLiteral("A wipe is running")};
+        leaveFinishedList();
         send({{"cmd", "space"}, {"folder", folder}});
         return {{"ok", true}};
     }
 
     // A read-only scan of a disk image (or a drive this user may read) for deleted files that may still be there. The page learns the answer from status()["find"].
     QJsonObject findDeleted(const QJsonValue &path) {
-        if (!validPath(path)) throw WipeError{QStringLiteral("path must be the full path of a disk image")};
-        if (find.toObject().value(QStringLiteral("state")).toString() == QLatin1String("running")) throw WipeError{QStringLiteral("A scan is already running")};
+        if (!validPath(path)) throw Refusal{QStringLiteral("path must be the full path of a disk image")};
+        if (find.toObject().value(QStringLiteral("state")).toString() == QLatin1String("running")) throw Refusal{QStringLiteral("A scan is already running")};
         send({{"cmd", "find"}, {"path", path}});
         return {{"ok", true}};
     }
@@ -140,7 +132,7 @@ public:
     void ask(QJsonObject command, const std::function<void(const QJsonObject &reply, const QString &error)> &then) {
         try {
             ensure();
-        } catch (const WipeError &e) {
+        } catch (const Refusal &e) {
             return then({}, e.message);
         }
         const int req = ++lastRequest;
@@ -152,7 +144,7 @@ public:
         command["req"] = req;
         try {
             send(command);
-        } catch (const WipeError &e) {
+        } catch (const Refusal &e) {
             answer(req, {}, e.message);
         }
     }
@@ -180,11 +172,11 @@ private:
     }
 
     static QStringList cleanPaths(const QJsonValue &paths) {
-        if (!paths.isArray() || paths.toArray().isEmpty()) throw WipeError{QStringLiteral("paths must be a list of file or folder paths")};
-        if (paths.toArray().size() > kMaxPaths) throw WipeError{QStringLiteral("at most %1 items at a time").arg(kMaxPaths)};
+        if (!paths.isArray() || paths.toArray().isEmpty()) throw Refusal{QStringLiteral("paths must be a list of file or folder paths")};
+        if (paths.toArray().size() > kMaxPaths) throw Refusal{QStringLiteral("at most %1 items at a time").arg(kMaxPaths)};
         QStringList out;
         for (const QJsonValue &p : paths.toArray()) {
-            if (!validPath(p)) throw WipeError{QStringLiteral("every path must be an absolute path")};
+            if (!validPath(p)) throw Refusal{QStringLiteral("every path must be an absolute path")};
             out << p.toString();
         }
         return out;
@@ -205,6 +197,12 @@ private:
         speedB = 0;
         started = 0;
         ended = 0;
+    }
+
+    void leaveFinishedList() {
+        if (state != QLatin1String("done")) return;
+        send({{"cmd", "clear"}});
+        reset();
     }
 
     void answer(int req, const QJsonObject &reply, const QString &failure) {
@@ -313,9 +311,9 @@ private:
     void ensure() {
         if (proc && proc->state() != QProcess::NotRunning) return;
         const QString helper = findHelper();
-        if (helper.isEmpty()) throw WipeError{QStringLiteral("The wipe helper (coolpilot-wipe) isn't installed")};
+        if (helper.isEmpty()) throw Refusal{QStringLiteral("The wipe helper (coolpilot-wipe) isn't installed")};
         const passwd *pw = ::getpwuid(::getuid());
-        if (!pw) throw WipeError{QStringLiteral("The desktop user can't be looked up")};
+        if (!pw) throw Refusal{QStringLiteral("The desktop user can't be looked up")};
         const QString home = qEnvironmentVariable("COOLPILOT_WIPE_HOME").isEmpty() ? QString::fromLocal8Bit(pw->pw_dir) : qEnvironmentVariable("COOLPILOT_WIPE_HOME");
         QProcessEnvironment env;
         env.insert(QStringLiteral("PATH"), QStringLiteral("/usr/local/bin:/usr/bin:/bin"));
@@ -347,7 +345,7 @@ private:
         if (!p->waitForStarted(5000)) {
             const QString why = p->errorString();
             delete p;
-            throw WipeError{QStringLiteral("The wipe helper can't start: %1").arg(why)};
+            throw Refusal{QStringLiteral("The wipe helper can't start: %1").arg(why)};
         }
         proc = p;
         buffer.clear();
@@ -358,7 +356,7 @@ private:
     void send(const QJsonObject &command) {
         ensure();
         const qint64 n = proc->write(QJsonDocument(command).toJson(QJsonDocument::Compact) + '\n');
-        if (n < 0) throw WipeError{QStringLiteral("The wipe helper stopped answering")};
+        if (n < 0) throw Refusal{QStringLiteral("The wipe helper stopped answering")};
     }
 
     QProcess *proc = nullptr;
@@ -398,7 +396,7 @@ bool handle(const QString &method, const QStringList &seg, const QString &query,
     auto asked = [&](QJsonObject command, std::function<QJsonValue(const QJsonObject &)> shape) {
         service().ask(std::move(command), [done, shape](const QJsonObject &reply, const QString &failure) {
             if (!failure.isEmpty()) return done(fail(failure));
-            try { done(ok(shape(reply))); } catch (const WipeError &e) { done(fail(e.message)); }
+            try { done(ok(shape(reply))); } catch (const Refusal &e) { done(fail(e.message)); }
         });
         return true;
     };
@@ -450,9 +448,9 @@ bool handle(const QString &method, const QStringList &seg, const QString &query,
                     path = QUrl::fromPercentEncoding(pair.section(QLatin1Char('='), 1).replace(QLatin1Char('+'), QLatin1Char(' ')).toUtf8());
                     break;
                 }
-            if (path.contains(QChar(0)) || path.size() > 4096 || (!path.isEmpty() && !path.startsWith(QLatin1Char('/')))) throw WipeError{QStringLiteral("path must be an absolute path")};
+            if (path.contains(QChar(0)) || path.size() > 4096 || (!path.isEmpty() && !path.startsWith(QLatin1Char('/')))) throw Refusal{QStringLiteral("path must be an absolute path")};
             return asked({{"cmd", "browse"}, {"path", path}}, [](const QJsonObject &r) {
-                if (!r["error"].toString().isEmpty()) throw WipeError{r["error"].toString()};
+                if (!r["error"].toString().isEmpty()) throw Refusal{r["error"].toString()};
                 QJsonObject out = r;
                 out.remove(QStringLiteral("event"));
                 out.remove(QStringLiteral("req"));
@@ -461,7 +459,7 @@ bool handle(const QString &method, const QStringList &seg, const QString &query,
         }
         done(fail(QStringLiteral("not found"), 404));
         return true;
-    } catch (const WipeError &e) {
+    } catch (const Refusal &e) {
         done(fail(e.message));
         return true;
     }

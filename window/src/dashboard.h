@@ -78,6 +78,7 @@ private:
     void refreshFullOnce();
     void reached(bool ok, const QString &error);
     void setBusy(bool busy);
+    bool failed(const QString &error);   // tells the user about an error, if there is one
     static void keep(QVariantList &list, const QJsonValue &value);
 
     Client *m_client;

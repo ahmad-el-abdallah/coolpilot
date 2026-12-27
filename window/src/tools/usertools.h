@@ -3,6 +3,7 @@
 // The window answers these paths in-process; coolpilot-tools (window/tools/) serves them on a socket so the contract tests can ask them like the service.
 #pragma once
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
@@ -16,6 +17,10 @@ struct Reply {
     int status = 200;
     QJsonValue body;
 };
+// A refusal in words for the page; the routes answer it with a 400
+struct Refusal {
+    QString message;
+};
 using Done = std::function<void(const Reply &)>;
 
 inline Reply ok(const QJsonValue &body) { return {200, body}; }
@@ -28,6 +33,8 @@ bool handle(const QString &method, const QString &pathAndQuery, const QJsonValue
 
 // A program started in the user's session and left to itself: its own session, no input, output thrown away. `finished` (optional) hears how it ended.
 bool launch(const QString &program, const QStringList &args, const std::function<void(int code, bool crashed)> &finished = {});
+// Opens one of the user's apps; throws Refusal. `name` is what the words call it.
+void openApp(const QString &name, const QString &program);
 // Does the user's session have a display to open a window or a terminal on?
 bool hasSession();
 // A program by name on the user's usual places (~/.local/bin, /usr/local/bin, /usr/bin, /bin), else an empty string
@@ -45,6 +52,7 @@ void answer(const QString &key, const QString &dependsOn, const QString &program
 // Python's str.splitlines for the text of a file
 QStringList splitLines(const QString &text);
 QStringList readLines(const QString &path);
+QJsonArray lastLines(const QStringList &lines, int count);
 // Writes a file (and the folders above it) in the user's home
 bool writeText(const QString &path, const QString &text);
 

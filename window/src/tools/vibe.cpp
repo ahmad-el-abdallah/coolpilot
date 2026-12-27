@@ -4,9 +4,9 @@
 // packages, so it is opened in a terminal. It reports through a status file (`running|ok|failed`) and a log in ~/.local/share/vibe/, which this
 // only reads. GitHub sign-in belongs to `gh`: the page only learns the account's name, never a token or a repository.
 // Runs in the window, as the user: no root, no runuser, no session lookup (the session is ours).
+#include "terminalsetup.h"
 #include "usertools.h"
 
-#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -24,14 +24,11 @@ namespace {
 
 const QString kSetupUrl = QStringLiteral("https://raw.githubusercontent.com/ahmad-el-abdallah/vibe/main/install.sh");
 const QString kDefaultFolder = QStringLiteral("~/Vibe");
-constexpr qint64 kStaleAfter = 2 * 3600;   // a "running" status this old is a leftover, not a live install
 constexpr int kLogLines = 40;
 
 struct FileManager { const char *command, *label; };
 constexpr FileManager kFileManagers[] = {{"folio", "Folio"}, {"nautilus", "GNOME Files"}, {"dolphin", "Dolphin"}, {"nemo", "Nemo"},
                                          {"caja", "Caja"}, {"thunar", "Thunar"}, {"pcmanfm-qt", "PCManFM-Qt"}, {"pcmanfm", "PCManFM"}};
-
-struct VibeError { QString message; };
 
 QString inHome(const QString &rel) { return home() + QLatin1Char('/') + rel; }
 QString dataFile(const QString &name) { return inHome(QStringLiteral(".local/share/vibe/") + name); }
@@ -87,49 +84,26 @@ QString normPath(const QString &path) {   // os.path.normpath for an absolute pa
 
 // The full path of a folder the page asked for. Only a folder inside the user's home is accepted.
 QString checkFolder(const QJsonValue &given) {
-    if (!given.isString() || given.toString().trimmed().isEmpty()) throw VibeError{QStringLiteral("give a folder, such as ~/Vibe")};
+    if (!given.isString() || given.toString().trimmed().isEmpty()) throw Refusal{QStringLiteral("give a folder, such as ~/Vibe")};
     const QString f = given.toString().trimmed();
-    if (f.size() > 1000 || !printable(f)) throw VibeError{QStringLiteral("that folder name has characters that can't be used")};
+    if (f.size() > 1000 || !printable(f)) throw Refusal{QStringLiteral("that folder name has characters that can't be used")};
     QString path = fullPath(f);
     if (!path.startsWith(QLatin1Char('/')) || path.split(QLatin1Char('/')).contains(QStringLiteral("..")))
-        throw VibeError{QStringLiteral("write the whole path, such as ~/Vibe")};
+        throw Refusal{QStringLiteral("write the whole path, such as ~/Vibe")};
     path = normPath(path);
     // also where links lead: ~/link may point outside the home folder
     const QString h = home();
     if (!path.startsWith(h + QLatin1Char('/')) || !realPath(path).startsWith(realPath(h) + QLatin1Char('/')))
-        throw VibeError{QStringLiteral("the folder must be inside your home folder")};
+        throw Refusal{QStringLiteral("the folder must be inside your home folder")};
     const QFileInfo info(path);
-    if ((info.exists() || info.isSymLink()) && !info.isDir()) throw VibeError{QStringLiteral("%1 is a file, not a folder").arg(tilde(path))};
+    if ((info.exists() || info.isSymLink()) && !info.isDir()) throw Refusal{QStringLiteral("%1 is a file, not a folder").arg(tilde(path))};
     return path;
 }
 
 // ---- the setup state ----
 
-struct Launcher {
-    bool finished = false;
-    int code = 0;
-};
-std::shared_ptr<Launcher> g_launcher;   // the terminal's launcher, to notice one that failed to start
-
-void writeStatus(const QString &state) { writeText(dataFile(QStringLiteral("setup.status")), state + QLatin1Char('\n')); }
-
-QString setupState() {
-    const QString path = dataFile(QStringLiteral("setup.status"));
-    QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QStringLiteral("idle");
-    const QString state = QString::fromUtf8(f.read(20)).trimmed();
-    const qint64 age = QFileInfo(path).lastModified().secsTo(QDateTime::currentDateTime());
-    if (state == QLatin1String("running")) {
-        // the terminal never started: the installer can't report anything, so don't leave the page locked
-        if (g_launcher && g_launcher->finished && g_launcher->code != 0) {
-            writeStatus(QStringLiteral("failed"));
-            g_launcher.reset();
-            return QStringLiteral("failed");
-        }
-        if (age > kStaleAfter) return QStringLiteral("idle");
-    }
-    return state == QLatin1String("running") || state == QLatin1String("ok") || state == QLatin1String("failed") ? state : QStringLiteral("idle");
-}
+QString statusFile() { return dataFile(QStringLiteral("setup.status")); }
+TerminalSetup g_setup(statusFile, 2 * 3600);
 
 // ---- status ----
 
@@ -140,9 +114,6 @@ void status(const std::function<void(const QJsonObject &)> &then) {
     QJsonArray managers;
     for (const auto &m : kFileManagers)
         if (!which(QLatin1String(m.command)).isEmpty()) managers << QLatin1String(m.label);
-    QJsonArray tail;
-    const QStringList lines = readLines(dataFile(QStringLiteral("install.log")));
-    for (int i = qMax(0, int(lines.size()) - kLogLines); i < lines.size(); ++i) tail << lines[i];
     QJsonObject out{
         {"folder", fld},
         {"folder_exists", QFileInfo(fullPath(fld)).isDir()},
@@ -152,8 +123,8 @@ void status(const std::function<void(const QJsonObject &)> &then) {
         {"git", !which(QStringLiteral("git")).isEmpty()},
         {"gh", !gh.isEmpty()},
         {"source", QFileInfo(inHome(QStringLiteral("Documents/vibe"))).isDir()},
-        {"setup", setupState()},
-        {"log_tail", tail},
+        {"setup", g_setup.state()},
+        {"log_tail", lastLines(readLines(dataFile(QStringLiteral("install.log"))), kLogLines)},
     };
     auto finish = std::make_shared<std::function<void(const QJsonValue &account, const QJsonValue &appInfo)>>();
     *finish = [out, then](const QJsonValue &account, const QJsonValue &appInfo) mutable {
@@ -179,19 +150,12 @@ void status(const std::function<void(const QJsonObject &)> &then) {
 
 // ---- the terminal ----
 
-// The shell run in the terminal. Always leaves ok/failed in the status file: pipefail makes a failed `curl | bash` count, and a trap makes closing the terminal mid-run count too.
-QString wrapper(const QString &path, bool folderIcon, bool source) {
+QString installCommand(const QString &path, bool folderIcon, bool source) {
     QStringList flags{QStringLiteral("--folder"), shellQuote(path)};
     if (!folderIcon) flags << QStringLiteral("--no-folder-icon");
     if (source) flags << QStringLiteral("--source");
-    const QString fl = flags.join(QLatin1Char(' '));
-    const QString st = shellQuote(dataFile(QStringLiteral("setup.status"))), local = shellQuote(inHome(QStringLiteral("Documents/vibe/install.sh")));
-    return QStringLiteral("trap 'echo failed > %1' HUP TERM; set -o pipefail; "
-                          "if [ -x %2 ]; then %2 %3; "
-                          "else curl -fsSL %4 | bash -s -- %3; fi; rc=$?; "
-                          "[ \"$(cat %1 2>/dev/null)\" = running ] && { [ $rc -eq 0 ] && echo ok > %1 || echo failed > %1; }; "
-                          "echo; read -rp 'Press Enter to close. '")
-        .arg(st, local, fl, kSetupUrl);
+    return QStringLiteral("if [ -x %1 ]; then %1 %2; else curl -fsSL %3 | bash -s -- %2; fi")
+        .arg(shellQuote(inHome(QStringLiteral("Documents/vibe/install.sh"))), flags.join(QLatin1Char(' ')), kSetupUrl);
 }
 
 QString firstError(const QString &out, const QString &err, int code) {
@@ -228,25 +192,15 @@ bool handle(const QString &method, const QStringList &seg, const QJsonValue &raw
             const bool icon = boolField(body, "folder_icon", true, &valid), source = boolField(body, "source", true, &valid);
             if (!valid) { done(fail(QStringLiteral("folder_icon and source must be true or false"))); return true; }
             const QString path = checkFolder(body.contains(QStringLiteral("folder")) ? body.value(QStringLiteral("folder")) : QJsonValue(kDefaultFolder));
-            if (setupState() == QLatin1String("running")) throw VibeError{QStringLiteral("a setup is already running")};
-            if (!hasSession()) throw VibeError{QStringLiteral("no logged-in desktop session to open a terminal in")};
-            writeStatus(QStringLiteral("running"));
-            auto launcher = std::make_shared<Launcher>();
-            g_launcher = launcher;
-            if (!launch(QStringLiteral("xdg-terminal-exec"), {QStringLiteral("bash"), QStringLiteral("-lc"), wrapper(path, icon, source)},
-                        [launcher](int code, bool crashed) { launcher->finished = true; launcher->code = crashed ? 1 : code; })) {
-                writeStatus(QStringLiteral("failed"));
-                throw VibeError{QStringLiteral("could not open a terminal: xdg-terminal-exec could not be started")};
-            }
+            g_setup.start(installCommand(path, icon, source));
             answerStatus();
             return true;
         }
         if (what == QLatin1String("open")) {
             if (!is("POST")) return wrong();
             const QString app = installedApp();
-            if (app.isEmpty()) throw VibeError{QStringLiteral("Vibe is not installed: run Set up first")};
-            if (!hasSession()) throw VibeError{QStringLiteral("no logged-in desktop session")};
-            if (!launch(app, {})) throw VibeError{QStringLiteral("could not start Vibe: %1 could not be started").arg(app)};
+            if (app.isEmpty()) throw Refusal{QStringLiteral("Vibe is not installed: run Set up first")};
+            openApp(QStringLiteral("Vibe"), app);
             done(ok(QJsonObject{{"ok", true}}));
             return true;
         }
@@ -254,8 +208,8 @@ bool handle(const QString &method, const QStringList &seg, const QJsonValue &raw
             if (!is("POST")) return wrong();
             // Vibe's own uninstaller, as the user. It removes only the files its installer listed: the Vibe folder and every project stay.
             const QString script = dataFile(QStringLiteral("uninstall.sh"));
-            if (setupState() == QLatin1String("running")) throw VibeError{QStringLiteral("a setup is running: wait until it is done")};
-            if (installedApp().isEmpty() || !QFileInfo(script).isFile()) throw VibeError{QStringLiteral("Vibe is not installed")};
+            if (g_setup.state() == QLatin1String("running")) throw Refusal{QStringLiteral("a setup is running: wait until it is done")};
+            if (installedApp().isEmpty() || !QFileInfo(script).isFile()) throw Refusal{QStringLiteral("Vibe is not installed")};
             auto *p = new QProcess(QCoreApplication::instance());
             p->setProcessEnvironment(toolEnvironment());
             p->setStandardInputFile(QProcess::nullDevice());
@@ -277,13 +231,13 @@ bool handle(const QString &method, const QStringList &seg, const QJsonValue &raw
             QObject::connect(timer, &QTimer::timeout, p, [=] { p->kill(); settle(true, 0, QStringLiteral("timed out")); });
             timer->start(60000);
             const QString bash = systemTool(QStringLiteral("bash"));
-            if (bash.isEmpty()) { p->deleteLater(); throw VibeError{QStringLiteral("the uninstaller did not finish: bash was not found")}; }
+            if (bash.isEmpty()) { p->deleteLater(); throw Refusal{QStringLiteral("the uninstaller did not finish: bash was not found")}; }
             p->start(bash, {script});
             return true;
         }
         done(fail(QStringLiteral("not found"), 404));
         return true;
-    } catch (const VibeError &e) {
+    } catch (const Refusal &e) {
         done(fail(e.message));
         return true;
     }

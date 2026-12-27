@@ -201,15 +201,17 @@ void Dashboard::setBusy(bool busy) {
     }
 }
 
+bool Dashboard::failed(const QString &error) {
+    if (!error.isEmpty()) emit notify(error, QStringLiteral("bad"));
+    return !error.isEmpty();
+}
+
 void Dashboard::toggleStability() {
     setBusy(true);
     const bool was = m_stability;
     m_client->post(QStringLiteral("/stability"), {{"enabled", !was}}, this, [this, was](const QJsonValue &data, const QString &error) {
         setBusy(false);
-        if (!error.isEmpty()) {
-            emit notify(error, QStringLiteral("bad"));
-            return;
-        }
+        if (failed(error)) return;
         const Summary s = summarize(data["results"].toObject());
         const QString done = was ? QStringLiteral("Stability mode off — previous settings restored") : QStringLiteral("Stability mode on");
         if (!s.failed.isEmpty())
@@ -223,10 +225,7 @@ void Dashboard::toggleStability() {
 void Dashboard::applyProfile(const QString &name) {
     const QString path = QStringLiteral("/profiles/") + QString::fromLatin1(QUrl::toPercentEncoding(name)) + QStringLiteral("/apply");
     m_client->post(path, {}, this, [this, name](const QJsonValue &, const QString &error) {
-        if (!error.isEmpty()) {
-            emit notify(error, QStringLiteral("bad"));
-            return;
-        }
+        if (failed(error)) return;
         emit notify(name == QLatin1String("Gaming")
                         ? QStringLiteral("Gaming mode on%1. It runs hot: keep the laptop still on a desk.")
                               .arg(m_stability ? QStringLiteral(" — Stability mode is now off") : QString())
@@ -240,10 +239,7 @@ void Dashboard::factoryReset(bool deleteProfiles) {
     setBusy(true);
     m_client->post(QStringLiteral("/reset"), {{"delete_profiles", deleteProfiles}}, this, [this](const QJsonValue &data, const QString &error) {
         setBusy(false);
-        if (!error.isEmpty()) {
-            emit notify(error, QStringLiteral("bad"));
-            return;
-        }
+        if (failed(error)) return;
         const Summary s = summarize(data["results"].toObject());
         emit notify(s.failed.isEmpty() ? QStringLiteral("Everything is back to factory default")
                                        : QStringLiteral("Reset, but some settings failed: ") + s.failed.join(QStringLiteral("; ")),
@@ -260,8 +256,7 @@ void Dashboard::dismissCrash() {
 
 void Dashboard::setFullOnce(bool enabled) {
     m_client->post(QStringLiteral("/battery/full-once"), {{"enabled", enabled}}, this, [this, enabled](const QJsonValue &data, const QString &error) {
-        if (!error.isEmpty()) {
-            emit notify(error, QStringLiteral("bad"));
+        if (failed(error)) {
             refreshFullOnce();
             return;
         }

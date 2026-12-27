@@ -21,14 +21,18 @@ QString home() {
     return given.isEmpty() ? QDir::homePath() : given;
 }
 
-QString which(const QString &name) {
-    for (const QString &dir : {home() + QStringLiteral("/.local/bin"), QStringLiteral("/usr/local/bin"), QStringLiteral("/usr/bin"), QStringLiteral("/bin")}) {
+static QString findProgram(const QString &name, const QStringList &folders) {
+    for (const QString &dir : folders) {
         const QFileInfo f(dir + QLatin1Char('/') + name);
         if (f.isFile() && f.isExecutable()) return f.absoluteFilePath();
     }
     return {};
 }
 
+static const QStringList SYSTEM_FOLDERS{QStringLiteral("/usr/local/bin"), QStringLiteral("/usr/bin"), QStringLiteral("/bin")};
+
+QString which(const QString &name) { return findProgram(name, QStringList{home() + QStringLiteral("/.local/bin")} + SYSTEM_FOLDERS); }
+QString systemTool(const QString &name) { return findProgram(name, SYSTEM_FOLDERS); }
 
 QString shellQuote(const QString &s) {   // shlex.quote
     static const QRegularExpression safe(QStringLiteral("^[A-Za-z0-9@%+=:,./-]+$"));
@@ -37,7 +41,6 @@ QString shellQuote(const QString &s) {   // shlex.quote
     q.replace(QLatin1Char('\''), QStringLiteral("'\"'\"'"));
     return QLatin1Char('\'') + q + QLatin1Char('\'');
 }
-
 
 // Python's os.path.realpath for a path that may not exist: the existing part resolved, the rest as written
 QString realPath(const QString &path) {
@@ -51,19 +54,10 @@ QString realPath(const QString &path) {
     return (resolved.isEmpty() ? existing : resolved) + rest;
 }
 
-
 QProcessEnvironment toolEnvironment() {
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert(QStringLiteral("PATH"), QStringLiteral("/usr/local/bin:/usr/bin:/bin"));
+    env.insert(QStringLiteral("PATH"), SYSTEM_FOLDERS.join(QLatin1Char(':')));
     return env;
-}
-
-QString systemTool(const QString &name) {
-    for (const QString &dir : {QStringLiteral("/usr/local/bin"), QStringLiteral("/usr/bin"), QStringLiteral("/bin")}) {
-        const QFileInfo f(dir + QLatin1Char('/') + name);
-        if (f.isFile() && f.isExecutable()) return f.absoluteFilePath();
-    }
-    return {};
 }
 
 bool hasSession() {
@@ -92,6 +86,11 @@ bool launch(const QString &program, const QStringList &args, const std::function
     return true;
 }
 
+void openApp(const QString &name, const QString &program) {
+    if (!hasSession()) throw Refusal{QStringLiteral("no logged-in desktop session")};
+    if (!launch(program, {})) throw Refusal{QStringLiteral("could not start %1: %2 could not be started").arg(name, program)};
+}
+
 QStringList splitLines(const QString &text) {
     QStringList lines;
     QString current;
@@ -115,6 +114,8 @@ QStringList readLines(const QString &path) {
     if (!f.open(QIODevice::ReadOnly)) return {};
     return splitLines(QString::fromUtf8(f.readAll()));
 }
+
+QJsonArray lastLines(const QStringList &lines, int count) { return QJsonArray::fromStringList(lines.mid(qMax(0, int(lines.size()) - count))); }
 
 bool writeText(const QString &path, const QString &text) {
     QDir().mkpath(QFileInfo(path).absolutePath());
