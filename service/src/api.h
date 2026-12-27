@@ -3,12 +3,12 @@
 #include <QJsonValue>
 #include <QString>
 
+#include <functional>
+
 struct Reply {
     int status = 200;
     QJsonValue body;
 };
-
-#include <functional>
 
 namespace api {
 using Done = std::function<void(const Reply &)>;

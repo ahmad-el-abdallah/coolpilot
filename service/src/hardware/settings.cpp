@@ -2,8 +2,8 @@
 
 #include "base/jsonutil.h"
 #include "base/pyformat.h"
-#include "hardware/sysfs.h"
 #include "base/tools.h"
+#include "hardware/sysfs.h"
 
 #include <QJsonArray>
 
@@ -38,7 +38,6 @@ QJsonValue Setting::get() const {
     }
     return *raw;
 }
-
 
 QJsonObject Setting::describe() const {
     QJsonObject d{{"key", key}, {"label", label}, {"group", group}, {"kind", kind}, {"unit", unit}, {"help", help},

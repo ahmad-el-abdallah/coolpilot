@@ -1,14 +1,19 @@
-#include "base/jsonutil.h"
-#include "base/timestamp.h"
-#include "tuning/tuning.h"
+#include "tuning/profiles.h"
 
 #include "base/config.h"
-#include "hardware/hardware.h"
+#include "base/failure.h"
+#include "base/jsonutil.h"
 #include "base/pyformat.h"
-#include "desktop/session.h"
+#include "base/timestamp.h"
+#include "base/tools.h"
+#include "desktop/nightlight.h"
+#include "hardware/fans.h"
+#include "hardware/keyboard.h"
 #include "hardware/settings.h"
 #include "hardware/sysfs.h"
-#include "base/tools.h"
+#include "tuning/chargelimit.h"
+#include "tuning/fanmode.h"
+#include "tuning/stability.h"
 
 #include <QFile>
 #include <QHash>

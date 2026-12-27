@@ -2,6 +2,7 @@
 
 #include <QDateTime>
 #include <QLocale>
+
 #include <cmath>
 
 namespace watch {

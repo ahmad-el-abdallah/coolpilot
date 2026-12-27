@@ -1,15 +1,17 @@
 #include "records/blackbox.h"
 
 #include "base/config.h"
-#include "records/crashdiag.h"
-#include "hardware/hardware.h"
+#include "base/failure.h"
 #include "base/jsonutil.h"
 #include "base/pyformat.h"
-#include "desktop/session.h"
 #include "base/sqlite.h"
-#include "hardware/sysfs.h"
 #include "base/timestamp.h"
-#include "tuning/tuning.h"
+#include "desktop/alerts.h"
+#include "hardware/gpu.h"
+#include "hardware/sensors.h"
+#include "hardware/sysfs.h"
+#include "records/crashdiag.h"
+#include "tuning/stability.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -18,6 +20,7 @@
 #include <QObject>
 #include <QSet>
 #include <QTimer>
+
 #include <cmath>
 #include <memory>
 
@@ -268,7 +271,6 @@ QJsonObject status() {
     }
     return out;
 }
-
 
 // Boot list built from the black box's own data, for a system with no journald: a boot with no clean-shutdown marker, that isn't the one
 // running, ended in a freeze, reset or power loss.

@@ -2,8 +2,9 @@
 // The black box: an always-on, low-rate recorder of what the laptop is doing, kept in SQLite (the same file the Python service wrote).
 #include <QJsonArray>
 #include <QJsonObject>
-#include <optional>
 #include <QString>
+
+#include <optional>
 
 namespace blackbox {
 

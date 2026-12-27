@@ -1,6 +1,7 @@
 #pragma once
 // The part of a user's own config file that CoolPilot manages, between two marker lines. Everything outside it is the user's and never touched.
 #include <QString>
+
 #include <optional>
 
 namespace markedBlock {

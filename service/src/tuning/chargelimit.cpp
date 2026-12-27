@@ -1,10 +1,13 @@
-#include "base/jsonutil.h"
-#include "base/timestamp.h"
-#include "tuning/tuning.h"
+#include "tuning/chargelimit.h"
 
 #include "base/config.h"
+#include "base/failure.h"
+#include "base/jsonutil.h"
+#include "base/timestamp.h"
 #include "hardware/settings.h"
 #include "hardware/sysfs.h"
+#include "tuning/profiles.h"
+#include "tuning/stability.h"
 
 #include <QCoreApplication>
 #include <QTimer>

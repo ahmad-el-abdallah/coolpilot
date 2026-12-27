@@ -1,11 +1,13 @@
-#include "hardware/hardware.h"
+#include "hardware/keyboard.h"
 
 #include "base/config.h"
+#include "base/failure.h"
 #include "base/jsonutil.h"
 #include "base/pyformat.h"
 #include "hardware/sysfs.h"
 
 #include <QJsonArray>
+
 #include <algorithm>
 
 namespace keyboard {

@@ -1,11 +1,12 @@
-#include "desktop/session.h"
+#include "desktop/nightlight.h"
 
 #include "base/config.h"
+#include "base/failure.h"
 #include "base/jsonutil.h"
-#include "desktop/markedblock.h"
 #include "base/pyformat.h"
 #include "base/tools.h"
-#include "tuning/tuning.h"
+#include "desktop/markedblock.h"
+#include "desktop/session.h"
 #include "desktop/userfiles.h"
 
 #include <QDir>
@@ -14,6 +15,7 @@
 #include <QRegularExpression>
 #include <QThread>
 #include <QTime>
+
 #include <algorithm>
 
 namespace nightLight {

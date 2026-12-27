@@ -1,6 +1,7 @@
 #include "base/timestamp.h"
 
 #include <QDateTime>
+
 #include <ctime>
 
 namespace timestamp {

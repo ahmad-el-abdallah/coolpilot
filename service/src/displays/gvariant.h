@@ -4,6 +4,7 @@
 // (tuples and lists become arrays, dictionaries objects). None when it can't be read (Python's ValueError and SyntaxError).
 #include <QJsonValue>
 #include <QString>
+
 #include <optional>
 
 namespace gvariant {

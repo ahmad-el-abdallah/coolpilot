@@ -1,17 +1,17 @@
 #include "desktop/gpumode.h"
 
-#include "displays/displaybackends.h"
+#include "base/failure.h"
 #include "base/jsonutil.h"
-#include "desktop/session.h"
-#include "hardware/sysfs.h"
-#include "tuning/tuning.h"
 #include "base/tools.h"
+#include "desktop/session.h"
 #include "desktop/userfiles.h"
+#include "hardware/sysfs.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QRegularExpression>
+
 #include <algorithm>
 #include <pwd.h>
 #include <unistd.h>

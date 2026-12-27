@@ -3,6 +3,7 @@
 // Pure rules (no files, no clock of its own), so each can be tested by feeding it readings: tests/watcher_test.cpp.
 #include <QList>
 #include <QString>
+
 #include <optional>
 
 namespace watch {

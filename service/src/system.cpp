@@ -1,22 +1,28 @@
 #include "system.h"
 
-#include "records/blackbox.h"
 #include "base/config.h"
-#include "records/crashdiag.h"
-#include "hardware/hardware.h"
+#include "base/failure.h"
 #include "base/jsonutil.h"
 #include "base/pyformat.h"
-#include "desktop/gpumode.h"
-#include "desktop/session.h"
-#include "hardware/settings.h"
-#include "hardware/sysfs.h"
 #include "base/timestamp.h"
 #include "base/tools.h"
-#include "tuning/tuning.h"
+#include "desktop/device.h"
+#include "desktop/gpumode.h"
+#include "hardware/fans.h"
+#include "hardware/gpu.h"
+#include "hardware/sensors.h"
+#include "hardware/settings.h"
+#include "hardware/sysfs.h"
+#include "records/blackbox.h"
+#include "records/crashdiag.h"
+#include "tuning/chargelimit.h"
+#include "tuning/fanmode.h"
+#include "tuning/stability.h"
 
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QSysInfo>
+
 #include <cmath>
 
 namespace {

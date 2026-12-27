@@ -1,22 +1,23 @@
 #include "records/crashdiag.h"
 
-#include "records/blackbox.h"
+#include "base/failure.h"
 #include "base/jsonutil.h"
 #include "base/pyformat.h"
 #include "base/timestamp.h"
 #include "base/tools.h"
-#include "tuning/tuning.h"
+#include "records/blackbox.h"
 
-#include <QHash>
-#include <QJsonDocument>
-#include <QRegularExpression>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
+#include <QJsonDocument>
 #include <QJsonValue>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QRegularExpression>
 #include <QStandardPaths>
+
 #include <csignal>
 #include <unistd.h>
 
@@ -84,7 +85,6 @@ QJsonArray crashHistory(int limit) {
     }
     return out;
 }
-
 
 namespace {
 

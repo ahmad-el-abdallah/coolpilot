@@ -2,6 +2,7 @@
 // Running the programs the service asks questions of (journalctl, dmesg, ...), found on the PATH.
 #include <QString>
 #include <QStringList>
+
 #include <optional>
 
 class QProcess;

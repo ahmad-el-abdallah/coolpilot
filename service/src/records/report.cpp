@@ -1,19 +1,22 @@
-#include "records/blackbox.h"
+#include "records/report.h"
+
 #include "base/config.h"
-#include "records/crashdiag.h"
-#include "hardware/hardware.h"
+#include "base/failure.h"
 #include "base/jsonutil.h"
-#include "desktop/session.h"
-#include "hardware/sysfs.h"
-#include "system.h"
 #include "base/timestamp.h"
 #include "base/tools.h"
-#include "tuning/tuning.h"
+#include "desktop/device.h"
+#include "hardware/gpu.h"
+#include "hardware/sysfs.h"
+#include "records/blackbox.h"
+#include "records/crashdiag.h"
+#include "tuning/stability.h"
 
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSysInfo>
+
 #include <cmath>
 
 namespace repairReport {

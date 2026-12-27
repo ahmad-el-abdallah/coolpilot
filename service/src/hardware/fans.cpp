@@ -1,5 +1,6 @@
-#include "hardware/hardware.h"
+#include "hardware/fans.h"
 
+#include "base/failure.h"
 #include "base/pyformat.h"
 #include "hardware/sysfs.h"
 

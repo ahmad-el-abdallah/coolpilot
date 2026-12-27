@@ -1,13 +1,13 @@
 #include "displays/monitors.h"
 
 #include "base/config.h"
-#include "displays/displaybackends.h"
-#include "displays/displaylayout.h"
+#include "base/failure.h"
 #include "base/jsonutil.h"
 #include "base/pyformat.h"
 #include "desktop/session.h"
+#include "displays/displaybackends.h"
+#include "displays/displaylayout.h"
 #include "hardware/sysfs.h"
-#include "tuning/tuning.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -17,6 +17,7 @@
 #include <QJsonArray>
 #include <QThread>
 #include <QTimer>
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>

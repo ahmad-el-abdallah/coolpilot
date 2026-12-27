@@ -1,13 +1,14 @@
 #include "displays/displaybackends.h"
 
 #include "base/pyformat.h"
+#include "base/tools.h"
 #include "desktop/session.h"
 #include "hardware/sysfs.h"
-#include "base/tools.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>

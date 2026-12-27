@@ -3,6 +3,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+
+#include <charconv>
 #include <cmath>
 
 namespace py {
@@ -94,10 +96,6 @@ bool intFromValue(const QJsonValue &v, qint64 *out, QString *error) {
     return false;
 }
 
-}  // namespace py
-
-#include <charconv>
-namespace py {
 
 QString floatRepr(double d) {
     char buf[64];
@@ -107,9 +105,6 @@ QString floatRepr(double d) {
     return s;
 }
 
-}  // namespace py
-
-namespace py {
 
 bool floatFromValue(const QJsonValue &v, double *out, QString *error) {
     switch (v.type()) {

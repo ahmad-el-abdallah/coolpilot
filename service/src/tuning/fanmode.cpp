@@ -1,7 +1,10 @@
-#include "tuning/tuning.h"
+#include "tuning/fanmode.h"
 
 #include "base/config.h"
-#include "hardware/hardware.h"
+#include "base/failure.h"
+#include "hardware/fans.h"
+#include "tuning/profiles.h"
+#include "tuning/stability.h"
 
 #include <algorithm>
 

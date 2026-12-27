@@ -2,6 +2,7 @@
 
 #include <QJsonValue>
 #include <QMetaType>
+
 #include <sqlite3.h>
 
 namespace sqlite {

@@ -1,27 +1,39 @@
 #include "api.h"
-#include "docker/docker.h"
 
-#include "records/blackbox.h"
-#include "base/config.h"
-#include "records/crashdiag.h"
-#include "desktop/gpumode.h"
-#include "hardware/hardware.h"
-#include "base/jsonutil.h"
-#include "displays/monitors.h"
 #include "processes.h"
-#include "base/pyformat.h"
-#include "desktop/session.h"
 #include "system.h"
-#include "hardware/settings.h"
+#include "base/config.h"
+#include "base/failure.h"
+#include "base/jsonutil.h"
+#include "base/pyformat.h"
 #include "base/timestamp.h"
-#include "tuning/tuning.h"
+#include "desktop/alerts.h"
+#include "desktop/gpumode.h"
+#include "desktop/nightlight.h"
+#include "desktop/pointer.h"
+#include "desktop/workspaces.h"
+#include "displays/monitors.h"
+#include "docker/docker.h"
+#include "hardware/fans.h"
+#include "hardware/keyboard.h"
+#include "hardware/sensors.h"
+#include "hardware/settings.h"
+#include "records/blackbox.h"
+#include "records/crashdiag.h"
+#include "records/report.h"
+#include "tuning/backup.h"
+#include "tuning/chargelimit.h"
+#include "tuning/fanmode.h"
+#include "tuning/profiles.h"
+#include "tuning/stability.h"
 
-#include <algorithm>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QUrl>
 #include <QUrlQuery>
+
+#include <algorithm>
 
 namespace {
 
@@ -113,9 +125,6 @@ Reply setKeyboard(const QJsonObject &body) {
     return ok(keyboard::state());
 }
 
-}  // namespace
-
-namespace {
 
 // "/api/profiles/Caf%C3%A9/apply" -> "", "api", "profiles", "Café", "apply": the path split at "/" first, then each piece read as a URL does.
 // A piece that reads as a "/" (%2F) or a NUL gives no pieces at all: Flask never matches such a path either, and no piece may ever reach a file name as a path.

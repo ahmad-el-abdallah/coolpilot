@@ -1,13 +1,14 @@
 #pragma once
 // One backend per kind of desktop, all with the same two things: read() says what is connected and how it is set, apply() makes a layout so
 // (and, where the desktop doesn't do it itself, saves it for the next login). A port of backend/coolpilot/desktop/display_backends/.
+#include "base/tools.h"
 #include "displays/displaylayout.h"
-#include "desktop/session.h"
 
 #include <QJsonObject>
 #include <QList>
 #include <QString>
 #include <QStringList>
+
 #include <optional>
 
 namespace displays {

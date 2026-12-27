@@ -1,12 +1,14 @@
-#include "hardware/hardware.h"
+#include "hardware/sensors.h"
 
 #include "base/jsonutil.h"
 #include "base/pyformat.h"
-#include "hardware/sysfs.h"
 #include "base/timestamp.h"
+#include "hardware/gpu.h"
+#include "hardware/sysfs.h"
 
 #include <QJsonArray>
 #include <QThread>
+
 #include <cmath>
 #include <utility>
 

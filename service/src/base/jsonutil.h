@@ -2,6 +2,7 @@
 // What the service does to JSON values again and again.
 #include <QJsonObject>
 #include <QJsonValue>
+
 #include <optional>
 
 namespace json {

@@ -3,11 +3,12 @@
 #include "displays/displaybackends.h"
 
 #include "base/jsonutil.h"
-#include "desktop/markedblock.h"
 #include "base/pyformat.h"
-#include "desktop/session.h"
 #include "base/tools.h"
+#include "desktop/markedblock.h"
+#include "desktop/session.h"
 #include "desktop/userfiles.h"
+#include "displays/displaylayout.h"
 
 #include <QDir>
 #include <QFile>
@@ -15,6 +16,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
+
 #include <algorithm>
 
 namespace displays {

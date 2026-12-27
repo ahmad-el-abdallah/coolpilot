@@ -1,8 +1,8 @@
-#include "hardware/hardware.h"
+#include "hardware/gpu.h"
 
 #include "base/jsonutil.h"
-#include "hardware/sysfs.h"
 #include "base/tools.h"
+#include "hardware/sysfs.h"
 
 namespace gpu {
 

@@ -1,6 +1,7 @@
 #include "displays/displaylayout.h"
 
 #include <QRegularExpression>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>

@@ -1,13 +1,13 @@
 #include "hardware/sysfs.h"
 
-#include <glob.h>
+#include <QFile>
+
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
+#include <glob.h>
 #include <unistd.h>
-
-#include <QFile>
 
 namespace sysfs {
 

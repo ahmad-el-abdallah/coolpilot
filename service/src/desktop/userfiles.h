@@ -3,9 +3,10 @@
 // none of root's extra groups, for the length of one call): a link in the home that points at a file the user can't touch (/etc/shadow) is refused
 // by the kernel, a link to the user's own files (dotfiles kept in a git folder) works, and what is created belongs to the user without a chown.
 // The service is single-threaded, which is what makes changing the thread's rights safe.
-#include "tuning/tuning.h"
+#include "base/failure.h"
 
 #include <QString>
+
 #include <optional>
 
 namespace userFiles {

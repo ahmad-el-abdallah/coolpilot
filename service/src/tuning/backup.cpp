@@ -1,12 +1,20 @@
-#include "base/jsonutil.h"
-#include "base/timestamp.h"
-#include "tuning/tuning.h"
+#include "tuning/backup.h"
 
 #include "base/config.h"
-#include "hardware/hardware.h"
+#include "base/failure.h"
+#include "base/jsonutil.h"
 #include "base/pyformat.h"
-#include "desktop/session.h"
+#include "base/timestamp.h"
+#include "desktop/alerts.h"
+#include "desktop/device.h"
+#include "desktop/nightlight.h"
+#include "hardware/fans.h"
+#include "hardware/keyboard.h"
 #include "hardware/settings.h"
+#include "tuning/chargelimit.h"
+#include "tuning/fanmode.h"
+#include "tuning/profiles.h"
+#include "tuning/stability.h"
 
 // Export and import CoolPilot's choices as one JSON file: saved profiles, the Stability setup and preferences. Values are checked for type,
 // not against this laptop's live ranges: they're fitted into the firmware's range when applied, like any profile. Things that only make

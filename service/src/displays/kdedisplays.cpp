@@ -3,10 +3,12 @@
 
 #include "base/jsonutil.h"
 #include "base/pyformat.h"
+#include "displays/displaylayout.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMap>
+
 #include <algorithm>
 
 namespace displays {
