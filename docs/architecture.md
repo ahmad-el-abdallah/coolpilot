@@ -106,7 +106,7 @@ The service runs as root but needs the user's D-Bus/compositor socket: `service/
 
 ### 7. Changes to the Displays Undo Themselves
 `service/src/displays/monitors.cpp` holds the timer for "Keep these display settings?", not the page: the page may be on the screen that went
-dark. A watcher thread in the service looks every 3 s at `/sys/class/drm/*/status` and the desktops' sockets (small files, no
+dark. A timer in the service looks every 3 s at `/sys/class/drm/*/status` and the desktops' sockets (small files, no
 programs started) and puts back the arrangement remembered for that set of monitors.
 
 `displaylayout.cpp` is pure arithmetic on plain values (tested against `service/tests/golden/layout.json`). Each desktop backend (`hyprlanddisplays.cpp`, `swaydisplays.cpp`, `kdedisplays.cpp`, `x11displays.cpp`, `gnomedisplays.cpp`) only has `read()`, `apply()` and its traits, so a new desktop is one new file and one line in `displaybackends.cpp`.

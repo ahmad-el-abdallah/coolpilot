@@ -3,11 +3,20 @@
 ## Code Style
 
 ### C++ (service, window, command, bar, wipe)
-- **C++20**, Qt 6.4+ (Debian 12 and Ubuntu 24.04 ship 6.4: nothing newer may be used; for example `QTimeZone::UTC` is 6.5). `-Wall -Wextra`
+- **Format**: `clang-format -i $(git ls-files '*.cpp' '*.h')` (`.clang-format`: LLVM, 4 spaces, 120 columns; made with clang-format 23).
+  QML and JS are formatted by hand. `git config blame.ignoreRevsFile .git-blame-ignore-revs` hides the formatting commit from `git blame`
+- **Names**: `PascalCase` types, `camelCase` functions and variables, `m_` in front of private members, `CAPITALS` for constants, one
+  `camelCase` namespace per service file (`fans::`, `chargeLimit::`)
+- **Layout of a .cpp**: its own header, then project, Qt and system includes; everything only that file uses in one anonymous namespace;
+  then what the header declares. One header per module
+- **Comments** say why, or warn; what a function gives back or refuses belongs above its declaration in the header
+- **C++20** (the wipe helper is C++17), Qt 6.4+ (Debian 12 and Ubuntu 24.04 ship 6.4: nothing newer may be used; for example `QTimeZone::UTC` is 6.5). `-Wall -Wextra`
 - The service links **Qt Core and Network and SQLite only**; the command and the bar link Qt Core only; the window adds Gui, Qml, Quick,
   QuickControls2, Svg, DBus
 - No private Qt API, no `QT_NO_CAST_FROM_BYTEARRAY` escapes, argument lists instead of shell lines when starting programs
 - A refusal is an error answer with a sentence the user can read (`{"error": "..."}`, status 400, 403, 404, 409, 500...), never a crash
+- One helper for one job: `tools::` runs programs, `session::` runs them as the desktop user, `userFiles::` writes in their home, `Failure`
+  carries a refusal, `config::` holds the saved settings. Look there before writing another
 - Run the tests built with `-fsanitize=address,undefined` (see below) before trusting a change in the service
 
 ### QML (window)
@@ -30,6 +39,9 @@
 - The golden files (`tests/contract/golden/`, `service/tests/golden/`, `bar/tests/golden.json`) were made from the last Python version and
   are not made again; a test is never edited so that the service passes it
 
+### Python (tests only)
+- `ruff check .` finds mistakes (`ruff.toml`); there is no formatter for it
+
 ## Build & Deploy
 
 - CMake builds each program in its own folder (`<folder>/build`, git-ignored)
@@ -43,7 +55,7 @@
 The folder tree is in the [README](../README.md#project-structure), and every file is listed in
 [development.md](development.md#project-layout).
 
-- **Service**: `api.cpp` routes a call to one area's function; the areas never include `api.h` (it includes them)
+- **Service**: `api.cpp` has one function per area of `/api/`, which calls the module that does the work; the areas never include `api.h` (it includes them)
 - **Window**: a page never imports another page. What two pages need goes in a shared component or `.js` file
 - **New page**: add `<Name>Page.qml`, one entry in the page list in `Main.qml` / `SearchData.js`, and a line in `window/tests/smoke.py`
 - **New API call**: add it to `api.cpp` and a contract test in `tests/contract/`

@@ -21,6 +21,7 @@ python3 window/tests/e2e.py window/build/coolpilot-window service/build/coolpilo
 window/tests/run-qml.sh           # sliders, fan curve, display drag, drop-down, time field, tool pages (QtQuickTest)
 (cd tests && python -m pytest)    # the contract tests (needs pytest)
 shellcheck install.sh uninstall.sh crashdiag/crashdiag.sh ci/*.sh
+clang-format --dry-run -Werror $(git ls-files '*.cpp' '*.h') && ruff check .   # the format and the lint of docs/conventions.md
 ```
 
 To try the service by hand as a normal user (reads work, writes fail), and the window on it:
@@ -177,7 +178,7 @@ data instead (`blackbox.cpp`): a boot with no "clean shutdown" marker - written 
 a SIGTERM handler every init system triggers before a real shutdown/reboot, see
 the shutdown handler in `blackbox.cpp` - is treated as a crash.
 
-Saved state lives in `/etc/coolpilot/` (`config.json`, `profiles.json`, `stability.json`, `token`).
+Saved state lives in `/etc/coolpilot/` (`config.json`, `profiles.json`, `stability.json`).
 Black-box recordings and history live in `/var/lib/coolpilot/blackbox.db` (SQLite, every reading
 committed with `synchronous=FULL`): raw 2-second readings for 3 days, per-minute history for a year,
 and the last 2 minutes before every crash forever — a few MB in total.
@@ -190,8 +191,8 @@ The [README](../README.md#project-structure) has the short version and the namin
 service/            coolpilotd (C++, Qt Core + Network + SQLite), src/:
                       main.cpp (environment, socket, signals, --apply), server.* (socket, caller check, JSON lines), api.* (the calls),
                       system.* (this laptop and its status), processes.* (memory by process)
-                      base/      what everything uses: config.* (config.json), failure.h, jsonutil.h, pyformat.* (number and date words as the
-                                 old version wrote them), sqlite.*, timestamp.*, tools.* (running other programs)
+                      base/      what everything uses: config.* (config.json), failure.h, jsonutil.h, pyformat.* (numbers and errors in Python's
+                                 words, which the saved files and the tests keep), sqlite.*, timestamp.*, tools.* (running other programs)
                       hardware/  sysfs.* + settings.* (the whitelist), sensors, gpu, fans, keyboard
                       tuning/    profiles, fanmode, stability, chargelimit, backup
                       desktop/   session.* (finding the logged-in users, running programs as them), userfiles.* (files in their home), markedblock.*
@@ -206,7 +207,8 @@ common/             statustext.*: the words of `coolpilot status` and `coolpilot
 cli/                coolpilot-cli: the `coolpilot` command on the socket (src/main.cpp)
 bar/                coolpilot-bar: `coolpilot bar` for status bars (AF_UNIX, no event loop); tests/compare.py + golden.json
 window/             coolpilot-window (Qt Quick): src/ (client.* asks the service, poller.* asks again and again, dashboard.*, theme.*, instance.*,
-                    files.*, icons.*, tools/ = Vibe, Omo Agent and Wipe files in the window), src/qml/ (the pages and parts), icons/, tests/ (smoke, e2e, qml)
+                    files.*, icons.*), src/tools/ (usertools.* with vibe, omo and wipe: the calls the window answers itself; terminalsetup.*: an installer
+                    in a terminal), src/qml/ (the pages and parts), src/icons/, src/fonts/, tests/ (smoke, e2e, qml, screenshots)
                     and tools/ (coolpilot-tools, for the contract tests)
 wipe/               coolpilot-wipe: the helper of the Wipe files page (Qt Core + DBus), with its own README, ctest and a disk-image proof
 tests/contract/     the contract tests and the fake machine

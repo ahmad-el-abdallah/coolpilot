@@ -38,7 +38,9 @@ window/build/coolpilot-window --socket /tmp/cp.sock
 # Install / update (SEE THE WARNING ABOVE)
 sudo ./install.sh        # ./install.sh --check only looks, no root
 
-# Shellcheck
+# Format and lint
+clang-format -i $(git ls-files '*.cpp' '*.h')      # .clang-format; QML and JS by hand
+ruff check .                                        # the Python of the tests
 shellcheck install.sh uninstall.sh crashdiag/crashdiag.sh ci/*.sh
 ```
 
@@ -135,7 +137,13 @@ Touchpad/mouse sensitivity, monitor arrangement, workspaces and night light are 
 
 ## Conventions (see `docs/conventions.md`)
 
-- C++20, Qt 6.4 API only, `-Wall -Wextra`; the service links Qt Core + Network + SQLite only.
+- C++20 (the wipe helper: C++17), Qt 6.4 API only, `-Wall -Wextra` with no warnings; the service links Qt Core + Network + SQLite only.
+- Before writing a helper, look for it: `tools::` runs programs, `session::` runs them as the desktop user, `userFiles::` writes in their home,
+  `markedBlock::` edits a user's config file, `json::` / `py::` (values and the exact error words), `Failure` refuses, `config::` holds saved settings;
+  in the window `Format.js`, `Words.qml` / `Paragraph.qml`, `Poller`.
+- One header and one .cpp per module. File-local code goes in the file's one anonymous namespace; includes: own header, project, Qt, system.
+- Names: `PascalCase` types, `camelCase` functions, `m_` private members, `CAPITALS` constants.
+- Comments say why, or warn. Not what the next line does, not where code came from.
 - Contract tests are the spec: a test is never edited so the service passes it. Golden files are frozen (the Python version is gone).
 - Window: only the open page is loaded; every timer tied to visibility; no private Qt API; no endless animation.
 - Two init systems: installer detects and installs systemd OR OpenRC (never both).

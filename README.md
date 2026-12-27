@@ -406,6 +406,8 @@ python3 window/tests/e2e.py window/build/coolpilot-window service/build/coolpilo
 window/tests/run-qml.sh              # sliders, fan curve, display drag (QtQuickTest)
 python3 window/tests/screenshots.py window/build/coolpilot-window                 # remakes docs/screenshots
 shellcheck install.sh uninstall.sh crashdiag/crashdiag.sh ci/*.sh
+clang-format -i $(git ls-files '*.cpp' '*.h')   # the format of the C++ code (.clang-format)
+ruff check .                         # the Python of the tests (ruff.toml)
 
 # everything on Arch in a container, with the sanitizers on (as CI does)
 podman run --rm --tmpfs /tmp:exec -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/build-test.sh
@@ -435,7 +437,8 @@ install.sh  uninstall.sh
 ```
 
 **Where to look:** to change a page, start from `<Name>Page.qml` in `window/src/qml/` (the page list is in `Main.qml`). To follow a
-call, find its URL in `service/src/api.cpp`, which names the function that does the work.
+call, find its URL in `service/src/api.cpp` (`docker/docker.cpp` for Docker, `window/src/tools/` for Vibe, Omo Agent and Wipe files), which names
+the function that does the work.
 [Development](docs/development.md#project-layout) lists the files one by one.
 
 ### Naming rules
@@ -445,7 +448,7 @@ call, find its URL in `service/src/api.cpp`, which names the function that does 
 | C++ files | lowercase, one word or joined, named after the feature | `chargelimit.cpp`, `displaylayout.cpp` |
 | Classes | `PascalCase` | `Poller`, `Client` |
 | Pages | `<Name>Page.qml` | `FansPage.qml` |
-| Parts and helpers of the window | `PascalCase.qml`, shared arithmetic `PascalCase.js` | `FanCurveEditor.qml`, `Format.js` |
+| Parts and helpers of the window | `PascalCase.qml`, shared arithmetic `PascalCase.js` | `FanCurve.qml`, `Format.js` |
 | Contract tests | `test_<feature>.py` | `test_charge_limit.py` |
 | API URLs | `/api/<area>/…`, words joined with `-` | `/api/wipe-files/trash` |
 
