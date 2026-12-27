@@ -62,6 +62,7 @@ Only settings listed in `service/src/hardware/settings.cpp` can be written, thro
 | Arbitrary sysfs writes | Whitelist-only, range-validated |
 | Writing as root into the user's files | Done with the user's own file rights (see above) |
 | Bad input on the socket | Size limit per line, argument lists instead of shell lines, JSON parsed strictly |
+| A mouse or touchpad whose name contains quotes, to add lines to `input.lua`, Sway's config or the root-written Xorg file | The name is refused: nothing is written (`checkName()` in `pointer.cpp`) |
 | A mistake in C++ code (here as root) | Every push runs all tests built with AddressSanitizer and UndefinedBehaviorSanitizer |
 
 ## Trust Assumptions

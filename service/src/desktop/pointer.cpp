@@ -102,6 +102,16 @@ void put(Saved &list, const QString &name, double value) {
     list.append({name, value});
 }
 
+// A device names itself, and the name goes between quotes into a config file (Xorg's is written as root). One that
+// could end the quotes and add lines of its own is refused: no real mouse or touchpad has such a name.
+void checkName(const QString &kind, const QString &name) {
+    if (name.isEmpty()) throw Failure{QStringLiteral("no %1 device found").arg(kind)};
+    for (const QChar c : name)
+        if (c == QLatin1Char('"') || c == QLatin1Char('\\') || c.category() == QChar::Other_Control)
+            throw Failure{QStringLiteral("the %1's name has characters that can't be written into a config file safely")
+                              .arg(kind)};
+}
+
 // ---- Hyprland
 QString hyprInputPath(uint uid) { return QDir(session::home(uid)).filePath(QStringLiteral(".config/hypr/input.lua")); }
 
@@ -143,7 +153,7 @@ std::optional<double> hyprGet(uint uid, const QString &rundir, const QString &ki
 
 void hyprSet(uint uid, const QString &rundir, const QString &kind, double value) {
     const QString name = hyprDevices(uid, rundir).value(kind);
-    if (name.isEmpty()) throw Failure{QStringLiteral("no %1 device found").arg(kind)};
+    checkName(kind, name);
     auto saved = hyprSaved(uid);
     put(saved, name, value);
     QString body;
@@ -192,7 +202,7 @@ std::optional<double> swayGet(uint uid, const QString &rundir, const QString &ki
 
 void swaySet(uint uid, const QString &rundir, const QString &kind, double value) {
     const QString id = swayInputs(uid, rundir).value(kind);
-    if (id.isEmpty()) throw Failure{QStringLiteral("no %1 device found").arg(kind)};
+    checkName(kind, id);
     auto saved = swaySaved(uid);
     put(saved, id, value);
     QString body;
@@ -299,7 +309,7 @@ Saved x11Saved() {
 
 void x11Set(uint uid, const QString &rundir, const QString &kind, double value) {
     const QString name = x11DeviceName(uid, rundir, kind);
-    if (name.isEmpty()) throw Failure{QStringLiteral("no %1 device found").arg(kind)};
+    checkName(kind, name);
     const auto r = session::runAsUser(uid, rundir,
                                       {QStringLiteral("xinput"), QStringLiteral("set-prop"), name,
                                        QStringLiteral("libinput Accel Speed"), py::floatRepr(value)});

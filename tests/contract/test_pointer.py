@@ -2,6 +2,8 @@
 import json
 import os
 
+import pytest
+
 import faketree
 from faketree import add_session, fake_script, tool_calls
 
@@ -157,6 +159,40 @@ esac""")
     assert read("x11-pointer.conf") == ("# BEGIN COOLPILOT POINTER (managed by CoolPilot - edits only this block) #\n"
                                         'Section "InputClass"\n  Identifier "CoolPilot ELAN Touchpad"\n  MatchProduct "ELAN Touchpad"\n'
                                         '  Driver "libinput"\n  Option "AccelSpeed" "-0.1"\nEndSection\n# END COOLPILOT POINTER #\n')
+
+
+# A device names itself: these names would end the quotes they are written between and add lines of their own.
+UNSAFE_NAMES = ['x" }) os.execute("true") --', "x\\", 'x"\nEndSection']
+UNSAFE = "the mouse's name has characters that can't be written into a config file safely"
+
+
+@pytest.mark.parametrize("name", UNSAFE_NAMES)
+def test_hyprland_refuses_a_device_name_that_could_add_code(client, name):
+    hyprland(devices={"mice": [{"name": name}, {"name": "elan-touchpad"}]})
+    r = client.post("/api/pointer/mouse", json={"value": 0.5})
+    assert (r.status_code, r.get_json()["error"]) == (400, UNSAFE)
+    assert not os.path.exists(home(".config/hypr/input.lua")) and "reload" not in tool_calls("hyprctl")
+    assert client.post("/api/pointer/touchpad", json={"value": 0.5}).status_code == 200    # the other device still works
+
+
+@pytest.mark.parametrize("name", UNSAFE_NAMES)
+def test_sway_refuses_a_device_name_that_could_add_lines(client, name):
+    add_session(hypr=False)
+    running("sway")
+    inputs = [{"type": "pointer", "identifier": name}]
+    fake_script("swaymsg", f"""case "$*" in\n  '-t get_inputs -r') printf '%s\\n' {q(inputs)};;\n  reload) exit 0;;\n  *) exit 1;;\nesac""")
+    r = client.post("/api/pointer/mouse", json={"value": 0.5})
+    assert (r.status_code, r.get_json()["error"]) == (400, UNSAFE)
+    assert not os.path.exists(home(".config/sway/config")) and "reload" not in tool_calls("swaymsg")
+
+
+def test_x11_refuses_a_device_name_that_could_add_lines(client):
+    add_session(hypr=False)
+    running("Xorg")
+    fake_script("xinput", """case "$1" in\n  list) printf '%s\\n' 'Evil" Driver "x';;\n  *) exit 0;;\nesac""")
+    r = client.post("/api/pointer/mouse", json={"value": 0.5})
+    assert (r.status_code, r.get_json()["error"]) == (400, UNSAFE)
+    assert not os.path.exists(home("x11-pointer.conf")) and "set-prop" not in " ".join(tool_calls("xinput"))
 
 
 def test_input_lua_is_only_for_hyprland(client):
