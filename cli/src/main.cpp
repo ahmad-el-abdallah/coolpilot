@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -103,6 +104,9 @@ QJsonValue api(const QString &method, const QString &path, const QJsonValue &bod
     return result.isNull() || result.isUndefined() ? QJsonValue(QJsonObject()) : result;
 }
 
+QJsonValue get(const QString &path) { return api(QStringLiteral("GET"), path); }
+QJsonValue post(const QString &path, const QJsonValue &body = QJsonValue(QJsonValue::Undefined)) { return api(QStringLiteral("POST"), path, body); }
+
 QStringList problems(const QJsonValue &results) {
     QStringList list;
     const QJsonObject o = results.toObject();
@@ -172,211 +176,206 @@ QString windowProgram() {
     return QStandardPaths::findExecutable(QStringLiteral("coolpilot-window"));
 }
 
-int run(const QStringList &argvIn) {
-    QStringList argv = argvIn.isEmpty() ? QStringList{QStringLiteral("open")} : argvIn;
-    if (argv[0] == QLatin1String("-h") || argv[0] == QLatin1String("--help") || argv[0] == QLatin1String("help")) {
-        out(QString::fromUtf8(kHelp));
-        return 0;
+void printBarLine(const QStringList &) {
+    QJsonObject line;
+    try {
+        const QJsonObject s = get(QStringLiteral("/api/status?crash=1")).toObject();
+        line = statustext::barJson(&s, {});
+    } catch (const CliError &e) {
+        line = statustext::barJson(nullptr, e.message);
     }
-    QString what = argv.takeFirst();
-    QStringList args = argv;
+    out(QString::fromUtf8(QJsonDocument(line).toJson(QJsonDocument::Compact)));
+}
 
-    if (what == QLatin1String("bar")) {
-        QJsonObject line;
-        try {
-            const QJsonObject s = api(QStringLiteral("GET"), QStringLiteral("/api/status?crash=1")).toObject();
-            line = statustext::barJson(&s, {});
-        } catch (const CliError &e) {
-            line = statustext::barJson(nullptr, e.message);
+void printStatus(const QStringList &args) {
+    const QJsonObject s = get(QStringLiteral("/api/status?crash=1")).toObject();
+    if (args.contains(QStringLiteral("--json"))) out(QString::fromUtf8(QJsonDocument(s).toJson(QJsonDocument::Indented)).trimmed());
+    else out(statustext::describe(s).join(QLatin1Char('\n')));
+}
+
+void switchStability(const QStringList &args) {
+    const QString want = args.value(0, QStringLiteral("toggle"));
+    if (want != QLatin1String("on") && want != QLatin1String("off") && want != QLatin1String("toggle"))
+        throw CliError{QStringLiteral("usage: coolpilot stability on|off|toggle")};
+    const bool on = want == QLatin1String("toggle") ? !get(QStringLiteral("/api/status")).toObject()["stability"].toBool() : want == QLatin1String("on");
+    const QJsonObject r = post(QStringLiteral("/api/stability"), QJsonObject{{"enabled", on}}).toObject();
+    notify(QStringLiteral("Stability mode %1").arg(on ? QStringLiteral("on") : QStringLiteral("off")), problems(r["results"]));
+}
+
+// The performance mode that `coolpilot mode <wanted>` means on this laptop; empty when it has none
+QString targetMode(const QString &wanted, const QString &current, const QStringList &choices) {
+    QString target;
+    if (wanted == QLatin1String("next")) {
+        QStringList cycle;
+        for (const QString &c : {QStringLiteral("quiet"), QStringLiteral("low-power"), QStringLiteral("balanced"), QStringLiteral("performance")})
+            if (choices.contains(c)) cycle << c;
+        const int at = cycle.indexOf(current);
+        if (at >= 0) target = cycle[(at + 1) % cycle.size()];
+        else if (!cycle.isEmpty()) target = cycle[0];
+    } else {
+        target = modeAlias(wanted);
+        if (target == QLatin1String("quiet") && !choices.contains(QStringLiteral("quiet")) && choices.contains(QStringLiteral("low-power"))) target = QStringLiteral("low-power");
+    }
+    return target;
+}
+
+void setMode(const QStringList &args) {
+    if (args.isEmpty()) throw CliError{QStringLiteral("usage: coolpilot mode silent|balanced|turbo|next")};
+    const QJsonObject s = get(QStringLiteral("/api/status")).toObject();
+    QStringList choices;
+    for (const QJsonValue &c : s["profiles"].toArray()) choices << c.toString();
+    const QString target = targetMode(args[0], s["profile"].toString(), choices);
+    if (target.isEmpty()) throw CliError{QStringLiteral("this laptop has no performance modes")};
+    post(QStringLiteral("/api/settings/platform_profile"), QJsonObject{{"value", target}});
+    notify(QStringLiteral("Performance mode: %1").arg(statustext::modeName(target)));
+}
+
+void setFans(const QStringList &args) {
+    if (args.isEmpty() || (args[0] != QLatin1String("default") && args[0] != QLatin1String("stability") && args[0] != QLatin1String("performance")))
+        throw CliError{QStringLiteral("usage: coolpilot fans default|stability|performance")};
+    const QJsonObject r = post(QStringLiteral("/api/fans/mode"), QJsonObject{{"mode", args[0]}}).toObject();
+    notify(QStringLiteral("Fans: %1").arg(args[0]), problems(r["results"]));
+}
+
+void listOrApplyProfile(const QStringList &args) {
+    const QJsonArray profs = get(QStringLiteral("/api/profiles")).toObject()["profiles"].toArray();
+    if (args.isEmpty()) {
+        for (const QJsonValue &pv : profs) {
+            const QJsonObject p = pv.toObject();
+            out(QStringLiteral("%1 %2%3").arg(statustext::truthy(p["active"]) ? QStringLiteral("*") : QStringLiteral(" "), p["name"].toString(),
+                                              statustext::truthy(p["boot"]) ? QStringLiteral("  (at boot)") : QString()));
         }
-        out(QString::fromUtf8(QJsonDocument(line).toJson(QJsonDocument::Compact)));
-        return 0;
+        return;
     }
+    const QString name = args.join(QLatin1Char(' '));
+    QString match;
+    for (const QJsonValue &pv : profs)
+        if (pv.toObject()["name"].toString().toLower() == name.toLower()) { match = pv.toObject()["name"].toString(); break; }
+    if (match.isEmpty()) throw CliError{QStringLiteral("no profile called '%1' (see: coolpilot profile)").arg(name)};
+    const QString coded = QString::fromLatin1(QUrl::toPercentEncoding(match));   // "/", "?", "#" and "%" in a name must not mean anything in the path
+    const QJsonObject r = post(QStringLiteral("/api/profiles/%1/apply").arg(coded)).toObject();
+    notify(QStringLiteral("Profile applied: %1").arg(match), problems(r["results"]));
+}
 
-    if (what == QLatin1String("status")) {
-        const QJsonObject s = api(QStringLiteral("GET"), QStringLiteral("/api/status?crash=1")).toObject();
-        if (args.contains(QStringLiteral("--json"))) out(QString::fromUtf8(QJsonDocument(s).toJson(QJsonDocument::Indented)).trimmed());
-        else out(statustext::describe(s).join(QLatin1Char('\n')));
-        return 0;
+void setCharge(const QStringList &args) {
+    const QString usage = QStringLiteral("usage: coolpilot charge full|cancel|<20-100>");
+    if (args.isEmpty()) throw CliError{usage};
+    if (args[0] == QLatin1String("full")) {
+        const QJsonObject r = post(QStringLiteral("/api/battery/full-once"), QJsonObject{{"enabled", true}}).toObject();
+        notify(QStringLiteral("Charging to 100% once — back to %1% when full").arg(pyStr(r["back_to"])));
+    } else if (args[0] == QLatin1String("cancel")) {
+        post(QStringLiteral("/api/battery/full-once"), QJsonObject{{"enabled", false}});
+        notify(QStringLiteral("Charge-to-100% cancelled"));
+    } else if (allDigits(args[0])) {
+        bool ok = false;
+        const qlonglong value = args[0].toLongLong(&ok);
+        post(QStringLiteral("/api/settings/charge_limit"), QJsonObject{{"value", ok ? QJsonValue(value) : QJsonValue(1e19)}});
+        notify(QStringLiteral("Charge limit: %1%").arg(QString(args[0]).remove(QRegularExpression(QStringLiteral("^0+(?=.)")))));
+    } else {
+        throw CliError{usage};
     }
+}
 
-    if (what == QLatin1String("stability")) {
-        const QString want = args.value(0, QStringLiteral("toggle"));
-        if (want != QLatin1String("on") && want != QLatin1String("off") && want != QLatin1String("toggle"))
-            throw CliError{QStringLiteral("usage: coolpilot stability on|off|toggle")};
-        const bool on = want == QLatin1String("toggle") ? !api(QStringLiteral("GET"), QStringLiteral("/api/status")).toObject()["stability"].toBool() : want == QLatin1String("on");
-        const QJsonObject r = api(QStringLiteral("POST"), QStringLiteral("/api/stability"), QJsonObject{{"enabled", on}}).toObject();
-        notify(QStringLiteral("Stability mode %1").arg(on ? QStringLiteral("on") : QStringLiteral("off")), problems(r["results"]));
-        return 0;
-    }
-
-    if (what == QLatin1String("mode")) {
-        if (args.isEmpty()) throw CliError{QStringLiteral("usage: coolpilot mode silent|balanced|turbo|next")};
-        const QJsonObject s = api(QStringLiteral("GET"), QStringLiteral("/api/status")).toObject();
-        QStringList choices;
-        for (const QJsonValue &c : s["profiles"].toArray()) choices << c.toString();
-        QString target;
-        if (args[0] == QLatin1String("next")) {
-            QStringList cycle;
-            for (const QString &c : {QStringLiteral("quiet"), QStringLiteral("low-power"), QStringLiteral("balanced"), QStringLiteral("performance")})
-                if (choices.contains(c)) cycle << c;
-            const int at = cycle.indexOf(s["profile"].toString());
-            if (at >= 0) target = cycle[(at + 1) % cycle.size()];
-            else if (!cycle.isEmpty()) target = cycle[0];
-        } else {
-            target = modeAlias(args[0]);
-            if (target == QLatin1String("quiet") && !choices.contains(QStringLiteral("quiet")) && choices.contains(QStringLiteral("low-power"))) target = QStringLiteral("low-power");
+void listOrArrangeDisplays(const QStringList &args) {
+    const QHash<QString, QString> texts{{"extend", "Displays extended"}, {"duplicate", "Displays duplicated"},
+                                        {"internal", "Laptop screen only"}, {"external", "External display only"}};
+    if (args.isEmpty()) {
+        for (const QJsonValue &mv : get(QStringLiteral("/api/monitors")).toObject()["monitors"].toArray()) {
+            const QJsonObject m = mv.toObject();
+            const QString state = statustext::truthy(m["disabled"]) ? QStringLiteral("off")
+                                  : statustext::truthy(m["mirror_of"]) ? QStringLiteral("same as %1").arg(pyStr(m["mirror_of"])) : pyStr(m["mode"]);
+            out(QStringLiteral("%1 %2 · %3 · %4%5").arg(pyStr(m["number"]), pyStr(m["name"]), pyStr(m["label"]), state,
+                                                        statustext::truthy(m["primary"]) ? QStringLiteral(" · main") : QString()));
         }
-        if (target.isEmpty()) throw CliError{QStringLiteral("this laptop has no performance modes")};
-        api(QStringLiteral("POST"), QStringLiteral("/api/settings/platform_profile"), QJsonObject{{"value", target}});
-        notify(QStringLiteral("Performance mode: %1").arg(statustext::modeName(target)));
-        return 0;
+        return;
     }
+    if (!texts.contains(args[0])) throw CliError{QStringLiteral("usage: coolpilot display [extend|duplicate|internal|external]")};
+    const bool only = args[0] == QLatin1String("internal") || args[0] == QLatin1String("external");
+    post(QStringLiteral("/api/monitors/project"),
+        only ? QJsonObject{{"mode", "only"}, {"name", args[0]}} : QJsonObject{{"mode", args[0]}});
+    notify(texts[args[0]]);
+}
 
-    if (what == QLatin1String("fans")) {
-        if (args.isEmpty() || (args[0] != QLatin1String("default") && args[0] != QLatin1String("stability") && args[0] != QLatin1String("performance")))
-            throw CliError{QStringLiteral("usage: coolpilot fans default|stability|performance")};
-        const QJsonObject r = api(QStringLiteral("POST"), QStringLiteral("/api/fans/mode"), QJsonObject{{"mode", args[0]}}).toObject();
-        notify(QStringLiteral("Fans: %1").arg(args[0]), problems(r["results"]));
-        return 0;
-    }
-
-    if (what == QLatin1String("gaming")) {
-        what = QStringLiteral("profile");
-        args = {QStringLiteral("Gaming")};
-    }
-
-    if (what == QLatin1String("profile")) {
-        const QJsonArray profs = api(QStringLiteral("GET"), QStringLiteral("/api/profiles")).toObject()["profiles"].toArray();
-        if (args.isEmpty()) {
-            for (const QJsonValue &pv : profs) {
-                const QJsonObject p = pv.toObject();
-                out(QStringLiteral("%1 %2%3").arg(statustext::truthy(p["active"]) ? QStringLiteral("*") : QStringLiteral(" "), p["name"].toString(),
-                                                  statustext::truthy(p["boot"]) ? QStringLiteral("  (at boot)") : QString()));
-            }
-            return 0;
+void showOrSetAlerts(const QStringList &args) {
+    const QString want = args.value(0, QStringLiteral("status"));
+    if (want == QLatin1String("on") || want == QLatin1String("off")) {
+        post(QStringLiteral("/api/alerts"), QJsonObject{{"enabled", want == QLatin1String("on")}});
+        notify(QStringLiteral("Desktop alerts %1").arg(want));
+    } else if (want == QLatin1String("test")) {
+        const QJsonObject r = post(QStringLiteral("/api/alerts/test")).toObject();
+        if (!statustext::truthy(r["sent"]))
+            throw CliError{QStringLiteral("test alert not shown: %1").arg(r.contains("error") ? pyStr(r["error"]) : QStringLiteral("unknown reason"))};
+        QStringList via;
+        for (const QJsonValue &v : r["via"].toArray()) via << v.toString();
+        out(QStringLiteral("Test alert shown on %1 desktop(s) via %2").arg(pyStr(r["sent"]), via.join(QStringLiteral(", "))));
+    } else if (want == QLatin1String("status")) {
+        const QJsonObject a = get(QStringLiteral("/api/alerts")).toObject();
+        out(QStringLiteral("Desktop alerts: %1").arg(statustext::truthy(a["enabled"]) ? QStringLiteral("on") : QStringLiteral("off")));
+        for (const QJsonValue &iv : a["items"].toArray()) {
+            const QJsonObject i = iv.toObject();
+            const QString limit = i.contains("threshold") ? QStringLiteral(" (%1 %2)").arg(pyStr(i["threshold"]), pyStr(i["unit"])) : QString();
+            out(QStringLiteral("  %1 %2%3").arg(statustext::truthy(i["enabled"]) ? QStringLiteral("✓") : QStringLiteral("·"), pyStr(i["label"]), limit));
         }
-        const QString name = args.join(QLatin1Char(' '));
-        QString match;
-        for (const QJsonValue &pv : profs)
-            if (pv.toObject()["name"].toString().toLower() == name.toLower()) { match = pv.toObject()["name"].toString(); break; }
-        if (match.isEmpty()) throw CliError{QStringLiteral("no profile called '%1' (see: coolpilot profile)").arg(name)};
-        const QString coded = QString::fromLatin1(QUrl::toPercentEncoding(match));   // "/", "?", "#" and "%" in a name must not mean anything in the path
-        const QJsonObject r = api(QStringLiteral("POST"), QStringLiteral("/api/profiles/%1/apply").arg(coded)).toObject();
-        notify(QStringLiteral("Profile applied: %1").arg(match), problems(r["results"]));
-        return 0;
+    } else {
+        throw CliError{QStringLiteral("usage: coolpilot alerts [on|off|test]")};
     }
+}
 
-    if (what == QLatin1String("charge")) {
-        const QString usage = QStringLiteral("usage: coolpilot charge full|cancel|<20-100>");
-        if (args.isEmpty()) throw CliError{usage};
-        if (args[0] == QLatin1String("full")) {
-            const QJsonObject r = api(QStringLiteral("POST"), QStringLiteral("/api/battery/full-once"), QJsonObject{{"enabled", true}}).toObject();
-            notify(QStringLiteral("Charging to 100% once — back to %1% when full").arg(pyStr(r["back_to"])));
-        } else if (args[0] == QLatin1String("cancel")) {
-            api(QStringLiteral("POST"), QStringLiteral("/api/battery/full-once"), QJsonObject{{"enabled", false}});
-            notify(QStringLiteral("Charge-to-100% cancelled"));
-        } else if (allDigits(args[0])) {
-            bool ok = false;
-            const qlonglong value = args[0].toLongLong(&ok);
-            api(QStringLiteral("POST"), QStringLiteral("/api/settings/charge_limit"), QJsonObject{{"value", ok ? QJsonValue(value) : QJsonValue(1e19)}});
-            notify(QStringLiteral("Charge limit: %1%").arg(args[0].remove(QRegularExpression(QStringLiteral("^0+(?=.)")))));
-        } else {
-            throw CliError{usage};
-        }
-        return 0;
-    }
-
-    if (what == QLatin1String("display")) {
-        const QHash<QString, QString> texts{{"extend", "Displays extended"}, {"duplicate", "Displays duplicated"},
-                                            {"internal", "Laptop screen only"}, {"external", "External display only"}};
-        if (args.isEmpty()) {
-            for (const QJsonValue &mv : api(QStringLiteral("GET"), QStringLiteral("/api/monitors")).toObject()["monitors"].toArray()) {
-                const QJsonObject m = mv.toObject();
-                const QString state = statustext::truthy(m["disabled"]) ? QStringLiteral("off")
-                                      : statustext::truthy(m["mirror_of"]) ? QStringLiteral("same as %1").arg(pyStr(m["mirror_of"])) : pyStr(m["mode"]);
-                out(QStringLiteral("%1 %2 · %3 · %4%5").arg(pyStr(m["number"]), pyStr(m["name"]), pyStr(m["label"]), state,
-                                                            statustext::truthy(m["primary"]) ? QStringLiteral(" · main") : QString()));
-            }
-            return 0;
-        }
-        if (!texts.contains(args[0])) throw CliError{QStringLiteral("usage: coolpilot display [extend|duplicate|internal|external]")};
-        const bool only = args[0] == QLatin1String("internal") || args[0] == QLatin1String("external");
-        api(QStringLiteral("POST"), QStringLiteral("/api/monitors/project"),
-            only ? QJsonObject{{"mode", "only"}, {"name", args[0]}} : QJsonObject{{"mode", args[0]}});
-        notify(texts[args[0]]);
-        return 0;
-    }
-
-    if (what == QLatin1String("alerts")) {
-        const QString want = args.value(0, QStringLiteral("status"));
-        if (want == QLatin1String("on") || want == QLatin1String("off")) {
-            api(QStringLiteral("POST"), QStringLiteral("/api/alerts"), QJsonObject{{"enabled", want == QLatin1String("on")}});
-            notify(QStringLiteral("Desktop alerts %1").arg(want));
-        } else if (want == QLatin1String("test")) {
-            const QJsonObject r = api(QStringLiteral("POST"), QStringLiteral("/api/alerts/test")).toObject();
-            if (!statustext::truthy(r["sent"]))
-                throw CliError{QStringLiteral("test alert not shown: %1").arg(r.contains("error") ? pyStr(r["error"]) : QStringLiteral("unknown reason"))};
-            QStringList via;
-            for (const QJsonValue &v : r["via"].toArray()) via << v.toString();
-            out(QStringLiteral("Test alert shown on %1 desktop(s) via %2").arg(pyStr(r["sent"]), via.join(QStringLiteral(", "))));
-        } else if (want == QLatin1String("status")) {
-            const QJsonObject a = api(QStringLiteral("GET"), QStringLiteral("/api/alerts")).toObject();
-            out(QStringLiteral("Desktop alerts: %1").arg(statustext::truthy(a["enabled"]) ? QStringLiteral("on") : QStringLiteral("off")));
-            for (const QJsonValue &iv : a["items"].toArray()) {
-                const QJsonObject i = iv.toObject();
-                const QString limit = i.contains("threshold") ? QStringLiteral(" (%1 %2)").arg(pyStr(i["threshold"]), pyStr(i["unit"])) : QString();
-                out(QStringLiteral("  %1 %2%3").arg(statustext::truthy(i["enabled"]) ? QStringLiteral("✓") : QStringLiteral("·"), pyStr(i["label"]), limit));
-            }
-        } else {
-            throw CliError{QStringLiteral("usage: coolpilot alerts [on|off|test]")};
-        }
-        return 0;
-    }
-
-    if (what == QLatin1String("export")) {
-        const QJsonValue backup = api(QStringLiteral("GET"), QStringLiteral("/api/backup"));
-        const QString data = QString::fromUtf8(QJsonDocument(backup.toObject()).toJson(QJsonDocument::Indented)).trimmed();
-        if (!args.isEmpty()) {
-            QFile f(args[0]);
-            if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
-                throw CliError{QStringLiteral("[Errno %1] %2: '%3'").arg(errno).arg(QString::fromLocal8Bit(std::strerror(errno)), args[0])};
-            f.write((data + QLatin1Char('\n')).toUtf8());
-            out(QStringLiteral("Settings saved to %1").arg(args[0]));
-        } else {
-            out(data);
-        }
-        return 0;
-    }
-
-    if (what == QLatin1String("import")) {
-        if (args.isEmpty()) throw CliError{QStringLiteral("usage: coolpilot import <file>")};
+void exportSettings(const QStringList &args) {
+    const QJsonValue backup = get(QStringLiteral("/api/backup"));
+    const QString data = QString::fromUtf8(QJsonDocument(backup.toObject()).toJson(QJsonDocument::Indented)).trimmed();
+    if (!args.isEmpty()) {
         QFile f(args[0]);
-        if (!f.open(QIODevice::ReadOnly)) throw CliError{QStringLiteral("can't read %1: %2").arg(args[0], f.errorString())};
-        QJsonParseError parse;
-        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &parse);
-        if (parse.error != QJsonParseError::NoError) throw CliError{QStringLiteral("can't read %1: %2").arg(args[0], parse.errorString())};
-        const QJsonValue data = doc.isObject() ? QJsonValue(doc.object()) : QJsonValue(doc.array());
-        const QJsonObject r = api(QStringLiteral("POST"), QStringLiteral("/api/backup/restore"), QJsonObject{{"data", data}}).toObject();
-        for (const QJsonValue &w : r["warnings"].toArray()) out(QStringLiteral("  note: %1").arg(w.toString()));
-        QStringList restored;
-        for (const QJsonValue &v : r["restored"].toArray()) restored << v.toString();
-        notify(QStringLiteral("Settings restored (%1)").arg(restored.join(QStringLiteral(", "))), problems(r["results"]));
-        return 0;
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            throw CliError{QStringLiteral("[Errno %1] %2: '%3'").arg(errno).arg(QString::fromLocal8Bit(std::strerror(errno)), args[0])};
+        f.write((data + QLatin1Char('\n')).toUtf8());
+        out(QStringLiteral("Settings saved to %1").arg(args[0]));
+    } else {
+        out(data);
     }
+}
 
-    if (what == QLatin1String("open")) {
-        if (!args.isEmpty()) throw CliError{QStringLiteral("usage: coolpilot open")};
-        if (env("WAYLAND_DISPLAY").isEmpty() && env("DISPLAY").isEmpty())
-            throw CliError{QStringLiteral("no desktop here to open a window on (commands: coolpilot help)")};
-        if (::geteuid() == 0 && !env("SUDO_USER").isEmpty()) throw CliError{QStringLiteral("open it without sudo: coolpilot")};
-        const QString program = windowProgram();
-        if (program.isEmpty() || !QProcess::startDetached(program, {}))
-            throw CliError{QStringLiteral("couldn't start the CoolPilot window (coolpilot-window)")};
-        return 0;
-    }
+void importSettings(const QStringList &args) {
+    if (args.isEmpty()) throw CliError{QStringLiteral("usage: coolpilot import <file>")};
+    QFile f(args[0]);
+    if (!f.open(QIODevice::ReadOnly)) throw CliError{QStringLiteral("can't read %1: %2").arg(args[0], f.errorString())};
+    QJsonParseError parse;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &parse);
+    if (parse.error != QJsonParseError::NoError) throw CliError{QStringLiteral("can't read %1: %2").arg(args[0], parse.errorString())};
+    const QJsonValue data = doc.isObject() ? QJsonValue(doc.object()) : QJsonValue(doc.array());
+    const QJsonObject r = post(QStringLiteral("/api/backup/restore"), QJsonObject{{"data", data}}).toObject();
+    for (const QJsonValue &w : r["warnings"].toArray()) out(QStringLiteral("  note: %1").arg(w.toString()));
+    QStringList restored;
+    for (const QJsonValue &v : r["restored"].toArray()) restored << v.toString();
+    notify(QStringLiteral("Settings restored (%1)").arg(restored.join(QStringLiteral(", "))), problems(r["results"]));
+}
 
-    throw CliError{QStringLiteral("unknown command '%1' (see: coolpilot help)").arg(what)};
+void openWindow(const QStringList &args) {
+    if (!args.isEmpty()) throw CliError{QStringLiteral("usage: coolpilot open")};
+    if (env("WAYLAND_DISPLAY").isEmpty() && env("DISPLAY").isEmpty())
+        throw CliError{QStringLiteral("no desktop here to open a window on (commands: coolpilot help)")};
+    if (::geteuid() == 0 && !env("SUDO_USER").isEmpty()) throw CliError{QStringLiteral("open it without sudo: coolpilot")};
+    const QString program = windowProgram();
+    if (program.isEmpty() || !QProcess::startDetached(program, {}))
+        throw CliError{QStringLiteral("couldn't start the CoolPilot window (coolpilot-window)")};
+}
+
+using Command = void (*)(const QStringList &args);   // throws CliError
+
+const QHash<QString, Command> &commands() {
+    static const QHash<QString, Command> c{
+        {"bar", printBarLine}, {"status", printStatus}, {"stability", switchStability}, {"mode", setMode}, {"fans", setFans},
+        {"gaming", [](const QStringList &) { listOrApplyProfile({QStringLiteral("Gaming")}); }}, {"profile", listOrApplyProfile}, {"charge", setCharge},
+        {"display", listOrArrangeDisplays}, {"alerts", showOrSetAlerts}, {"export", exportSettings}, {"import", importSettings}, {"open", openWindow}};
+    return c;
+}
+
+void run(QStringList args) {
+    const QString what = args.isEmpty() ? QStringLiteral("open") : args.takeFirst();
+    if (what == QLatin1String("-h") || what == QLatin1String("--help") || what == QLatin1String("help")) return out(QString::fromUtf8(kHelp));
+    const Command command = commands().value(what);
+    if (!command) throw CliError{QStringLiteral("unknown command '%1' (see: coolpilot help)").arg(what)};
+    command(args);
 }
 
 }  // namespace
@@ -386,7 +385,8 @@ int main(int argc, char **argv) {
     QStringList args;
     for (int i = 1; i < argc; ++i) args << QString::fromUtf8(argv[i]);   // UTF-8, not the locale's guess
     try {
-        return run(args);
+        run(args);
+        return 0;
     } catch (const CliError &e) {
         std::fflush(stdout);
         const QByteArray line = QStringLiteral("coolpilot: %1\n").arg(e.message).toUtf8();
