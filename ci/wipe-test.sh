@@ -25,10 +25,9 @@ su tester -c "
   (cd wipe/build && ctest --output-on-failure)
   # The page's backend tests that run the real helper, in temporary folders.
   (cd backend && python -m pytest -q tests/test_wipe_files.py)
-  # The status bar command must print what the Python one prints, on fixed answers from a fake service.
+  # The status bar command (AF_UNIX, no event loop) is built in Release and checked below against both fake answers and coolpilotd.
   cmake -S bar -B bar/build -DCMAKE_BUILD_TYPE=Release
   cmake --build bar/build -j\$(nproc)
-  python bar/tests/compare.py bar/build/coolpilot-bar
   # The coolpilot command on the service socket (phase 2f), checked by the contract tests below; built with the checkers on too.
   cmake -S cli -B cli/build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'
   cmake --build cli/build -j\$(nproc)
@@ -43,6 +42,8 @@ su tester -c "
   cmake -S service -B service/build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'
   cmake --build service/build -j\$(nproc)
   (cd service/build && ctest --output-on-failure)
+  # The status bar command must print what the Python one prints on fixed answers, and answer against the real coolpilotd.
+  python bar/tests/compare.py bar/build/coolpilot-bar service/build/coolpilotd
   # The window against the real service on the fake machine (every page draws, no QML warning, no sanitizer report).
   python window/tests/e2e.py window/build/coolpilot-window service/build/coolpilotd
   (cd backend && ASAN_OPTIONS=detect_leaks=0:exitcode=86 UBSAN_OPTIONS=halt_on_error=1:exitcode=86 COOLPILOT_CONTRACT_CLI_CMD='$work/cli/build/coolpilot-cli' COOLPILOT_CONTRACT_TOOLS_CMD='$work/window/build/coolpilot-tools' COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD='$work/service/build/coolpilotd' COOLPILOT_CONTRACT_APPLY_CMD='$work/service/build/coolpilotd --apply' python -m pytest contract -q)
