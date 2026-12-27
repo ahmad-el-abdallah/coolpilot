@@ -1,7 +1,7 @@
 #pragma once
-// The arithmetic of a monitor arrangement: sizes, clean scales, and no holes between screens (a port of backend/coolpilot/desktop/display_layout.py).
+// The arithmetic of a monitor arrangement: sizes, clean scales, and no holes between screens.
 // Pure: no files, no programs. Positions are in *scaled* pixels, as every Wayland desktop counts them: a 1920-pixel-wide screen at 125% is 1536 wide.
-// Everything that Python kept in a dict in insertion order is a list here, in the same order: `settle` and `tidy` depend on it.
+// The monitors are a list and their order matters: `settle` and `tidy` depend on it.
 #include <QList>
 #include <QPair>
 #include <QString>
@@ -12,7 +12,7 @@
 
 namespace displayLayout {
 
-// Python's LayoutError: its words reach the page unchanged
+// A layout that can't be: its words reach the page unchanged
 struct LayoutError {
     QString message;
 };
@@ -22,7 +22,7 @@ struct Mode {
     double rate = 0;
 };
 
-// One monitor of a layout. An empty `mode` is a monitor with none (Python's None); an empty `mirrorOf` is None.
+// One monitor of a layout. An empty `mode` is a monitor with none; an empty `mirrorOf` mirrors nothing.
 struct Item {
     QString name;
     bool enabled = true;

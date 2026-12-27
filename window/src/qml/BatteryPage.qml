@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "Format.js" as Fmt
 
-// Charge, charge limit, and screen and keyboard (frontend/src/features/devices/BatteryPage.tsx).
+// Charge, charge limit, and screen and keyboard.
 ScrollPage {
     id: page
     readonly property var b: (sensors.data || {}).battery || ({})

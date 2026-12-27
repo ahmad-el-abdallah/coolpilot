@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "Processes.js" as Rows
 
-// The biggest users of memory, and a button that drops the file caches (frontend/src/features/processes/ProcessesPage.tsx).
+// The biggest users of memory, and a button that drops the file caches.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "processes"

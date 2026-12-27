@@ -141,7 +141,7 @@ Reply setKeyboard(const QJsonObject &body) {
 }
 
 // "/api/profiles/Caf%C3%A9/apply" -> "", "api", "profiles", "Café", "apply": the path split at "/" first, then each piece read as a URL does.
-// A piece that reads as a "/" (%2F) or a NUL gives no pieces at all: Flask never matches such a path either, and no piece may ever reach a file name as a path.
+// A piece that reads as a "/" (%2F) or a NUL gives no pieces at all: no piece may ever reach a file name as a path.
 QStringList splitPath(const QString &path) {
     QStringList seg = path.split(QLatin1Char('/'));
     for (QString &s : seg) {

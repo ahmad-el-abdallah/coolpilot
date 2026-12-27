@@ -11,7 +11,7 @@
 
 namespace userFiles {
 
-// What Python raised as OSError: `message` is str(e) ("[Errno 13] Permission denied: '/path'"), `reason` is e.strerror
+// Why a file could not be read or written: `message` is "[Errno 13] Permission denied: '/path'", `reason` only "Permission denied"
 struct FileFailure : Failure {
     QString reason;
     int err = 0;

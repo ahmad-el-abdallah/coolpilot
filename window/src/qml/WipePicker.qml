@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "WipeText.js" as Wipe
 
-// Choose files and folders on this computer. The service lists the folders (frontend/src/features/wipe-files/WipePicker.tsx).
+// Choose files and folders on this computer. The wipe helper lists the folders.
 Sheet {
     id: picker
     property var listing: null

@@ -1,4 +1,4 @@
-// Hyprland, with a Lua config (0.55 and later, Omarchy) or the older hyprland.conf (a port of display_backends/hyprland_displays.py).
+// Hyprland, with a Lua config (0.55 and later, Omarchy) or the older hyprland.conf.
 // The arrangement is written as a marked block in the user's config and Hyprland is told to reload; if it then reports a new error, the old file
 // comes back. Only the block is ever touched. Omarchy has a display panel and shortcuts of its own, which load after monitors.lua and win:
 // after applying here their saved choice for these monitors is dropped, so whichever of the two was used last counts.

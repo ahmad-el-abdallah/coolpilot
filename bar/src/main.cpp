@@ -1,5 +1,5 @@
-// coolpilot-bar: the one-line JSON for a status bar. Same output as `coolpilot bar` in
-// backend/coolpilot/cli.py (bar_json and describe): keep the two in step until the Python one goes.
+// coolpilot-bar: the one-line JSON for a status bar. The words are in
+// common/statustext.*, shared with the `coolpilot` command.
 //
 // Talks JSON lines to the running service on its Unix socket (COOLPILOT_SOCKET, default
 // /run/coolpilot/socket), with POSIX sockets and no event loop, so a run takes a few milliseconds.

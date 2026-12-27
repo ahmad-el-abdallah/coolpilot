@@ -60,7 +60,7 @@ bool truthy(const QJsonValue &v) {
 
 double round(double x, int digits) {
     const double f = std::pow(10.0, digits);
-    return std::nearbyint(x * f) / f;  // halves to even, like Python
+    return std::nearbyint(x * f) / f;  // halves to even
 }
 
 bool wholeNumber(const QJsonValue &v, qint64 *out) {

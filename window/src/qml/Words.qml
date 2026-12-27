@@ -1,7 +1,6 @@
 import QtQuick
 
-// Text as Vibe shows it: never markup, because names and descriptions come
-// from repositories.
+// One line of text, never read as markup: names come from outside (files, containers, windows).
 Text {
     color: theme.body
     font.pixelSize: 14

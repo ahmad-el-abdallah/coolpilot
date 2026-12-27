@@ -40,7 +40,7 @@ using Mons = QList<Mon>;
 
 const int MAX_SAVED = 20;
 const double MIN_SCALE = 0.5, MAX_SCALE = 5.0;
-const qint64 MAX_POSITION = 1000000;   // far beyond any screen; Python took any whole number (a known difference: it only ever helped overflow)
+const qint64 MAX_POSITION = 1000000;   // far beyond any screen
 
 // COOLPILOT_DISPLAY_* replace the waits, for the tests (a real run never sets them)
 double seconds(const char *name, double fallback) {
@@ -68,7 +68,7 @@ std::optional<Pending> g_pending;
 
 [[noreturn]] void fail(const QString &message) { throw Failure{message}; }
 
-// ------------------------------------------------------------------ what is connected
+// ---- what is connected
 struct Found {
     const Backend *backend;
     Desktop desktop;
@@ -249,7 +249,7 @@ QJsonObject describe() {
 
 namespace {
 
-// ------------------------------------------------------------------ changing it
+// ---- changing it
 // A full layout from what the page sent: every field valid, whatever is missing taken from how it is now
 Layout checked(const QJsonValue &itemsValue, const Mons &monitors) {
     if (!itemsValue.isArray() || itemsValue.toArray().isEmpty()) fail(QStringLiteral("at least one monitor is required"));
@@ -413,12 +413,12 @@ bool isExtended(const Layout &layout) {
 void remember(const Layout &layout, const Mons &monitors, const Layout &before) {
     const QJsonObject current = saved();
     const QString key = setKey(monitors);
-    // Python kept the last 20 in the order they were saved; here an object has its keys in order, so the oldest are the first and the new one stays
+    // a JSON object keeps its keys sorted, not in the order they were saved: which old ones go is by name, but never the new one
     const auto withThis = [&](const QString &name, const QJsonValue &value) {
         QJsonObject kept = current[name].toObject();
         if (!value.isNull()) kept.remove(key);
         const QStringList keys = kept.keys();
-        const int room = value.isNull() ? MAX_SAVED : MAX_SAVED - 1;   // Python trimmed even when it added nothing
+        const int room = value.isNull() ? MAX_SAVED : MAX_SAVED - 1;
         for (int i = 0; i < keys.size() - room; ++i) kept.remove(keys[i]);
         if (!value.isNull()) kept[key] = value;
         return kept;
@@ -530,7 +530,7 @@ Layout besideMain(const Layout &layout) {
     return out;
 }
 
-// Runs what throws LayoutError for the callers that don't expect it (Python let a ValueError through: here it is a refusal)
+// Runs what throws LayoutError for the callers that don't expect it : here it is a refusal
 template <typename F>
 auto guarded(F f) -> decltype(f()) {
     try {
@@ -589,7 +589,7 @@ QJsonObject keep() {
 
 QJsonObject revert() { return guarded([&] { return revertNow(); }); }
 
-// ------------------------------------------------------------------ plugging in and out
+// ---- plugging in and out
 bool restore(bool rescueOnly) {
     return guarded([&] {
         const auto f = displays::find();

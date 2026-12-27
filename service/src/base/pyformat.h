@@ -1,5 +1,6 @@
 #pragma once
-// Words the way the Python service wrote them: the tests and the window match on these messages.
+// Values and errors in the words Python uses for them. The first version of the service was written in Python, and the messages,
+// the saved files and the tests kept its wording.
 #include <QJsonValue>
 #include <QString>
 #include <QStringList>

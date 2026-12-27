@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "Format.js" as Fmt
 
-// GPU readings, its power limits, and which GPU draws the desktop (frontend/src/features/power/GpuPage.tsx).
+// GPU readings, its power limits, and which GPU draws the desktop.
 ScrollPage {
     id: page
     readonly property var g: (sensors.data || {}).gpu || ({})

@@ -4,7 +4,7 @@ import CoolPilot
 import "Format.js" as Fmt
 import "Stability.js" as Stab
 
-// What Stability mode does, item by item (frontend/src/features/power/StabilityPage.tsx).
+// What Stability mode does, item by item.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "stability"

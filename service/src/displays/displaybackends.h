@@ -1,6 +1,6 @@
 #pragma once
 // One backend per kind of desktop, all with the same two things: read() says what is connected and how it is set, apply() makes a layout so
-// (and, where the desktop doesn't do it itself, saves it for the next login). A port of backend/coolpilot/desktop/display_backends/.
+// (and, where the desktop doesn't do it itself, saves it for the next login).
 #include "base/tools.h"
 #include "displays/displaylayout.h"
 
@@ -13,7 +13,7 @@
 
 namespace displays {
 
-// A refusal in the backend's own words (Python's DisplayError)
+// A refusal in the backend's own words
 struct DisplayError {
     QString message;
 };
@@ -46,13 +46,13 @@ struct Backend {
 
 extern const Backend hyprland, sway, kde, x11, gnome;
 
-// Programs in the user's session (a DesktopSession's run / output): none when it can't be started or takes longer than the timeout
+// Programs in the user's session: none when it can't be started or takes longer than the timeout
 std::optional<tools::Output> run(const Desktop &s, const QStringList &cmd, int timeoutMs = 10000);
 // What the program printed, or none if it failed
 std::optional<QString> output(const Desktop &s, const QStringList &cmd);
 // Starts a program that is left running by itself (a daemon, a mirror window)
 void start(const Desktop &s, const QStringList &cmd);
-// round(scale, 6) as Python writes it, and "%.2f"
+// A scale with at most six decimals (1.25, 1.0), and a number with two
 QString scaleText(double scale);
 QString fixed2(double v);
 

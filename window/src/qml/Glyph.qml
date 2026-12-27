@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Window
 
-// One of Vibe's own line icons, in any colour.
+// One of the line icons of src/icons/, in any colour.
 Image {
     property string name
     property color color: theme.body

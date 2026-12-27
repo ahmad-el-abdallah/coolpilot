@@ -134,7 +134,7 @@ bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const 
 
     // Everything the child needs is made before the fork: after it only plain system calls are safe.
     // Plain POSIX and not a QProcess: a QProcess that is still running is killed when it is destroyed (when the service or `--apply` ends), and Qt's
-    // startDetached doesn't run the privilege drop before Qt 6.12 (tried on 6.4.2). Python's Popen(start_new_session=True) outlives its parent too.
+    // startDetached doesn't run the privilege drop before Qt 6.12 (tried on 6.4.2).
     QList<QByteArray> argvStore, envStore;
     argvStore.append(QFile::encodeName(program));
     for (const QString &a : cmd.mid(1)) argvStore.append(a.toLocal8Bit());

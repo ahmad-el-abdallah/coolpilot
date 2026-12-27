@@ -1,6 +1,5 @@
 """The Displays page on Hyprland: what is connected, how a layout is checked, what is written into monitors.lua, keep / revert, and what is remembered.
-The other desktops (Sway, KDE, X11, GNOME) are in their own files; the arithmetic of positions is tested on its own (backend/tests/test_monitors.py,
-service/tests/layout_test.cpp). Plugging in and out is test_monitors_plug.py."""
+The other desktops (Sway, KDE, X11, GNOME) are in their own files; the arithmetic of positions is tested on its own (service/tests/layout_test.cpp). Plugging in and out is test_monitors_plug.py."""
 import os
 import time
 

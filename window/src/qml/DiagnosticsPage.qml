@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "Format.js" as Fmt
 
-// The crash test, and what was left behind after a crash (frontend/src/features/diagnostics/CrashDiagnosticsPage.tsx).
+// The crash test, and what was left behind after a crash.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "diagnostics"

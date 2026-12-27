@@ -1,9 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
 project(coolpilot-cli VERSION 0.1.0 LANGUAGES CXX)
 
-# The `coolpilot` command (rewrite phase 2, step 2f/5): status, mode, fans, profile, charge, display, alerts, export, import, open, bar.
-# It talks to the C++ service (coolpilotd) over its Unix socket, so it works only with that one and is NOT installed by install.sh yet
-# (the Python `coolpilot` command stays until phase 3). Qt Core only. Tested by backend/contract/test_cli.py against the Python command.
+# The `coolpilot` command : status, mode, fans, profile, charge, display, alerts, export, import, open, bar.
+# It talks to the service (coolpilotd) over its Unix socket. Qt Core only. Tested by tests/contract/test_cli_command.py.
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

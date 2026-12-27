@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.21)
 project(coolpilotd VERSION 0.1.0 LANGUAGES CXX)
 
-# The CoolPilot service (rewrite phase 2): runs as root, no interface, Qt Core and Network only.
+# The CoolPilot service: runs as root, no interface; Qt Core and Network, and SQLite, only.
 # install.sh builds and installs it as /opt/coolpilot/libexec/coolpilotd.
-# Tested with the contract suite: cd tests && COOLPILOT_CONTRACT_CMD=<this binary> pytest
+# Tested with the contract suite: cd tests && pytest
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

@@ -1,5 +1,5 @@
 #pragma once
-// A small wrapper over the system's libsqlite3: the black box file is the stored format, so Python (and the sqlite3 tool) can read it too.
+// A small wrapper over the system's libsqlite3: the black box file is the stored format, so the sqlite3 tool can read it too.
 #include <QJsonObject>
 #include <QList>
 #include <QString>

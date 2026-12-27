@@ -37,7 +37,7 @@ su tester -c "
   # The status bar command (AF_UNIX, no event loop) is built in Release and checked below against both fake answers and coolpilotd.
   cmake -S bar -B bar/build $rel
   cmake --build bar/build -j\$(nproc)
-  # The coolpilot command on the service socket (phase 2f), checked by the contract tests below; built with the checkers on too.
+  # The coolpilot command on the service socket, checked by the contract tests below; built with the checkers on too.
   cmake -S cli -B cli/build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'
   cmake --build cli/build -j\$(nproc)
   # The window draws offscreen against a fake service, and prints no QML warning.
@@ -51,7 +51,7 @@ su tester -c "
   cmake -S service -B service/build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'
   cmake --build service/build -j\$(nproc)
   (cd service/build && ctest --output-on-failure)
-  # The status bar command must print what the Python one prints on fixed answers, and answer against the real coolpilotd.
+  # The status bar command must print the expected JSON on fixed answers, and answer against the real coolpilotd.
   python bar/tests/compare.py bar/build/coolpilot-bar service/build/coolpilotd
   # The window against the real service on the fake machine (every page draws, no QML warning, no sanitizer report).
   python window/tests/e2e.py window/build/coolpilot-window service/build/coolpilotd

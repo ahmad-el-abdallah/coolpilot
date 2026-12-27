@@ -40,7 +40,7 @@ bool isTime(const QJsonValue &v) {
     return v.isString() && time.match(v.toString()).hasMatch();
 }
 
-// Python's checks, in its order: the mode, the three temperatures, the two times, then that a schedule has two different times
+// The checks, in the order the messages depend on: the mode, the three temperatures, the two times, then that a schedule has two different times
 void validate(const QString &mode, const QJsonObject &cfg) {
     if (!MODES.contains(mode)) throw Failure{QStringLiteral("mode must be one of ('off', 'permanent', 'schedule')")};
     for (const char *k : {"permanent_temp", "day_temp", "night_temp"}) {
@@ -69,7 +69,7 @@ std::optional<qint64> queryTemp(uint uid, const QString &rundir) {
 }
 
 // Until it sticks: a freshly started daemon applies its own config-file default shortly after boot, which can override a value set right after
-// starting it (confirmed in Omarchy's own toggle script). Blocks the one thread for up to 2 s, as Python's sleep blocked its request.
+// starting it (confirmed in Omarchy's own toggle script). Blocks the one thread for up to 2 s.
 bool push(uint uid, const QString &rundir, std::optional<qint64> target) {
     for (int i = 0; i < RETRY_ATTEMPTS; ++i) {
         if (!target) {
@@ -101,7 +101,7 @@ void killDaemon(uint uid) {
     }
 }
 
-// (time, temperature) of the day and the night slot, the earlier time first (Python sorted the pairs: the time as text, then the temperature)
+// (time, temperature) of the day and the night slot, the earlier time first (by the time as text, then by the temperature)
 QList<QPair<QString, qint64>> orderedSlots(const QJsonObject &cfg) {
     QList<QPair<QString, qint64>> s{{cfg["day_time"].toString(), cfg["day_temp"].toInteger()}, {cfg["night_time"].toString(), cfg["night_temp"].toInteger()}};
     std::sort(s.begin(), s.end(), [](const auto &a, const auto &b) { return a.first != b.first ? a.first < b.first : a.second < b.second; });

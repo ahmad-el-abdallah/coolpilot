@@ -14,7 +14,7 @@ namespace {
 constexpr int kHistory = 90;
 constexpr qint64 kRecentCrash = 7 * 86400;
 
-// Port of summarizeResults() in shared/applyResults.ts: what really failed, and what is only a note
+// What the service says it did with each setting: what really failed, and what is only a note
 // ("ok: limited to 65W on battery", "skipped: fixed at 0W by firmware on battery").
 struct Summary {
     QStringList failed, notes;

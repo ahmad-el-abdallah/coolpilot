@@ -1,7 +1,6 @@
 .pragma library
 .import "Format.js" as Format
 // What the Stability page says about each protection, and its quick setups
-// (frontend/src/features/power/stabilityContent.ts).
 
 var MIN = "__min__" // "the lowest the firmware allows right now"
 

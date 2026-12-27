@@ -8,9 +8,8 @@
 
 class Client;
 
-// What the Dashboard page shows, and what its buttons do. Same data, same intervals and same words as
-// frontend/src/features/dashboard/DashboardPage.tsx. Nothing is asked while the window can't be seen or
-// another page is open: a sleeping window costs the service nothing.
+// What the Dashboard page shows, and what its buttons do.
+// Nothing is asked while the window can't be seen or another page is open: a sleeping window costs the service nothing.
 class Dashboard : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool online READ online NOTIFY onlineChanged)

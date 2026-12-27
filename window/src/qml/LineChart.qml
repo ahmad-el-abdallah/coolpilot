@@ -5,7 +5,7 @@ import QtQuick.Shapes
 import "Chart.js" as C
 import "Format.js" as Fmt
 
-// A time series with a crosshair that follows the pointer (frontend/src/features/diagnostics/LineChart.tsx).
+// A time series with a crosshair that follows the pointer.
 // Drawn as one path per line: no canvas and nothing moving, so it costs nothing until the pointer does.
 // `series`: [{ key, label, color, values }]; `markers`: [{ t, label }] (crashes); `bands`: [{ from, to }].
 ColumnLayout {

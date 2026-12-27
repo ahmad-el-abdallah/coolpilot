@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import CoolPilot
 
-// Sets up Omo Agent, the local LLM (frontend/src/features/omo-agent/OmoAgentPage.tsx). Its URL stays /omega-agent.
+// Sets up Omo Agent, the local LLM. Its page id and URLs keep the product's old name, omega-agent.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "omega-agent"

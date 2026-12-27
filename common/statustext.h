@@ -1,5 +1,4 @@
-// The words of `coolpilot status` and `coolpilot bar` (describe() and bar_json() in backend/coolpilot/cli.py), shared by
-// coolpilot-bar and the coolpilot command (cli/). Keep them in step with cli.py until the Python one goes.
+// The words of `coolpilot status` and `coolpilot bar`, shared by coolpilot-bar and the coolpilot command (cli/).
 #pragma once
 #include <QJsonObject>
 #include <QString>
@@ -10,7 +9,7 @@ namespace statustext {
 QStringList describe(const QJsonObject &status);
 // The one-line JSON for a status bar; with a null status, the "not running" form carrying `error`
 QJsonObject barJson(const QJsonObject *status, const QString &error);
-// Python's truthiness of a JSON value
+// Is there anything in it? false for null, false, 0 and an empty text, list or object
 bool truthy(const QJsonValue &v);
 // "51°C", or a dash when the value is not a number
 QString temp(const QJsonValue &v);

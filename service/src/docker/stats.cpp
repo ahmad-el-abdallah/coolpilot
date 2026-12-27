@@ -51,7 +51,7 @@ static QJsonValue statsOf(const QJsonObject &s, const QString &id, const QString
                        {"pids", get(obj(s["pids_stats"]), "current", 0)}, {"timestamp", timestamp::now()}};
 }
 
-// One answer shared by whoever asks within two seconds, and one trip to the Engine at a time (the Python service holds a lock)
+// One answer shared by whoever asks within two seconds, and one trip to the Engine at a time
 struct StatsCache {
     double at = 0;
     QJsonArray data;

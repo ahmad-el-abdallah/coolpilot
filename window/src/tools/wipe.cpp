@@ -1,4 +1,4 @@
-// Wipe files: a port of backend/coolpilot/wipe_files.py and routes/wipe_files.py. Runs in the window, as the user.
+// Wipe files: the list a wipe works on, and the helper (coolpilot-wipe) that does it. Runs in the window, as the user.
 //
 // The work is done by the coolpilot-wipe helper (wipe/), which speaks JSON lines: one command per line in, one event per line out. It used to be
 // started by the root service as the logged-in user; the window already is that user, so it starts the helper itself. The page can't name a path
@@ -49,7 +49,7 @@ class Service : public QObject {
 public:
     Service() { reset(); }
 
-    // ------------------------------------------------------------ the page's calls
+    // ---- the page's calls
     QJsonObject status() {
         QJsonArray itemsList;
         int scanning = 0;

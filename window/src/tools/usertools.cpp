@@ -42,7 +42,6 @@ QString shellQuote(const QString &s) {   // shlex.quote
     return QLatin1Char('\'') + q + QLatin1Char('\'');
 }
 
-// Python's os.path.realpath for a path that may not exist: the existing part resolved, the rest as written
 QString realPath(const QString &path) {
     QString existing = path, rest;
     while (!QFileInfo::exists(existing) && !QFileInfo(existing).isSymLink() && existing.contains(QLatin1Char('/')) && existing != QLatin1String("/")) {

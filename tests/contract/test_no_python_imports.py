@@ -1,4 +1,4 @@
-"""The contract tests ask a running program; if they imported the Python service they could not test any other one."""
+"""The contract tests ask a running program; none may import a service instead (the first one was a Python package, coolpilot)."""
 import os
 import re
 

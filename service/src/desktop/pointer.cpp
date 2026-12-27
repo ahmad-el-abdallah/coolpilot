@@ -299,7 +299,7 @@ QJsonObject set(const QString &kind, double value) {
     try {
         setValue(*found, kind, value);
     } catch (const userFiles::FileFailure &e) {
-        // a file that can't be written (Python's OSError); what the desktop says is already in the words the page shows
+        // a file that can't be written; what the desktop says is already in the words the page shows
         throw Failure{QStringLiteral("%1: failed to apply (%2)").arg(kind, e.message)};
     }
     return describe();

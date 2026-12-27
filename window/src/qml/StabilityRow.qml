@@ -4,7 +4,6 @@ import "Format.js" as Fmt
 import "Stability.js" as Stab
 
 // One protection of Stability mode: whether it is included, what it does, and its value
-// (frontend/src/features/power/StabilityItemRow.tsx).
 Item {
     id: row
     property var item

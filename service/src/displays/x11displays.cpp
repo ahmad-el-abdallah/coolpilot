@@ -1,4 +1,4 @@
-// Any X11 desktop without a display service of its own to ask (XFCE, Cinnamon, MATE, i3, ...), with xrandr (a port of display_backends/x11_displays.py).
+// Any X11 desktop without a display service of its own to ask (XFCE, Cinnamon, MATE, i3, ...), with xrandr.
 // X11 has no scale per monitor, and forgets the arrangement at logout: CoolPilot puts it back (see monitors::restore).
 #include "displays/displaybackends.h"
 

@@ -1,6 +1,6 @@
 // coolpilot-tools: the window's own routes (Vibe, Omo Agent, Wipe files) on a Unix socket, the way the service answers: one JSON line in, one out.
-// Not installed. It exists so the contract tests (backend/contract/test_vibe_app.py and friends) can ask these routes like any other, and they
-// run against the Python service too.   coolpilot-tools --socket PATH
+// Not installed. It exists so the contract tests (tests/contract/test_vibe_app.py, test_omo_agent.py, test_wipe_files.py) can
+// ask these routes like any other.   coolpilot-tools --socket PATH
 #include "usertools.h"
 
 #include <QCoreApplication>

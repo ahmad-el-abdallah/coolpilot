@@ -12,10 +12,10 @@ namespace {
 
 const double STEPS[] = {1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0, 3.5, 4.0};   // what Windows offers
 
-// Python's round(): halves go to the even number
+// Halves go to the even number
 int roundHalfEven(double x) { return static_cast<int>(std::nearbyint(x)); }
 
-// "How much two boxes share along x and along y; negative = the hole between them"
+// How much two boxes share along x and along y; negative: the hole between them
 QPair<int, int> overlap(const Box &a, const Box &b) {
     return {std::min(a[0] + a[2], b[0] + b[2]) - std::max(a[0], b[0]), std::min(a[1] + a[3], b[1] + b[3]) - std::max(a[1], b[1])};
 }
@@ -168,7 +168,7 @@ Boxes settle(const Boxes &boxes, const QString &anchor) {
     Boxes placed;
     Boxes rest;
     for (const auto &b : boxes) (b.first == anchor ? placed : rest).append(b);
-    if (placed.isEmpty()) throw LayoutError{QStringLiteral("'%1'").arg(anchor)};   // Python: KeyError
+    if (placed.isEmpty()) throw LayoutError{QStringLiteral("'%1'").arg(anchor)};
     while (!rest.isEmpty()) {
         auto [name, box] = rest.takeAt(nextToPlace(rest, placed));
         if (!fits(box, placed)) {
@@ -213,7 +213,7 @@ Layout tidy(const Layout &input, bool scaled) {
             break;
         }
     if (main.isEmpty()) {
-        // min over (not internal, name)
+        // the laptop's own screen, else the first by name
         for (const QString &n : showing)
             if (main.isEmpty() || (isInternal(n) ? 0 : 1) < (isInternal(main) ? 0 : 1) || ((isInternal(n) ? 0 : 1) == (isInternal(main) ? 0 : 1) && n < main)) main = n;
     }
@@ -286,7 +286,7 @@ Layout withCommonModes(const Layout &input, const QList<QPair<QString, QStringLi
     auto offered = [&](const QString &name) {
         for (const auto &p : modes)
             if (p.first == name) return p.second;
-        throw LayoutError{QStringLiteral("'%1'").arg(name)};   // Python: KeyError
+        throw LayoutError{QStringLiteral("'%1'").arg(name)};
     };
     // the sources are the ones that show something of their own, as the layout was when we started
     QList<int> sources;

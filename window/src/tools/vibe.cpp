@@ -1,4 +1,4 @@
-// Set up, open and remove Vibe (a desktop app for code projects): a port of backend/coolpilot/vibe_app.py and routes/vibe_app.py.
+// Set up, open and remove Vibe (a desktop app for code projects).
 //
 // The installer is https://github.com/ahmad-el-abdallah/vibe (install.sh). It installs for one user and asks for a password only for system
 // packages, so it is opened in a terminal. It reports through a status file (`running|ok|failed`) and a log in ~/.local/share/vibe/, which this
@@ -100,12 +100,12 @@ QString checkFolder(const QJsonValue &given) {
     return path;
 }
 
-// ---- the setup state ----
+// ---- the setup state
 
 QString statusFile() { return dataFile(QStringLiteral("setup.status")); }
 TerminalSetup g_setup(statusFile, 2 * 3600);
 
-// ---- status ----
+// ---- status
 
 void status(const std::function<void(const QJsonObject &)> &then) {
     const QString app = installedApp();
@@ -148,7 +148,7 @@ void status(const std::function<void(const QJsonObject &)> &then) {
     answer(QStringLiteral("version"), app, app, {QStringLiteral("--version")}, [=](const QString &text) { withAccount(text.section(QLatin1Char(' '), -1)); });
 }
 
-// ---- the terminal ----
+// ---- the terminal
 
 QString installCommand(const QString &path, bool folderIcon, bool source) {
     QStringList flags{QStringLiteral("--folder"), shellQuote(path)};

@@ -4,7 +4,6 @@ import QtQuick.Layouts
 import CoolPilot
 
 // Touchpad and mouse speed, the Hyprland input.lua, and the keyboard lighting
-// (frontend/src/features/devices/InputPage.tsx).
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "input"

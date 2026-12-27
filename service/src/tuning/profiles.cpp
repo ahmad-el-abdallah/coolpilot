@@ -316,7 +316,7 @@ QJsonObject apply(const QString &name) {
 
 // At boot: the "apply at boot" profile. With reapply (after sleep, or when the charger is plugged or unplugged): Stability mode if it's on,
 // else the last applied profile, else the boot one. The fan mode, keyboard colours and charge limit are always put back.
-// (The night light is put back by the part that works in the user's session: phase 2e.)
+// (The night light isn't: hyprsunset keeps it by itself, in the user's session.)
 QJsonObject applyBoot(bool reapply) {
     const QJsonObject cfg = config::get();
     QJsonObject results;

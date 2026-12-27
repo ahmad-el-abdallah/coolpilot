@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
 
-// Colour swatches and R / G / B sliders (frontend/src/features/devices/ColorPicker.tsx). `value` is [r, g, b];
+// Colour swatches and R / G / B sliders. `value` is [r, g, b];
 // `picked(rgb)` says what it was changed to, once per pick or release. There is no colour dialog: the
 // sliders reach every colour.
 ColumnLayout {

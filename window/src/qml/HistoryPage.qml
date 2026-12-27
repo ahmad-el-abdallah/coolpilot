@@ -4,7 +4,7 @@ import CoolPilot
 import "Chart.js" as C
 import "Format.js" as Fmt
 
-// The black box recorder, the crashes, and charts of how the laptop has been (frontend/src/features/diagnostics/HistoryPage.tsx).
+// The black box recorder, the crashes, and charts of how the laptop has been.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "history"

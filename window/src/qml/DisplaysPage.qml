@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "DisplayPlacement.js" as P
 
-// Arrange the displays and set each one (frontend/src/features/devices/DisplaysPage.tsx). Every change is
+// Arrange the displays and set each one. Every change is
 // sent with confirm: true, so the service undoes it by itself unless it is kept: that is what saves the
 // day when the screen you were using goes dark.
 ScrollPage {

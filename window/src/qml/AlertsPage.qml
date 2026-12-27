@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "Format.js" as Fmt
 
-// Desktop alerts: what to watch, and the ones sent lately (frontend/src/features/alerts/AlertsPage.tsx).
+// Desktop alerts: what to watch, and the ones sent lately.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "alerts"

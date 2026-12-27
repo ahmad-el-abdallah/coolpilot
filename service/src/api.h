@@ -1,5 +1,5 @@
 #pragma once
-// The calls: one path and method each, named exactly as in the Python service's API.
+// The calls: one path and method each (docs/architecture.md). The window, the command and the bar depend on their names: never rename one.
 #include <QJsonValue>
 #include <QString>
 

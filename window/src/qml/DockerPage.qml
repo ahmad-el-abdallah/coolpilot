@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "Docker.js" as Docker
 
-// Docker containers, resources, images, networks, volumes and cleaning up (frontend/src/features/docker/DockerPage.tsx).
+// Docker containers, resources, images, networks, volumes and cleaning up.
 // The state of every tab lives here, so nothing typed or loaded is lost when switching between them.
 ScrollPage {
     id: page
@@ -14,7 +14,7 @@ ScrollPage {
     property string tab: "containers"
     property string busyKey: ""
     property string filter: ""
-    // what the web page keeps in the browser, kept here while the window is open
+    // kept by the window, so they are the same when the page is opened again
     readonly property string view: window.dockerPrefs.view
     readonly property var collapsed: window.dockerPrefs.collapsed
     property var images: []

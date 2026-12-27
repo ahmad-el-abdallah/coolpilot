@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "Format.js" as Fmt
 
-// Performance mode, CPU speed and CPU power limits (frontend/src/features/power/PowerPage.tsx).
+// Performance mode, CPU speed and CPU power limits.
 ScrollPage {
     id: page
     readonly property var cpu: (sensors.data || {}).cpu || ({})

@@ -1,6 +1,6 @@
 .pragma library
 .import "Format.js" as Format
-// The repair report as one standalone page of HTML (frontend/src/features/diagnostics/RepairReportPage.tsx): saved as it is,
+// The repair report as one standalone page of HTML: saved as it is,
 // or laid out on paper by Qt's text engine for the PDF. Tables for everything: that engine has no flexbox. Every word that
 // comes from the laptop or the owner is escaped.
 

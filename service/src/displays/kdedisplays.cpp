@@ -1,4 +1,4 @@
-// KDE Plasma, Wayland and X11, through its own kscreen-doctor. Plasma saves the arrangement itself (a port of display_backends/kde_displays.py).
+// KDE Plasma, Wayland and X11, through its own kscreen-doctor. Plasma saves the arrangement itself.
 #include "displays/displaybackends.h"
 
 #include "base/jsonutil.h"

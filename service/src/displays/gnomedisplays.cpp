@@ -1,4 +1,4 @@
-// GNOME, Wayland and X11, through the D-Bus interface that GNOME Settings uses (a port of display_backends/gnome_displays.py).
+// GNOME, Wayland and X11, through the D-Bus interface that GNOME Settings uses.
 // GNOME saves the arrangement per set of monitors, and asks "Keep these display settings?" by itself.
 #include "displays/displaybackends.h"
 
@@ -38,7 +38,7 @@ std::optional<State> state(const Desktop &s) {
     const auto v = gvariant::parse(text);
     if (!v || !v->isArray()) return std::nullopt;
     const QJsonArray a = v->toArray();
-    if (a.isEmpty()) return std::nullopt;   // Python: `if not state`
+    if (a.isEmpty()) return std::nullopt;
     if (a.size() != 4 || !a[0].isDouble() || !a[1].isArray() || !a[2].isArray() || !a[3].isObject()) return std::nullopt;
     return State{static_cast<qint64>(a[0].toDouble()), a[1].toArray(), a[2].toArray(), a[3].toObject()};
 }

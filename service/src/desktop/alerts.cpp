@@ -190,7 +190,7 @@ static void remember(const QJsonObject &alert) {
     config::update({{"alerts_recent", recent}});
 }
 
-// Try the tools one after another on one desktop without holding the service up (Python does it from a thread of its own)
+// Try the tools one after another on one desktop without holding the service up
 static void sendOneAsync(uint uid, const QString &rundir, QList<QStringList> cmds, std::function<void(QString tool)> done) {
     if (cmds.isEmpty()) {
         done({});

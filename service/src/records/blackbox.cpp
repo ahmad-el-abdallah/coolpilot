@@ -33,7 +33,7 @@ constexpr int SAMPLE_DAYS = 3;
 constexpr int MINUTE_DAYS = 365;
 constexpr int CRASH_WINDOW = 120;  // seconds of readings kept per crash
 
-// The order is the order of the columns in `samples`. Whole numbers are stored as integers, the rest as REAL or TEXT, as Python did.
+// The order is the order of the columns in `samples`. Whole numbers are stored as integers, the rest as REAL or TEXT.
 const QStringList COLS{"ts", "boot", "cpu_temp", "cpu_mhz", "cpu_usage", "load1", "gpu_temp", "gpu_w", "gpu_state",
                        "ssd_temp", "ram_temp", "fan1", "fan2", "bat_w", "bat_v", "bat_pct", "ac", "profile", "stability"};
 const QStringList WHOLE{"cpu_mhz", "fan1", "fan2", "bat_pct", "ac", "stability"};

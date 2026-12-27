@@ -1,5 +1,5 @@
 #pragma once
-// The black box: an always-on, low-rate recorder of what the laptop is doing, kept in SQLite (the same file the Python service wrote).
+// The black box: an always-on, low-rate recorder of what the laptop is doing, kept in SQLite.
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>

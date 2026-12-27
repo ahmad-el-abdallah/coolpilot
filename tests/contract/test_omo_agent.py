@@ -1,8 +1,7 @@
 """Set up Omo Agent (the local LLM): what the page learns from the installer's files and the app's config, the models, the running server, and which
 default model the Omo Agent window starts with. The URLs keep the product's old name, /api/omega-agent.
 
-Same arrangement as test_vibe_app.py: the Python service answers as root's helper, the window answers itself after the switch (window/src/tools/omo.cpp),
-and only the tests marked "tools only" start a terminal or an app, which the Python service would do on the real desktop."""
+Same arrangement as test_vibe_app.py: the window answers itself (window/src/tools/omo.cpp), and a terminal or an app is a stand-in."""
 import json
 import os
 import socket

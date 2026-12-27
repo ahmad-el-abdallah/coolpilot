@@ -3,7 +3,7 @@
 
     python3 window/tests/e2e.py path/to/coolpilot-window path/to/coolpilotd
 
-smoke.py answers the window from fixtures copied from the Python service; this is the one check against the service
+smoke.py answers the window from fixtures; this is the one check against the service
 the window will really talk to. Every page must draw and print no QML warning, and the service must not print a
 sanitizer report. Exit 0 when all is well."""
 import os

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import "Format.js" as Fmt
 
-// The right control for one setting of the laptop, by its key (frontend/src/shared/components/SettingControl.tsx).
+// The right control for one setting of the laptop, by its key.
 SettingRow {
     id: row
     property string key

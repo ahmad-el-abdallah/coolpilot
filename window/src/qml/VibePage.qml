@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import CoolPilot
 
-// Sets up Vibe, the desktop app for code projects (frontend/src/features/vibe/VibePage.tsx).
+// Sets up Vibe, the desktop app for code projects.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "vibe"

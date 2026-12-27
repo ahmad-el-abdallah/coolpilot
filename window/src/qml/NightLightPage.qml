@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import CoolPilot
 
-// The blue-light filter (frontend/src/features/devices/NightLightPage.tsx).
+// The blue-light filter.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "nightlight"

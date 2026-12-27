@@ -3,7 +3,6 @@ import QtQuick.Layouts
 import "WipeText.js" as Wipe
 
 // One thing on the wipe list: the promise before the wipe, what became of it after
-// (frontend/src/features/wipe-files/WipeItemRow.tsx).
 ColumnLayout {
     id: row
     property var it

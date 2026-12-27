@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "WipeText.js" as Wipe
 
-// Secure wipe of files and of the free space of a drive (frontend/src/features/wipe-files/WipeFilesPage.tsx).
+// Secure wipe of files and of the free space of a drive.
 // Everything here is irreversible once confirmed, so the sheets say so.
 ScrollPage {
     id: page
@@ -87,7 +87,7 @@ ScrollPage {
     }
     function loadLeftovers() { client.call(page, "GET", "/wipe-files/leftovers", null, (r, error) => { leftovers = error === "" ? r.items : [] }) }
     function loadDrives() { client.call(page, "GET", "/wipe-files/drives", null, (r, error) => { drives = error === "" ? r.drives : [] }) }
-    // The service takes at most 500 paths at a time, one batch after the other.
+    // The helper takes at most 500 paths at a time, one batch after the other.
     function addPaths(paths) {
         if (paths.length === 0) return
         act("/wipe-files/add", { paths: paths.slice(0, 500) }, "", () => page.addPaths(paths.slice(500)))

@@ -1,4 +1,4 @@
-// coolpilot-cli: the `coolpilot` command. It asks the service on its Unix socket (no token, no port), `export` indents by 4,
+// coolpilot-cli: the `coolpilot` command. It asks the service on its Unix socket (no port), `export` indents by 4,
 // and `open` starts coolpilot-window. Run as a program by tests/contract/test_cli_command.py.
 #include "statustext.h"
 
@@ -32,7 +32,7 @@ struct CliError {
     QString message;
 };
 
-constexpr int kTimeoutSeconds = 20;                    // like api() in cli.py
+constexpr int kTimeoutSeconds = 20;
 constexpr qsizetype kAnswerLimit = 64 * 1024 * 1024;   // a backup or a status answer is far smaller
 
 QString env(const char *name) { return QString::fromLocal8Bit(qgetenv(name)); }

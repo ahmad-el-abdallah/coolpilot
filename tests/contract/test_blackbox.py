@@ -1,7 +1,7 @@
 """The recorder, the history and the repair report, as far as the outside can see them.
 
 Crashed sessions (a service killed without a clean shutdown, a history spanning minutes) need a seeded history:
-phase 2d, when the history format is decided."""
+test_crash_history.py."""
 import time
 
 from faketree import CRASH_BOOT

@@ -30,10 +30,10 @@ public:
     // For QML: GET or POST `path`; done(data, error) gets the answer, error is "" when it worked.
     // `owner` is the item asking: when it is gone (a page that was closed) nobody is called.
     Q_INVOKABLE void call(QObject *owner, const QString &method, const QString &path, const QVariant &body, const QJSValue &done);
-    // Opens a link in the user's browser. main.cpp takes the graphics settings it gave this window away
-    // after the first frame, so the browser gets the user's own environment.
     // A wipe is running (the window asks before it closes then)
     Q_INVOKABLE bool wipeRunning() const;
+    // Opens a link in the user's browser. main.cpp takes the graphics settings it gave this window away
+    // after the first frame, so the browser gets the user's own environment.
     Q_INVOKABLE static void openInBrowser(const QString &url);
 
     // `context` ends the wait: nothing is called once it is gone.

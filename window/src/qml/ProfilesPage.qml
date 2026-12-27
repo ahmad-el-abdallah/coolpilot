@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "Format.js" as Fmt
 
-// Saved settings sets, and the backup file (frontend/src/features/profiles/ProfilesPage.tsx and BackupCard.tsx).
+// Saved settings sets, and the backup file.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "profiles"

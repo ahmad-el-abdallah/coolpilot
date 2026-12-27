@@ -18,7 +18,7 @@ bool truthy(const QJsonValue &v) {
     }
 }
 
-// Python's str(): a missing key is the dash we pass in, null prints "None", a number prints as itself.
+// A value as text: a missing key is `missing`, null prints "None" and true "True" (scripts may match on it), a whole number has no ".0"
 QString shown(const QJsonObject &s, const QString &key, const QString &missing) {
     if (!s.contains(key))
         return missing;
@@ -34,7 +34,6 @@ QString shown(const QJsonObject &s, const QString &key, const QString &missing) 
 }
 
 QString temp(const QJsonValue &v) {
-    // round() half to even, like Python's
     return v.isDouble() ? QStringLiteral("%1°C").arg(static_cast<qlonglong>(std::nearbyint(v.toDouble()))) : QStringLiteral("—");
 }
 

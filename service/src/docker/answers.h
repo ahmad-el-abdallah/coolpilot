@@ -1,5 +1,5 @@
 #pragma once
-// What the Docker calls share: answering, reading the Engine's JSON the way Python's dict.get() did, and the words for a failed call.
+// What the Docker calls share: answering, reading the Engine's JSON, and the words for a failed call.
 #include "api.h"
 #include "docker/engine.h"
 
@@ -12,7 +12,7 @@ namespace docker {
 void say(const api::Done &done, int status, const QJsonValue &body);
 void fail(const api::Done &done, const QString &message, int status = 400);
 
-// dict.get(key, fallback): the value when the key is there (even null), the fallback when it is not
+// The value when the key is there (even null), the fallback when it is not
 QJsonValue get(const QJsonObject &o, const char *key, const QJsonValue &fallback = QJsonValue(QJsonValue::Null));
 QJsonObject obj(const QJsonValue &v);
 // `value or fallback`

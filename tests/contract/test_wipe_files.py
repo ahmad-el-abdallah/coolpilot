@@ -1,8 +1,7 @@
 """The Wipe files page: the list a wipe works on, what the helper (coolpilot-wipe) says, and what is never wiped. Real helper, real files, only in temporary folders.
 
-Like Vibe and Omo Agent (test_vibe_app.py), the Python service answers these routes as root's helper; after the switch the window answers them itself
-(window/src/tools/wipe.cpp), as the user, and coolpilot-tools serves them to these tests. Both start the same helper: wipe/build/coolpilot-wipe, or
-COOLPILOT_CONTRACT_WIPE_HELPER."""
+Like Vibe and Omo Agent (test_vibe_app.py), the window answers these routes itself (window/src/tools/wipe.cpp), as the user, and
+coolpilot-tools serves them to these tests. The helper is wipe/build/coolpilot-wipe, or COOLPILOT_CONTRACT_WIPE_HELPER."""
 import os
 import time
 import urllib.parse

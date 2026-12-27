@@ -1,5 +1,5 @@
 #pragma once
-// Which GPU renders the desktop: the NVIDIA dGPU or the AMD/Intel iGPU (a port of backend/coolpilot/desktop/gpu_mode.py).
+// Which GPU renders the desktop: the NVIDIA dGPU or the AMD/Intel iGPU.
 // Two files in the user's home, read at the next Hyprland start: ~/.config/uwsm/env-hyprland.d/90-coolpilot-gpu and a block in ~/.config/hypr/hyprland.lua.
 #include <QJsonObject>
 #include <QString>

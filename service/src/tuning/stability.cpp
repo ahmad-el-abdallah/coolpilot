@@ -79,7 +79,7 @@ QJsonObject profile() {
     return prof;
 }
 
-// --------------------------------------------------------------------------- //
+// ---- switching it on and off
 
 static void snapshotBefore() {
     QJsonObject snap{{"settings", settings::snapshot()}};
@@ -133,7 +133,7 @@ QJsonObject turnOff() {
     return results;
 }
 
-// --------------------------------------------------------------------------- //
+// ---- changing what it does
 
 static QJsonValue validateValue(const QString &key, const QJsonValue &value) {
     const Setting *s = settings::find(key);

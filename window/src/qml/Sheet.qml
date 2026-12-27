@@ -3,8 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Templates as T // Overlay, which Basic lacks in Qt 6.4
 import QtQuick.Layouts
 
-// The frame of every question Vibe asks. Escape takes the answer that changes
-// nothing.
+// The frame of every question the window asks. Escape takes the answer that changes nothing.
 Popup {
     id: sheet
     property string title

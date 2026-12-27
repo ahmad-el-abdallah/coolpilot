@@ -5,7 +5,7 @@ import CoolPilot
 import "Format.js" as Fmt
 import "Report.js" as Report
 
-// Everything a service center needs about the fault, in one document (frontend/src/features/diagnostics/RepairReportPage.tsx).
+// Everything a service center needs about the fault, in one document.
 // "Save as PDF" lays the same words out on A4 pages; there is no print dialog.
 ScrollPage {
     id: page

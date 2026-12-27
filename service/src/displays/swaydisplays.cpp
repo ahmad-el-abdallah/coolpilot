@@ -1,4 +1,4 @@
-// Sway: applied live with swaymsg, and kept in a marked block of ~/.config/sway/config (a port of display_backends/sway_displays.py).
+// Sway: applied live with swaymsg, and kept in a marked block of ~/.config/sway/config.
 // Sway can't duplicate a display by itself. wl-mirror does it, if it's installed: a full-screen window on the second display that shows the first one.
 #include "displays/displaybackends.h"
 

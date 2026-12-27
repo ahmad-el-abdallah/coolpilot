@@ -1,4 +1,4 @@
-// Set up and open Omo Agent (a local LLM engine): a port of backend/coolpilot/omo_agent.py and routes/omo_agent.py. Runs in the window, as the user.
+// Set up and open Omo Agent (a local LLM engine). Runs in the window, as the user.
 //
 // The installer is https://github.com/ahmad-el-abdallah/omo-agent (install.sh). It needs sudo for pacman/CUDA, so it is opened in a terminal, where the
 // password prompt works. It reports through a status file (`running|ok|failed`) and a log in ~/.local/share/omo-agent/, which this only reads.
@@ -61,14 +61,14 @@ QString chosenModel(const QJsonObject &cfg) {
     return model.isEmpty() ? defaultModel() : model;
 }
 
-// os.path.realpath(os.path.expanduser(path))
+// The path with "~" and links resolved
 QString real(const QString &path) {
     QString p = path;
     if (p == QLatin1String("~") || p.startsWith(QLatin1String("~/"))) p = QDir::homePath() + p.mid(1);
     return realPath(p);
 }
 
-// ---- the setup state ----
+// ---- the setup state
 
 TerminalSetup g_setup(statusFile, 6 * 3600);
 
@@ -82,7 +82,7 @@ QJsonArray logTail() {
     return lastLines(lines, kLogLines);
 }
 
-// ---- the models ----
+// ---- the models
 
 QJsonValue folderBytes(const QString &path) {
     // an imported GGUF's size from its gguf.json, else the folder's own files (links not followed)

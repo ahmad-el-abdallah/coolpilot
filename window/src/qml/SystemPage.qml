@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import CoolPilot
 
-// What this laptop is, and its warranty (frontend/src/features/system/SystemPage.tsx).
+// What this laptop is, and its warranty.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "system"

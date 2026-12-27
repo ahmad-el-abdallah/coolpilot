@@ -1,5 +1,5 @@
-// coolpilotd: the CoolPilot service. Phase 2b: the socket, the caller check, settings, sensors, fans, keyboard and GPU readings.
-// The Python service stays in charge of the hardware until phase 3. This one is not installed and has no unit files.
+// coolpilotd: the CoolPilot service. Without arguments it answers on its socket until it is stopped; with --apply it puts the saved
+// settings on the hardware once and ends (the boot, resume and mode-change units).
 
 #include "server.h"
 #include "base/config.h"
