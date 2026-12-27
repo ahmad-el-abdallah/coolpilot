@@ -44,12 +44,11 @@ ColumnLayout {
                 Layout.alignment: Qt.AlignTop
                 implicitHeight: (cell.c.elide ? 16 : cell.c.badge !== undefined ? 20 : cell.c.link ? 24 : words.implicitHeight) + 12
                 Rectangle { anchors { left: parent.left; right: parent.right; top: parent.top } height: 1; color: theme.line }
-                Words {
+                Paragraph {
                     id: words
                     visible: cell.c.badge === undefined && !cell.c.link && !cell.c.elide
                     anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 6 }
                     text: visible ? cell.c.text : ""
-                    wrapMode: Text.Wrap; elide: Text.ElideNone
                     color: cell.c.tone === "bad" ? theme.bad : theme.foreground
                     font.pixelSize: 13
                     font.family: cell.c.mono ? monoFont : Qt.application.font.family

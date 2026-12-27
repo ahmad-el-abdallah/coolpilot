@@ -52,7 +52,7 @@ ScrollPage {
                             tone: page.running ? "warn" : page.st && page.st.setup === "failed" ? "bad" : page.app ? "good" : "info"
                         }
                     }
-                    Words { text: "A desktop app for your code projects: all your GitHub repositories, cloned into one folder."; color: theme.dim; font.pixelSize: 12; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+                    Paragraph { text: "A desktop app for your code projects: all your GitHub repositories, cloned into one folder."; color: theme.dim; font.pixelSize: 12; Layout.fillWidth: true }
                 }
             }
             Flow {

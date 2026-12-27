@@ -43,13 +43,13 @@ ColumnLayout {
         Words { text: Wipe.itemDetails(row.it); color: theme.dim; font.pixelSize: 12; Layout.preferredWidth: 1; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight }
         IconButton { visible: row.editable; objectName: "remove-item"; glyph: "close"; hint: "Take it off the list; the file is left alone"; onClicked: row.removeRequested() }
     }
-    Words { visible: row.reason !== ""; text: row.reason; color: theme.dim; font.pixelSize: 12; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true; Layout.leftMargin: 122 }
+    Paragraph { visible: row.reason !== ""; text: row.reason; color: theme.dim; font.pixelSize: 12; Layout.fillWidth: true; Layout.leftMargin: 122 }
     Repeater {
         model: row.lines.length
-        delegate: Words {
+        delegate: Paragraph {
             required property int index
             text: row.lines[index]; color: theme.warning; font.pixelSize: 12
-            wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true; Layout.leftMargin: 122
+            Layout.fillWidth: true; Layout.leftMargin: 122
         }
     }
     AppButton {

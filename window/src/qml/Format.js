@@ -5,6 +5,8 @@ function temp(v) { return v === null || v === undefined ? "—" : Math.round(v) 
 function ghz(mhz) { return mhz === null || mhz === undefined ? "—" : (mhz / 1000).toFixed(2) + " GHz" }
 function watts(v) { return v === null || v === undefined ? "—" : v.toFixed(1) + " W" }
 function pct(v) { return v === null || v === undefined ? "—" : Math.round(v) + "%" }
+// A setting's number in its own unit; clock speeds arrive in MHz and are written in GHz.
+function withUnit(v, unit) { return unit === "MHz" ? ghz(v) : unit ? v + " " + unit : String(v) }
 function rpm(v) { return v === null || v === undefined ? "—" : v + " rpm" }
 // "good", "warn", "bad" or "" like tempTone()
 function tempTone(t) { return t === null || t === undefined ? "" : t >= 90 ? "bad" : t >= 80 ? "warn" : "good" }

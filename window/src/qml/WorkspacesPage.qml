@@ -62,7 +62,7 @@ ScrollPage {
         Card {
             visible: !!page.info && !page.info.available
             title: "Workspaces"
-            Words { text: "Not supported — this isn't a Hyprland session."; color: theme.foreground; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+            Paragraph { text: "Not supported — this isn't a Hyprland session."; color: theme.foreground; Layout.fillWidth: true }
         }
         Card {
             visible: !!page.info && page.info.available === true

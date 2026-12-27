@@ -46,10 +46,10 @@ AbstractButton {
             Badge { visible: tile.active; text: tile.activeLabel; tone: "good" }
             Item { Layout.fillWidth: true }
         }
-        Words { text: tile.body; visible: text !== ""; color: theme.body; wrapMode: Text.Wrap; Layout.fillWidth: true; elide: Text.ElideNone; font.pixelSize: 13 }
-        Words { text: "+ " + tile.plus; visible: tile.plus !== ""; color: theme.good; wrapMode: Text.Wrap; Layout.fillWidth: true; elide: Text.ElideNone; font.pixelSize: 12 }
-        Words { text: "– " + tile.minus; visible: tile.minus !== ""; color: theme.warning; wrapMode: Text.Wrap; Layout.fillWidth: true; elide: Text.ElideNone; font.pixelSize: 12 }
-        Words { text: tile.values; visible: text !== ""; color: theme.dim; wrapMode: Text.Wrap; Layout.fillWidth: true; elide: Text.ElideNone; font.pixelSize: 12 }
+        Paragraph { text: tile.body; visible: text !== ""; color: theme.body; Layout.fillWidth: true; font.pixelSize: 13 }
+        Paragraph { text: "+ " + tile.plus; visible: tile.plus !== ""; color: theme.good; Layout.fillWidth: true; font.pixelSize: 12 }
+        Paragraph { text: "– " + tile.minus; visible: tile.minus !== ""; color: theme.warning; Layout.fillWidth: true; font.pixelSize: 12 }
+        Paragraph { text: tile.values; visible: text !== ""; color: theme.dim; Layout.fillWidth: true; font.pixelSize: 12 }
         FanCurve {
             visible: tile.curve !== null && tile.curve !== undefined
             mini: true

@@ -57,7 +57,7 @@ ScrollPage {
         Card {
             visible: !!page.info && !page.info.available
             title: "Night Light"
-            Words { text: "Not supported — this isn't a Hyprland session."; color: theme.foreground; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+            Paragraph { text: "Not supported — this isn't a Hyprland session."; color: theme.foreground; Layout.fillWidth: true }
         }
         Card {
             visible: !!page.info && page.info.available === true
@@ -128,10 +128,10 @@ ScrollPage {
                 label: "Night starts at"
                 TimeField { value: page.d.night_time; onEdited: (t) => page.edit("night_time", t) }
             }
-            Words {
+            Paragraph {
                 visible: page.willRestart
                 text: "Applying this briefly restarts hyprsunset — you may see a short flash back to normal colors while it reloads."
-                color: theme.dim; font.pixelSize: 12; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true
+                color: theme.dim; font.pixelSize: 12; Layout.fillWidth: true
             }
             RowLayout {
                 Layout.fillWidth: true

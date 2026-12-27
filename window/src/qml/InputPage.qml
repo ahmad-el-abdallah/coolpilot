@@ -66,7 +66,7 @@ ScrollPage {
         sheetWidth: 520
         onAboutToShow: { page.fileError = ""; pathField.text = "" }
         onOpened: pathField.forceActiveFocus()
-        Words { text: "Type where the file is. Your current input.lua is backed up first."; color: theme.dim; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+        Paragraph { text: "Type where the file is. Your current input.lua is backed up first."; color: theme.dim; Layout.fillWidth: true }
         TextField {
             id: pathField
             Layout.fillWidth: true
@@ -79,7 +79,7 @@ ScrollPage {
             background: Rectangle { radius: 6 * theme.round; color: theme.button; border.color: pathField.activeFocus ? theme.accent : "transparent" }
             onAccepted: page.readFile()
         }
-        Words { visible: page.fileError !== ""; text: page.fileError; color: theme.bad; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+        Paragraph { visible: page.fileError !== ""; text: page.fileError; color: theme.bad; Layout.fillWidth: true }
         RowLayout {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
@@ -91,7 +91,7 @@ ScrollPage {
         id: sure
         title: "Replace your current input.lua?"
         sheetWidth: 480
-        Words { text: "Your current one is backed up automatically."; color: theme.dim; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+        Paragraph { text: "Your current one is backed up automatically."; color: theme.dim; Layout.fillWidth: true }
         RowLayout {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }

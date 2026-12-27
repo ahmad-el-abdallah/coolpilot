@@ -193,9 +193,9 @@ ScrollPage {
             title: "Docker"
             subtitle: page.daemon && page.daemon.running ? "The daemon is up but not answering yet" : "The Docker daemon is not running"
             DaemonBar { daemon: page.daemon; busyKey: page.busyKey; onAction: name => page.daemonAction(name) }
-            Words {
+            Paragraph {
                 text: page.daemon && page.daemon.init ? "Start Docker to manage containers here. If it is not installed, install it from your package manager first." : "No supported init system (systemd/OpenRC) was found."
-                color: theme.dim; font.pixelSize: 12; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true
+                color: theme.dim; font.pixelSize: 12; Layout.fillWidth: true
             }
         }
 

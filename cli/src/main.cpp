@@ -135,11 +135,6 @@ QString modeAlias(const QString &name) {
     return aliases.value(name, name);
 }
 
-QString modeLabel(const QString &mode) {   // MODE_NAMES.get(target, target)
-    return mode == QLatin1String("quiet") || mode == QLatin1String("low-power") || mode == QLatin1String("balanced") || mode == QLatin1String("performance")
-               ? statustext::modeName(mode) : mode;
-}
-
 bool allDigits(const QString &s) {
     if (s.isEmpty()) return false;
     for (const QChar c : s) if (c < QLatin1Char('0') || c > QLatin1Char('9')) return false;
@@ -234,7 +229,7 @@ int run(const QStringList &argvIn) {
         }
         if (target.isEmpty()) throw CliError{QStringLiteral("this laptop has no performance modes")};
         api(QStringLiteral("POST"), QStringLiteral("/api/settings/platform_profile"), QJsonObject{{"value", target}});
-        notify(QStringLiteral("Performance mode: %1").arg(modeLabel(target)));
+        notify(QStringLiteral("Performance mode: %1").arg(statustext::modeName(target)));
         return 0;
     }
 

@@ -80,9 +80,9 @@ ScrollPage {
                         Badge { text: page.st && page.st.on ? "ON" : "OFF"; tone: page.st && page.st.on ? "good" : "" }
                         Badge { text: page.st ? page.st.power_source : ""; tone: "info" }
                     }
-                    Words {
+                    Paragraph {
                         text: "Less heat and less current means less flexing of the board and its solder joints — it helps laptops that freeze or reset under load. Choose below exactly which protections you want."
-                        color: theme.dim; wrapMode: Text.Wrap; Layout.fillWidth: true; elide: Text.ElideNone
+                        color: theme.dim; Layout.fillWidth: true
                     }
                     Rectangle {
                         Layout.fillWidth: true; Layout.preferredHeight: 6; radius: 3 * theme.round; color: theme.button
@@ -240,9 +240,9 @@ ScrollPage {
                     points: page.st ? page.st.fans.presets[page.st.fans.preset] || [] : []
                     currentTemp: page.cpu.temp
                 }
-                Words {
+                Paragraph {
                     text: "+ Cooler, steadier chips under load.   – Louder.   Fine-tune curves on the Fans page (Stability mode's curve wins while it's on)."
-                    color: theme.dim; font.pixelSize: 12; wrapMode: Text.Wrap; Layout.fillWidth: true; elide: Text.ElideNone
+                    color: theme.dim; font.pixelSize: 12; Layout.fillWidth: true
                 }
             }
         }
@@ -256,7 +256,7 @@ ScrollPage {
                         "Default on a section puts that section's factory (first-boot) values back right away and leaves it out of Stability mode. Stability puts it back in.",
                         "It re-applies automatically after sleep and when you plug in or unplug the charger (the firmware changes its limits then).",
                         "Need full power for a game or a big job? Turn it off, keep the laptop still on a desk, and turn it back on afterwards."]
-                delegate: Words { required property string modelData; text: "•  " + modelData; color: theme.body; wrapMode: Text.Wrap; Layout.fillWidth: true; elide: Text.ElideNone; font.pixelSize: 13 }
+                delegate: Paragraph { required property string modelData; text: "•  " + modelData; color: theme.body; Layout.fillWidth: true; font.pixelSize: 13 }
             }
             AppButton { text: "Reset everything to recommended"; enabled: !page.busy; onClicked: page.run("/stability/reset", {}, "Everything reset to recommended") }
         }

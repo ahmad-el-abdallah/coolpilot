@@ -52,7 +52,6 @@ ScrollPage {
         const m = r.machine_checks
         return !m.checked ? "Could not read the kernel log." : m.count === 0 ? "None logged in the last " + r.window_days + " days — the CPU did not report any internal hardware error before the freezes." : m.count + " logged:"
     }
-    function celsius(v) { return v !== null && v !== undefined ? Math.round(v) + "°C" : "—" }
 
     ColumnLayout {
         width: parent.width
@@ -75,7 +74,7 @@ ScrollPage {
                 spacing: 8
                 AppButton { text: "Save as PDF"; primary: true; onClicked: page.savePdf() }
                 AppButton { text: "Download as HTML"; onClicked: page.saveHtml() }
-                Words { text: "Goes into your Downloads folder. Includes your serial number — only share it with the repair center."; color: theme.dim; font.pixelSize: 12; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+                Paragraph { text: "Goes into your Downloads folder. Includes your serial number — only share it with the repair center."; color: theme.dim; font.pixelSize: 12; Layout.fillWidth: true }
             }
         }
 
@@ -138,8 +137,8 @@ ScrollPage {
                 Stat { label: "Last crash"; value: page.s && page.s.last_crash ? Fmt.dateOnly(page.s.last_crash) : "—" }
                 Stat { label: "CPU hardware errors (MCE)"; value: page.r ? String(page.r.machine_checks.checked ? page.r.machine_checks.count : "?") : "" }
             }
-            Words {
-                Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; color: theme.dim; font.pixelSize: 13
+            Paragraph {
+                Layout.fillWidth: true; color: theme.dim; font.pixelSize: 13
                 text: "A “crash” is a session that ended without a normal shutdown: the system log stops abruptly (freeze or spontaneous restart)."
                       + (page.s && page.s.stability_on ? " A low-power, low-temperature “Stability mode” is currently in use as a workaround to reduce the freezes." : "")
             }
@@ -151,13 +150,13 @@ ScrollPage {
                 columns: ["When", "After", "CPU peak", "CPU load", "GPU peak", "Power", ""]
                 widths: [1.3, 0.8, 0.8, 0.8, 0.8, 0.8, 1]
                 rows: page.r ? page.r.crashes.map(c => [Fmt.dateTime(c.end), Fmt.duration(c.minutes)].concat(c.recorded
-                      ? [page.celsius(c.summary.cpu_temp_max), c.summary.cpu_usage_avg !== null && c.summary.cpu_usage_avg !== undefined ? Math.round(c.summary.cpu_usage_avg) + "%" : "—", page.celsius(c.summary.gpu_temp_max), c.summary.ac ? "charger" : "battery"]
+                      ? [Fmt.temp(c.summary.cpu_temp_max), Fmt.pct(c.summary.cpu_usage_avg), Fmt.temp(c.summary.gpu_temp_max), c.summary.ac ? "charger" : "battery"]
                       : ["not recorded (before monitoring)", "", "", ""]).concat([{ text: "Not a fault", link: true }])) : []
                 onLinked: (row) => page.exclude(page.r.crashes[row].boot, true)
             }
-            Words {
+            Paragraph {
                 visible: !!page.s && page.s.excluded > 0
-                Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; color: theme.dim; font.pixelSize: 13
+                Layout.fillWidth: true; color: theme.dim; font.pixelSize: 13
                 text: page.s ? (page.s.excluded === 1 ? "1 other session without a normal shutdown was marked by the owner as an intentional power-off and is not counted."
                                                       : page.s.excluded + " other sessions without a normal shutdown were marked by the owner as intentional power-offs and are not counted.") : ""
             }
@@ -172,15 +171,15 @@ ScrollPage {
                 rows: page.r ? page.r.excluded.map(x => [Fmt.dateTime(x.end), Fmt.duration(x.minutes), { text: "put back", link: true }]) : []
                 onLinked: (row) => page.exclude(page.r.excluded[row].boot, false)
             }
-            Words {
+            Paragraph {
                 visible: !!page.s && page.s.recorded_crashes > 0
-                Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; color: theme.dim; font.pixelSize: 13
+                Layout.fillWidth: true; color: theme.dim; font.pixelSize: 13
                 text: "For recorded crashes the values are from the last two minutes before the freeze (sampled every 2 s and written to disk)."
                       + (page.coolAtCrash ? " In every recorded crash the CPU stayed below 90 °C and the GPU below 87 °C, i.e. the machine was not overheating when it stopped." : "")
             }
 
             Words { text: "CPU hardware errors (machine checks)"; color: theme.foreground; font.weight: Font.DemiBold; font.pixelSize: 15 }
-            Words { Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; color: theme.body; text: page.r ? page.mce() : "" }
+            Paragraph { Layout.fillWidth: true; color: theme.body; text: page.r ? page.mce() : "" }
             Console { visible: !!page.r && page.r.machine_checks.examples.length > 0; text: page.r ? page.r.machine_checks.examples.join("\n") : ""; maxHeight: 160 }
 
             Words { text: "Stress tests performed"; color: theme.foreground; font.weight: Font.DemiBold; font.pixelSize: 15 }

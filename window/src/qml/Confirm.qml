@@ -13,7 +13,7 @@ Sheet {
     signal accepted()
     sheetWidth: 480
 
-    Words { visible: confirm.body !== ""; text: confirm.body; color: theme.body; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+    Paragraph { visible: confirm.body !== ""; text: confirm.body; color: theme.body; Layout.fillWidth: true }
     ColumnLayout { id: more; Layout.fillWidth: true; spacing: 10 }
     RowLayout {
         Layout.fillWidth: true

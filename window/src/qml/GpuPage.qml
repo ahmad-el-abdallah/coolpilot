@@ -46,7 +46,7 @@ ScrollPage {
                 visible: page.g.state === "suspended"
                 spacing: 8
                 Glyph { name: "moon"; color: theme.dim }
-                Words { text: "The GPU is asleep. It wakes automatically when a game or app needs it."; color: theme.dim; wrapMode: Text.Wrap; Layout.fillWidth: true; elide: Text.ElideNone }
+                Paragraph { text: "The GPU is asleep. It wakes automatically when a game or app needs it."; color: theme.dim; Layout.fillWidth: true }
             }
             GridLayout {
                 visible: page.g.state !== "suspended"
@@ -68,9 +68,9 @@ ScrollPage {
         Card {
             visible: !page.dm || !page.dm.available
             title: "Desktop GPU"
-            Words {
+            Paragraph {
                 text: page.dm ? "Desktop GPU switching requires both an integrated GPU and an NVIDIA GPU in an active desktop session." : "Checking GPUs…"
-                color: theme.dim; wrapMode: Text.Wrap; Layout.fillWidth: true; elide: Text.ElideNone
+                color: theme.dim; Layout.fillWidth: true
             }
         }
         Card {
@@ -108,8 +108,8 @@ ScrollPage {
                     Layout.fillWidth: true
                     spacing: 2
                     Words { text: page.modeLabels[modelData.mode]; color: theme.foreground; font.weight: page.dm && page.dm.configured === modelData.mode ? Font.DemiBold : Font.Normal }
-                    Words { text: "+ " + modelData.pros; color: theme.good; font.pixelSize: 12; wrapMode: Text.Wrap; Layout.fillWidth: true; elide: Text.ElideNone }
-                    Words { text: "– " + modelData.cons; color: theme.warning; font.pixelSize: 12; wrapMode: Text.Wrap; Layout.fillWidth: true; elide: Text.ElideNone }
+                    Paragraph { text: "+ " + modelData.pros; color: theme.good; font.pixelSize: 12; Layout.fillWidth: true }
+                    Paragraph { text: "– " + modelData.cons; color: theme.warning; font.pixelSize: 12; Layout.fillWidth: true }
                 }
             }
             Banner {
@@ -136,8 +136,8 @@ ScrollPage {
         id: restart
         title: "Restart Hyprland session?"
         sheetWidth: 520
-        Words {
-            Layout.fillWidth: true; wrapMode: Text.Wrap; color: theme.foreground; elide: Text.ElideNone
+        Paragraph {
+            Layout.fillWidth: true; color: theme.foreground
             text: "This closes all open windows and restarts your Hyprland session so " + (page.dm ? page.nameOf(page.dm.configured) : "") + " becomes active. Save any unsaved work first."
         }
         RowLayout {

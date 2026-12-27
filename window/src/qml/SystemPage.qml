@@ -36,8 +36,8 @@ ScrollPage {
             objectName: "warranty"
             title: "Warranty"
             subtitle: "Stored only on this laptop."
-            Words {
-                Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; color: theme.dim; font.pixelSize: 12
+            Paragraph {
+                Layout.fillWidth: true; color: theme.dim; font.pixelSize: 12
                 text: "Copy the details from ASUS's warranty checker (serial: " + (page.s && page.s.serial ? page.s.serial : "see the sticker under the laptop") + ")."
             }
             AppButton { text: "Open ASUS's warranty checker"; glyph: "external"; flat: true; onClicked: client.openInBrowser(page.checker) }
@@ -58,8 +58,8 @@ ScrollPage {
                         text: page.w ? (page.w.start || "?") + " → " + page.w.end + " (" + (page.daysLeft > 0 ? page.daysLeft + " days left" : "expired") + ")" : ""
                     }
                 }
-                Words { visible: !!page.w && !!page.w.note; text: page.w && page.w.note ? page.w.note : ""; color: theme.dim; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
-                Words { visible: !page.w; text: "No warranty info yet. Look it up with your serial and press “Add”."; color: theme.dim; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+                Paragraph { visible: !!page.w && !!page.w.note; text: page.w && page.w.note ? page.w.note : ""; color: theme.dim; Layout.fillWidth: true }
+                Paragraph { visible: !page.w; text: "No warranty info yet. Look it up with your serial and press “Add”."; color: theme.dim; Layout.fillWidth: true }
                 AppButton { text: page.w ? "Edit" : "Add"; onClicked: { startField.text = page.w && page.w.start ? page.w.start : ""; endField.text = page.w ? page.w.end : ""; territoryField.text = page.w && page.w.territory ? page.w.territory : ""; noteField.text = page.w && page.w.note ? page.w.note : ""; page.editing = true } }
             }
             // changing it

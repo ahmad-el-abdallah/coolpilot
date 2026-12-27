@@ -1,4 +1,5 @@
 .pragma library
+.import "Format.js" as Format
 // What the Stability page says about each protection, and its quick setups
 // (frontend/src/features/power/stabilityContent.ts).
 
@@ -58,14 +59,11 @@ var PRESETS = [
       fans: { enabled: true, preset: "cool" } }
 ]
 
-var MODE_LABELS = { quiet: "Silent", balanced: "Balanced", performance: "Turbo" }
-
 // A setting's value the way the page writes it.
 function formatValue(item, v) {
     const s = item.setting
     if (v === MIN) return item.target !== null && item.target !== undefined ? "lowest allowed (" + formatValue(item, item.target) + ")" : "lowest allowed"
     if (typeof v === "boolean") return v ? "on" : "off"
-    if (s.unit === "MHz") return (Number(v) / 1000).toFixed(2) + " GHz"
-    if (typeof v === "number") return v + (s.unit ? " " + s.unit : "")
-    return MODE_LABELS[String(v)] || String(v).replace(/_/g, " ")
+    if (s.unit === "MHz" || typeof v === "number") return Format.withUnit(v, s.unit)
+    return Format.MODE_LABELS[String(v)] || String(v).replace(/_/g, " ")
 }

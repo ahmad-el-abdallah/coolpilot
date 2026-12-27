@@ -9,14 +9,8 @@ Item {
     width: 600; height: 500
 
     // what the real window gives them
-    QtObject {
-        id: theme
-        readonly property color accent: "#6f6"; readonly property color accentForeground: "#000"; readonly property color background: "#000"
-        readonly property color bad: "#f66"; readonly property color body: "#ccc"; readonly property color button: "#223"; readonly property color buttonHover: "#334"
-        readonly property color dim: "#889"; readonly property color foreground: "#fff"; readonly property color line: "#223"; readonly property color outline: "#334"
-        readonly property color panel: "#112"; readonly property color warning: "#fc6"; readonly property real round: 1
-    }
-    QtObject { id: window; readonly property bool mirrored: false; readonly property bool reducedMotion: true }
+    FakeTheme { id: theme }
+    FakeWindow { id: window }
     readonly property string monoFont: "monospace"
 
     ValueSlider { id: slider; x: 10; y: 10; width: 400; from: 0; to: 100; value: 20; marks: [10, 50] }

@@ -71,7 +71,7 @@ ScrollPage {
             interval: 1000; repeat: true; running: keep.visible
             onTriggered: { keep.left = Math.max(0, keep.left - 1); if (keep.left === 0) monitorsState.refresh() }
         }
-        Words { text: "Going back to the previous settings in " + keep.left + (keep.left === 1 ? " second." : " seconds."); color: theme.foreground; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; Accessible.role: Accessible.StaticText }
+        Paragraph { text: "Going back to the previous settings in " + keep.left + (keep.left === 1 ? " second." : " seconds."); color: theme.foreground; Layout.fillWidth: true; Accessible.role: Accessible.StaticText }
         RowLayout {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
@@ -87,7 +87,7 @@ ScrollPage {
         Card {
             visible: !!page.info && !page.info.available
             title: "Displays"
-            Words { text: "CoolPilot can't arrange displays on this desktop. It works on Hyprland, GNOME, KDE Plasma, Sway and X11 desktops."; color: theme.foreground; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+            Paragraph { text: "CoolPilot can't arrange displays on this desktop. It works on Hyprland, GNOME, KDE Plasma, Sway and X11 desktops."; color: theme.foreground; Layout.fillWidth: true }
         }
         Card {
             visible: !!page.info && page.info.available === true

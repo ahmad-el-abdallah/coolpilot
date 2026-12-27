@@ -9,12 +9,12 @@ ColumnLayout {
     objectName: "found"
     Layout.fillWidth: true
     spacing: 6
-    Words {
+    Paragraph {
         visible: !!found.f && (found.f.total || 0) === 0
         text: "Nothing found by this scan. That does not mean nothing can be recovered: ext4 clears a deleted file's record, and a scan never sees what a different tool left."
-        color: theme.dim; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true
+        color: theme.dim; Layout.fillWidth: true
     }
-    Words { objectName: "found-summary"; visible: !!found.f && (found.f.total || 0) > 0; text: found.f ? Wipe.plural(found.f.total || 0, "deleted file") + ": " + Wipe.foundSummary(found.f) : ""; color: theme.foreground; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+    Paragraph { objectName: "found-summary"; visible: !!found.f && (found.f.total || 0) > 0; text: found.f ? Wipe.plural(found.f.total || 0, "deleted file") + ": " + Wipe.foundSummary(found.f) : ""; color: theme.foreground; Layout.fillWidth: true }
     Repeater {
         model: found.f && found.f.files ? Math.min(200, found.f.files.length) : 0
         delegate: RowLayout {
@@ -35,8 +35,8 @@ ColumnLayout {
         }
     }
     Words { visible: !!found.f && (found.f.truncated || (found.f.files ? found.f.files.length : 0) > 200); text: "There are more than are shown."; color: theme.dim }
-    Words {
+    Paragraph {
         text: "May still be there means its contents read back and nothing marks them as wiped. It is not a promise that they can be restored. Wiped is shown only for space that CoolPilot overwrote itself, which it marks; space overwritten by another tool looks like intact contents here. To wipe a deleted file, wipe the drive's free space. A name and size can stay in the filesystem's own records either way."
-        color: theme.dim; font.pixelSize: 12; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true
+        color: theme.dim; font.pixelSize: 12; Layout.fillWidth: true
     }
 }
