@@ -104,92 +104,100 @@ bool modeOk(const QString &mode) {
 
 QString trimmedPart(const QJsonValue &v) { return v.isString() ? v.toString().trimmed() : QString(); }
 
+// {"1920x1080": [1, 1.25, ...], ...}: the scales each resolution of these modes can have
+QJsonObject scalesBySize(const QStringList &modes) {
+    QJsonObject scales;
+    QList<QPair<int, int>> sizes;
+    for (const QString &x : modes) {
+        const auto p = displayLayout::parseMode(x);
+        if (!sizes.contains({p.width, p.height})) sizes.append({p.width, p.height});
+    }
+    for (const auto &wh : sizes) {
+        QJsonArray list;
+        for (double v : displayLayout::scales(wh.first, wh.second)) list.append(v);
+        scales[QStringLiteral("%1x%2").arg(wh.first).arg(wh.second)] = list;
+    }
+    return scales;
+}
+
+QString labelOf(const Mon &m) {
+    if (displayLayout::isInternal(m["name"].toString())) return QStringLiteral("Laptop screen");
+    QStringList parts;
+    for (const QString &p : {trimmedPart(m["make"]), trimmedPart(m["model"])}) if (!p.isEmpty()) parts.append(p);
+    if (!parts.isEmpty()) return parts.join(QLatin1Char(' '));
+    const QString description = py::truthy(m["description"]) ? py::str(m["description"]) : QString();
+    return description.isEmpty() ? m["name"].toString() : description;
+}
+
+// The modes the backend reported that make sense; a virtual display has none, so the size it shows now is its only one
+QStringList modesOf(const Mon &m) {
+    QStringList modes;
+    for (const QJsonValue &x : m["available_modes"].toArray())
+        if (x.isString() && modeOk(x.toString())) modes.append(x.toString());
+    if (modes.isEmpty() && py::truthy(m["width"])) {
+        const double rate = py::truthy(m["refresh_rate"]) ? m["refresh_rate"].toDouble() : 60.0;
+        modes.append(QStringLiteral("%1x%2@%3Hz").arg(m["width"].toInteger()).arg(m["height"].toInteger()).arg(displays::fixed2(rate)));
+    }
+    return modes;
+}
+
+// What the page needs to know about one monitor, from what the backend reported
+void complete(Mon &m) {
+    m["internal"] = displayLayout::isInternal(m["name"].toString());
+    m["label"] = labelOf(m);
+    m.remove(QStringLiteral("make"));
+    m.remove(QStringLiteral("model"));
+    const QStringList modes = modesOf(m);
+    m["available_modes"] = QJsonArray::fromStringList(modes);
+    std::optional<double> rate;
+    if (m["refresh_rate"].isDouble()) rate = m["refresh_rate"].toDouble();
+    std::optional<QString> mode;
+    if (m["width"].isDouble()) mode = displayLayout::closestMode(modes, static_cast<int>(m["width"].toInteger()), static_cast<int>(m["height"].toInteger()), rate);
+    if (mode) m["mode"] = *mode;
+    else m["mode"] = modes.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(modes.first());
+    if (!m.contains(QStringLiteral("scales"))) m["scales"] = scalesBySize(modes);
+}
+
+// The name of the main display chosen last, on desktops that have none of their own (Hyprland, Sway)
+std::optional<QString> chosenMain() {
+    if (g_pending) {
+        for (const Item &it : g_pending->applied)
+            if (it.primary) return it.name;
+        return std::nullopt;
+    }
+    const QJsonValue main = saved()["main"];
+    return main.isString() ? std::optional<QString>(main.toString()) : std::nullopt;
+}
+
+// Exactly one of the displays that show something of their own is the main one
+void markMain(Mons &monitors) {
+    QList<int> showing;
+    for (int i = 0; i < monitors.size(); ++i)
+        if (!py::truthy(monitors[i]["disabled"]) && !py::truthy(monitors[i]["mirror_of"])) showing.append(i);
+    const bool anyPrimary = std::any_of(showing.begin(), showing.end(), [&](int i) { return py::truthy(monitors[i]["primary"]); });
+    if (!showing.isEmpty() && !anyPrimary) {
+        const auto main = chosenMain();
+        const auto at = std::find_if(showing.begin(), showing.end(), [&](int i) { return main && monitors[i]["name"].toString() == *main; });
+        monitors[at != showing.end() ? *at : showing.first()]["primary"] = true;
+    }
+    for (int i = 0; i < monitors.size(); ++i) monitors[i]["primary"] = py::truthy(monitors[i]["primary"]) && showing.contains(i);
+}
+
 Mons readMonitors(const Backend &backend, const Desktop &s) {
     Mons monitors;
     for (const Mon &m : backend.read(s))
         if (nameOk(py::str(m["name"]))) monitors.append(m);
     std::stable_sort(monitors.begin(), monitors.end(), [](const Mon &a, const Mon &b) {
         const bool ia = displayLayout::isInternal(a["name"].toString()), ib = displayLayout::isInternal(b["name"].toString());
-        if (ia != ib) return ia;   // `not internal` sorts first
+        if (ia != ib) return ia;   // the laptop's own screen first
         return a["name"].toString() < b["name"].toString();
     });
     int number = 0;
     for (Mon &m : monitors) {
         m["number"] = ++number;
-        const bool internal = displayLayout::isInternal(m["name"].toString());
-        m["internal"] = internal;
-        QStringList parts;
-        for (const QString &p : {trimmedPart(m["make"]), trimmedPart(m["model"])}) if (!p.isEmpty()) parts.append(p);
-        m.remove(QStringLiteral("make"));
-        m.remove(QStringLiteral("model"));
-        const QString description = py::truthy(m["description"]) ? py::str(m["description"]) : QString();
-        m["label"] = internal ? QStringLiteral("Laptop screen") : !parts.isEmpty() ? parts.join(QLatin1Char(' ')) : !description.isEmpty() ? description : m["name"].toString();
-        QJsonArray modes;
-        QStringList modeList;
-        for (const QJsonValue &x : m["available_modes"].toArray())
-            if (x.isString() && modeOk(x.toString())) {
-                modes.append(x);
-                modeList.append(x.toString());
-            }
-        const bool hasWidth = py::truthy(m["width"]);
-        if (modeList.isEmpty() && hasWidth) {   // a virtual display
-            const double rate = py::truthy(m["refresh_rate"]) ? m["refresh_rate"].toDouble() : 60.0;
-            const QString mode = QStringLiteral("%1x%2@%3Hz").arg(m["width"].toInteger()).arg(m["height"].toInteger()).arg(displays::fixed2(rate));
-            modes.append(mode);
-            modeList.append(mode);
-        }
-        m["available_modes"] = modes;
-        std::optional<double> rate;
-        if (m["refresh_rate"].isDouble()) rate = m["refresh_rate"].toDouble();
-        std::optional<QString> mode;
-        if (m["width"].isDouble()) mode = displayLayout::closestMode(modeList, static_cast<int>(m["width"].toInteger()), static_cast<int>(m["height"].toInteger()), rate);
-        if (mode) m["mode"] = *mode;
-        else m["mode"] = modeList.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(modeList.first());
-        if (!m.contains(QStringLiteral("scales"))) {
-            QJsonObject scales;
-            QList<QPair<int, int>> sizes;
-            for (const QString &x : modeList) {
-                const auto p = displayLayout::parseMode(x);
-                if (!sizes.contains({p.width, p.height})) sizes.append({p.width, p.height});
-            }
-            for (const auto &wh : sizes) {
-                QJsonArray list;
-                for (double v : displayLayout::scales(wh.first, wh.second)) list.append(v);
-                scales[QStringLiteral("%1x%2").arg(wh.first).arg(wh.second)] = list;
-            }
-            m["scales"] = scales;
-        }
+        complete(m);
     }
-    // Hyprland and Sway have no main display of their own: it is what was chosen last
-    QList<int> showing;
-    for (int i = 0; i < monitors.size(); ++i)
-        if (!py::truthy(monitors[i]["disabled"]) && !py::truthy(monitors[i]["mirror_of"])) showing.append(i);
-    bool anyPrimary = false;
-    for (int i : showing) anyPrimary = anyPrimary || py::truthy(monitors[i]["primary"]);
-    if (!showing.isEmpty() && !anyPrimary) {
-        QString main;
-        bool haveMain = false;
-        if (g_pending) {
-            for (const Item &it : g_pending->applied)
-                if (it.primary) {
-                    main = it.name;
-                    haveMain = true;
-                    break;
-                }
-        } else if (saved().contains(QStringLiteral("main")) && saved()["main"].isString()) {
-            main = saved()["main"].toString();
-            haveMain = true;
-        }
-        int pick = showing.first();
-        if (haveMain)
-            for (int i : showing)
-                if (monitors[i]["name"].toString() == main) {
-                    pick = i;
-                    break;
-                }
-        monitors[pick]["primary"] = true;
-    }
-    for (int i = 0; i < monitors.size(); ++i) monitors[i]["primary"] = py::truthy(monitors[i]["primary"]) && showing.contains(i);
+    markMain(monitors);
     return monitors;
 }
 

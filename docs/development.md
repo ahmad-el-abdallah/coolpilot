@@ -32,7 +32,8 @@ window/build/coolpilot-window --socket /tmp/cp.sock [--page ID]
 
 (without the data folder it would open `/var/lib/coolpilot/blackbox.db`). Without a display, set `OMARCHY_LOOK_SCREENSHOT=out.png`
 (and `OMARCHY_LOOK_SIZE=1280x900`, `QT_QPA_PLATFORM=offscreen`); `OMARCHY_LOOK_TOUR=power,fans` opens pages in turn and
-`OMARCHY_LOOK_TYPE='/fan\n'` types into the window. Set `QT_FORCE_STDERR_LOGGING=1`: under systemd Qt writes its warnings to the journal and a
+`OMARCHY_LOOK_TYPE='/fan\n'` types into the window. The picture is taken after `OMARCHY_LOOK_DELAY_MS` (1800); `OMARCHY_LOOK_OPEN=<url>` opens a
+link halfway there (the tests look at what environment it gets). Set `QT_FORCE_STDERR_LOGGING=1`: under systemd Qt writes its warnings to the journal and a
 broken QML file looks like a blank page. QML types from C++ (`Poller`) need `import CoolPilot` in every file that uses them.
 
 ## Contract tests (`tests/contract/`)

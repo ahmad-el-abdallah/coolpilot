@@ -110,80 +110,78 @@ QPair<int, int> logicalSize(const Item &item, bool scaled) {
     return scaled ? QPair<int, int>{roundHalfEven(w / s), roundHalfEven(h / s)} : QPair<int, int>{w, h};
 }
 
+// Against one of the placed boxes and on top of none
+static bool fits(const Box &box, const Boxes &placed) {
+    bool touching = false;
+    for (const auto &p : placed) {
+        if (collide(box, p.second)) return false;
+        if (touch(box, p.second)) touching = true;
+    }
+    return touching;
+}
+
+static int distanceTo(const Boxes &placed, const Box &box) {
+    int best = std::numeric_limits<int>::max();
+    for (const auto &p : placed) {
+        const auto o = overlap(box, p.second);
+        best = std::min(best, std::max(0, -o.first) + std::max(0, -o.second));
+    }
+    return best;
+}
+
+// Which box to place next: one that already fits, else the nearest (the first of equals)
+static int nextToPlace(const Boxes &rest, const Boxes &placed) {
+    for (int i = 0; i < rest.size(); ++i)
+        if (fits(rest[i].second, placed)) return i;
+    int pick = -1, bestDistance = std::numeric_limits<int>::max();
+    for (int i = 0; i < rest.size(); ++i) {
+        const int d = distanceTo(placed, rest[i].second);
+        if (d < bestDistance) {
+            bestDistance = d;
+            pick = i;
+        }
+    }
+    return pick;
+}
+
+// Moves the box to the nearest place beside the placed ones where it is on top of none
+static void moveBeside(Box &box, const Boxes &placed) {
+    std::optional<QPair<int, int>> bestSpot;
+    long long bestDistance = std::numeric_limits<long long>::max();
+    for (const auto &p : placed)
+        for (const auto &s : beside(box, p.second)) {
+            const bool taken = std::any_of(placed.begin(), placed.end(), [&](const auto &q) { return collide({s.first, s.second, box[2], box[3]}, q.second); });
+            if (taken) continue;
+            const long long dx = s.first - box[0], dy = s.second - box[1];
+            const long long d = dx * dx + dy * dy;
+            if (!bestSpot || d < bestDistance) {
+                bestDistance = d;
+                bestSpot = s;
+            }
+        }
+    if (!bestSpot) throw LayoutError{QStringLiteral("min() iterable argument is empty")};
+    box[0] = bestSpot->first;
+    box[1] = bestSpot->second;
+}
+
 Boxes settle(const Boxes &boxes, const QString &anchor) {
     Boxes placed;
     Boxes rest;
     for (const auto &b : boxes) (b.first == anchor ? placed : rest).append(b);
     if (placed.isEmpty()) throw LayoutError{QStringLiteral("'%1'").arg(anchor)};   // Python: KeyError
-    auto fits = [&](const Box &b) {
-        bool touching = false;
-        for (const auto &p : placed) {
-            if (collide(b, p.second)) return false;
-            if (touch(b, p.second)) touching = true;
-        }
-        return touching;
-    };
-    auto distance = [&](const Box &b) {
-        int best = std::numeric_limits<int>::max();
-        for (const auto &p : placed) {
-            const auto o = overlap(b, p.second);
-            best = std::min(best, std::max(0, -o.first) + std::max(0, -o.second));
-        }
-        return best;
-    };
     while (!rest.isEmpty()) {
-        int pick = -1;
-        for (int i = 0; i < rest.size() && pick < 0; ++i)
-            if (fits(rest[i].second)) pick = i;
-        if (pick < 0) {
-            int bestDistance = std::numeric_limits<int>::max();
-            for (int i = 0; i < rest.size(); ++i) {
-                const int d = distance(rest[i].second);
-                if (d < bestDistance) {   // the first of equals
-                    bestDistance = d;
-                    pick = i;
-                }
-            }
-        }
-        const QString name = rest[pick].first;
-        Box box = rest[pick].second;
-        rest.removeAt(pick);
-        if (!fits(box)) {
-            const Box *onTop = nullptr;
-            for (const auto &p : placed) {
+        auto [name, box] = rest.takeAt(nextToPlace(rest, placed));
+        if (!fits(box, placed)) {
+            // mostly on top of another, e.g. it was a mirror until now: to the right of it, not wherever is nearest
+            const auto under = std::find_if(placed.begin(), placed.end(), [&box = box](const auto &p) {
                 const auto o = overlap(box, p.second);
-                if (collide(box, p.second) && 2 * o.first * o.second > box[2] * box[3]) {
-                    onTop = &p.second;
-                    break;
-                }
+                return collide(box, p.second) && 2 * o.first * o.second > box[2] * box[3];
+            });
+            if (under != placed.end()) {
+                box[0] = under->second[0] + under->second[2];
+                box[1] = under->second[1];
             }
-            if (onTop) {   // e.g. it was a mirror until now: to the right, not wherever is nearest
-                box[0] = (*onTop)[0] + (*onTop)[2];
-                box[1] = (*onTop)[1];
-            }
-            QList<QPair<int, int>> spots;
-            for (const auto &p : placed)
-                for (const auto &s : beside(box, p.second)) {
-                    bool free = true;
-                    for (const auto &q : placed)
-                        if (collide({s.first, s.second, box[2], box[3]}, q.second)) free = false;
-                    if (free) spots.append(s);
-                }
-            if (!fits(box)) {
-                if (spots.isEmpty()) throw LayoutError{QStringLiteral("min() iterable argument is empty")};
-                long long bestDistance = std::numeric_limits<long long>::max();
-                QPair<int, int> bestSpot = spots.first();
-                for (const auto &s : spots) {
-                    const long long dx = s.first - box[0], dy = s.second - box[1];
-                    const long long d = dx * dx + dy * dy;
-                    if (d < bestDistance) {
-                        bestDistance = d;
-                        bestSpot = s;
-                    }
-                }
-                box[0] = bestSpot.first;
-                box[1] = bestSpot.second;
-            }
+            if (!fits(box, placed)) moveBeside(box, placed);
         }
         placed.append({name, box});
     }
