@@ -1,4 +1,4 @@
-"""The black box's file is the stored format: the Python service has to be able to read what the C++ service wrote (and the other way round),
+"""The black box's file is the stored format: another version of the service has to be able to read what this one wrote (and the other way round),
 so the tables, their columns and the clean-shutdown marker are part of the contract. Each test has its own data folder."""
 import json
 import os
@@ -8,7 +8,6 @@ import time
 
 import pytest
 
-import faketree
 
 GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden", "blackbox_schema.json")
 NOW_BOOT = "11111111222233334444555555555555"

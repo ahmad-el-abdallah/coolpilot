@@ -4,7 +4,6 @@ import "Format.js" as Fmt
 import "Stability.js" as Stab
 
 // One protection of Stability mode: whether it is included, what it does, and its value
-// (frontend/src/features/power/StabilityItemRow.tsx).
 Item {
     id: row
     property var item
@@ -17,7 +16,6 @@ Item {
     readonly property var setting: item.setting
     readonly property bool excluded: !item.enabled
     readonly property bool isMin: item.value === Stab.MIN
-    function unitFormat() { return setting.unit === "MHz" ? v => (v / 1000).toFixed(2) + " GHz" : v => v + (setting.unit ? " " + setting.unit : "") }
 
     objectName: "stab-" + item.key
     Layout.fillWidth: true
@@ -60,15 +58,14 @@ Item {
                 Badge { visible: row.on && row.item.status === "off"; text: "not managed" }
                 Badge { visible: row.on && row.item.enabled && !!row.item.note; text: row.item.note || ""; tone: "info" }
             }
-            Words { text: "+ " + row.info.helps; color: theme.good; font.pixelSize: 12; wrapMode: Text.Wrap; Layout.fillWidth: true; elide: Text.ElideNone }
-            Words { text: "– " + row.info.costs; color: theme.warning; font.pixelSize: 12; wrapMode: Text.Wrap; Layout.fillWidth: true; elide: Text.ElideNone }
+            Paragraph { text: "+ " + row.info.helps; color: theme.good; font.pixelSize: 12; Layout.fillWidth: true }
+            Paragraph { text: "– " + row.info.costs; color: theme.warning; font.pixelSize: 12; Layout.fillWidth: true }
             Flow {
                 Layout.fillWidth: true
                 spacing: 6
-                Words {
+                Paragraph {
                     color: theme.dim; font.pixelSize: 12
                     width: Math.min(implicitWidth, parent.width)
-                    wrapMode: Text.Wrap; elide: Text.ElideNone
                     text: (row.setting.default !== undefined ? "Factory: " + Stab.formatValue(row.item, row.setting.default) + " · " : "")
                           + "Recommended: " + Stab.formatValue(row.item, row.item.recommended)
                           + (row.on && row.item.restore !== null && row.item.restore !== undefined ? " · turning Stability off restores " + Stab.formatValue(row.item, row.item.restore) : "")
@@ -113,16 +110,16 @@ Item {
                     text: "Lowest allowed"
                     onClicked: row.patch({ value: on ? (typeof row.item.target === "number" ? row.item.target : row.setting.min) : Stab.MIN }, null)
                 }
-                Words {
-                    text: "Lowest allowed" + (row.isMin && row.item.target !== null && row.item.target !== undefined ? " (" + row.unitFormat()(Number(row.item.target)) + " now)" : "")
-                    color: theme.body; font.pixelSize: 13; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone
+                Paragraph {
+                    text: "Lowest allowed" + (row.isMin && row.item.target !== null && row.item.target !== undefined ? " (" + Fmt.withUnit(Number(row.item.target), row.setting.unit) + " now)" : "")
+                    color: theme.body; font.pixelSize: 13; Layout.fillWidth: true
                 }
             }
             RowLayout {
                 visible: row.setting.available && row.setting.kind === "int" && !!row.setting.locked
                 spacing: 8
                 Glyph { name: "lock"; color: theme.dim }
-                Words { text: "Fixed at " + (row.setting.kind === "int" ? row.unitFormat()(Number(row.setting.value)) : "") + " by firmware right now"; color: theme.dim; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+                Paragraph { text: "Fixed at " + (row.setting.kind === "int" ? Fmt.withUnit(Number(row.setting.value), row.setting.unit) : "") + " by firmware right now"; color: theme.dim; Layout.fillWidth: true }
             }
             ValueSlider {
                 id: slider
@@ -132,7 +129,7 @@ Item {
                 to: row.setting.max !== undefined ? row.setting.max : 100
                 value: row.isMin || typeof row.item.value !== "number" ? from : Math.min(Math.max(row.item.value, from), to)
                 stepSize: row.setting.unit === "MHz" ? 100 : 1
-                format: row.unitFormat()
+                format: v => Fmt.withUnit(v, row.setting.unit)
                 marks: row.item.key === "cpu_max_mhz" ? [2000, 2500, 3000, 3500].filter(m => m >= from && m <= to) : row.item.key === "charge_limit" ? [60, 80, 100] : []
                 onCommitted: (v) => row.patch({ value: v }, ok => { if (ok) slider.settled(); else slider.snapBack() })
             }

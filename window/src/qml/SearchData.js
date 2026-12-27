@@ -1,5 +1,5 @@
 .pragma library
-// What Ctrl+K finds besides the pages and the laptop's settings (frontend/src/app/searchItems.ts).
+// What Ctrl+K finds besides the pages and the laptop's settings.
 // `page`: where it goes (and `anchor`, the part of the page to scroll to); `action`: what it does
 // on the laptop right away, and `done` what it says afterwards.
 

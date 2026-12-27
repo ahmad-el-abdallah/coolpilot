@@ -26,7 +26,6 @@ Rectangle {
         open = !open
     }
     function deg(v) { return Math.round(v) + "°" }
-    function celsius(v) { return v !== null && v !== undefined ? Math.round(v) + "°C" : "—" }
 
     Layout.fillWidth: true
     implicitHeight: inner.implicitHeight + 24
@@ -52,8 +51,8 @@ Rectangle {
             visible: card.c.recorded
             Layout.fillWidth: true
             spacing: 8
-            Chip { label: "CPU peak"; value: card.celsius(card.s.cpu_temp_max); tone: (card.s.cpu_temp_max || 0) >= 90 ? "bad" : (card.s.cpu_temp_max || 0) >= 80 ? "warn" : "" }
-            Chip { label: "CPU load"; value: card.s.cpu_usage_avg !== null && card.s.cpu_usage_avg !== undefined ? Math.round(card.s.cpu_usage_avg) + "%" : "—" }
+            Chip { label: "CPU peak"; value: Fmt.temp(card.s.cpu_temp_max); tone: (card.s.cpu_temp_max || 0) >= 90 ? "bad" : (card.s.cpu_temp_max || 0) >= 80 ? "warn" : "" }
+            Chip { label: "CPU load"; value: Fmt.pct(card.s.cpu_usage_avg) }
             Chip { label: "GPU peak"; value: card.s.gpu_temp_max !== null && card.s.gpu_temp_max !== undefined ? Math.round(card.s.gpu_temp_max) + "°C" : card.s.gpu_state === "suspended" ? "asleep" : "—" }
             Chip { label: "Power"; value: card.s.ac ? "charger" : "battery" }
             Chip { label: "Mode"; value: (card.s.profile || "?") + (card.s.stability ? " + Stability" : "") }

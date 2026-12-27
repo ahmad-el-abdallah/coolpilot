@@ -1,6 +1,6 @@
 .pragma library
 
-// The arithmetic and wording of the Docker page (frontend/src/features/docker/containerApps.ts, containerStatus.ts, formatBytes.ts).
+// The arithmetic and wording of the Docker page.
 
 var STATUS_TONE = { running: "good", restarting: "warn", paused: "info", exited: "bad", dead: "bad", created: "info" }
 var ACTION_DONE = { start: "started", stop: "stopped", restart: "restarted", pause: "paused", unpause: "resumed", kill: "killed", remove: "removed" }

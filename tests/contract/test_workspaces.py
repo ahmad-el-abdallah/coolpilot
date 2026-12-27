@@ -1,7 +1,6 @@
 """Workspaces (Hyprland only): ten fixed slots, switching and moving windows with `hyprctl dispatch`."""
 import json
 
-import faketree
 from faketree import add_session, fake_script, tool_calls
 
 WORKSPACES = [{"id": 1, "name": "1", "monitor": "HDMI-A-1"}, {"id": 2, "name": "2", "monitor": "eDP-1"}]

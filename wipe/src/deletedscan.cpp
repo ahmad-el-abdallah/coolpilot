@@ -1,5 +1,8 @@
 #include "deletedscan.h"
 
+#include "freespace.h"
+#include "noise.h"
+
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QProcess>
@@ -7,15 +10,12 @@
 
 #include <sys/stat.h>
 
-#include "freespace.h"
-#include "noise.h"
-
 namespace {
 
 // Runs a tool and reads at most `limit` bytes of its output (0 for all of it), then stops it.
 // Nothing is sent to it, and it is given no shell.
-bool run(const QString &program, const QStringList &arguments, qint64 limit, int seconds, const std::atomic_bool *cancel,
-         QByteArray *out, QString *error) {
+bool run(const QString &program, const QStringList &arguments, qint64 limit, int seconds,
+         const std::atomic_bool *cancel, QByteArray *out, QString *error) {
     QProcess process;
     process.setProcessChannelMode(QProcess::SeparateChannels);
     process.start(program, arguments, QIODevice::ReadOnly);
@@ -36,12 +36,10 @@ bool run(const QString &program, const QStringList &arguments, qint64 limit, int
         }
     }
     out->append(process.readAllStandardOutput());
-    if (limit)
-        out->truncate(int(limit));
+    if (limit) out->truncate(int(limit));
     if (!limit && process.exitStatus() == QProcess::NormalExit && process.exitCode() != 0) {
         *error = QString::fromUtf8(process.readAllStandardError()).trimmed().split('\n').value(0);
-        if (error->isEmpty())
-            *error = QObject::tr("%1 failed").arg(program);
+        if (error->isEmpty()) *error = QObject::tr("%1 failed").arg(program);
         return false;
     }
     return true;
@@ -60,18 +58,20 @@ QString DeletedFile::stateId(State state) {
     return "unreadable";
 }
 
-DeletedScanResult scanDeleted(const QByteArray &image, const DeletedScanOptions &options, const std::atomic_bool *cancel) {
+DeletedScanResult scanDeleted(const QByteArray &image, const DeletedScanOptions &options,
+                              const std::atomic_bool *cancel) {
     DeletedScanResult result;
     // A path the user can read: a file or a drive. Never relative, so it can't read as an option.
-    struct stat info {};
-    if (!image.startsWith('/') || stat(image.constData(), &info) != 0 || !(S_ISREG(info.st_mode) || S_ISBLK(info.st_mode))) {
+    struct stat info{};
+    if (!image.startsWith('/') || stat(image.constData(), &info) != 0 ||
+        !(S_ISREG(info.st_mode) || S_ISBLK(info.st_mode))) {
         result.error = QObject::tr("That isn't a disk image or a drive.");
         return result;
     }
     // -d: deleted names only; -r: into folders; -p: full paths; -m /: one line per file, with the size.
     QByteArray listing;
-    if (!run(options.fls, {"-r", "-d", "-p", "-m", "/", QString::fromLocal8Bit(image)}, 0, options.timeoutSeconds, cancel, &listing,
-             &result.error)) {
+    if (!run(options.fls, {"-r", "-d", "-p", "-m", "/", QString::fromLocal8Bit(image)}, 0, options.timeoutSeconds,
+             cancel, &listing, &result.error)) {
         if (result.error.contains("Cannot determine file system type") || result.error.contains("file system"))
             result.error += QObject::tr(". Scan a filesystem on its own, not a whole disk with partitions.");
         return result;
@@ -80,13 +80,13 @@ DeletedScanResult scanDeleted(const QByteArray &image, const DeletedScanOptions 
     for (const QByteArray &line : listing.split('\n')) {
         // md5|name|inode|mode|uid|gid|size|atime|mtime|ctime|crtime
         const QList<QByteArray> fields = line.split('|');
-        if (fields.size() < 11)
-            continue;
+        if (fields.size() < 11) continue;
         const QByteArray name = fields[1], inode = fields[2], mode = fields[3];
         const qint64 size = fields[6].toLongLong();
         // A file with contents (not a folder, not a name with nothing behind it), not the temporary
         // files of a wipe of free space, and not a reused entry.
-        if (!mode.contains("/r") || size <= 0 || name.contains("realloc") || name.contains(leftoverPrefix) || !inodeForm.match(inode).hasMatch())
+        if (!mode.contains("/r") || size <= 0 || name.contains("realloc") || name.contains(leftoverPrefix) ||
+            !inodeForm.match(inode).hasMatch())
             continue;
         ++result.total;
         if (result.files.size() >= options.limit) {
@@ -95,27 +95,24 @@ DeletedScanResult scanDeleted(const QByteArray &image, const DeletedScanOptions 
         }
         DeletedFile file;
         file.name = QString::fromUtf8(name);
-        if (file.name.endsWith(" (deleted)"))
-            file.name.chop(10);
+        if (file.name.endsWith(" (deleted)")) file.name.chop(10);
         file.inode = inode;
         file.size = size;
         QByteArray head;
         QString ignored;
-        if (cancel && *cancel)
-            break;
-        run(options.icat, {"-r", QString::fromLocal8Bit(image), QString::fromLatin1(inode)}, qMin(size, options.look), 60, cancel, &head,
-            &ignored);
+        if (cancel && *cancel) break;
+        run(options.icat, {"-r", QString::fromLocal8Bit(image), QString::fromLatin1(inode)}, qMin(size, options.look),
+            60, cancel, &head, &ignored);
         // Tags sit at every 4 KiB of the file, so the blocks to look at are known.
         qint64 blocks = 0, tagged = 0;
-        for (qint64 at = 0; at + wipeTagSize <= head.size(); at += wipeTagBlock) {
+        for (qint64 at = 0; at + WIPE_TAG_SIZE <= head.size(); at += WIPE_TAG_BLOCK) {
             ++blocks;
-            if (hasWipeTag(head.constData() + at))
-                ++tagged;
+            if (hasWipeTag(head.constData() + at)) ++tagged;
         }
         const bool anything = head.size() > 0 && head.count('\0') != head.size();
         if (!anything)
             file.state = DeletedFile::State::Unreadable;
-        else if (head.size() < wipeTagSize)
+        else if (head.size() < WIPE_TAG_SIZE)
             file.state = DeletedFile::State::Unknown; // too small to carry a tag, so a wipe can't be told apart
         else if (blocks && tagged == blocks)
             file.state = DeletedFile::State::Wiped;

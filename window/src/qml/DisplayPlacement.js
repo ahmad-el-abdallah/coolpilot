@@ -1,7 +1,6 @@
 .pragma library
-// Where a dragged display may land, and what each display looks like on the desk
-// (frontend/src/features/devices/displayPlacement.ts and DisplaysPage.tsx). The service checks the whole
-// arrangement again (desktop/display_layout.py); this keeps what you see while dragging true to it.
+// Where a dragged display may land, and what each display looks like on the desk. The service checks the
+// whole arrangement again (service/src/displays/displaylayout.*); this keeps what you see while dragging true to it.
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(v, hi)) }
 function collide(a, b) { return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height }

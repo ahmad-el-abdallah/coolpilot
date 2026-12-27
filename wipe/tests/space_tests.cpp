@@ -2,6 +2,8 @@
 // namespace. Nothing here can reach a real drive: the namespace has its own
 // mounts, and goes away with the process.
 
+#include "freespace.h"
+
 #include <QDir>
 #include <QFile>
 #include <QSet>
@@ -15,17 +17,16 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
-#include "freespace.h"
-
 namespace {
 
 bool write(const QString &path, const QByteArray &contents) {
     QFile file(path);
-    return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
+    return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) &&
+           file.write(contents) == contents.size();
 }
 
 qint64 freeBytes(const QString &path) {
-    struct statvfs volume {};
+    struct statvfs volume{};
     return statvfs(qPrintable(path), &volume) == 0 ? qint64(volume.f_bavail) * qint64(volume.f_frsize) : -1;
 }
 
@@ -35,15 +36,16 @@ struct SmallDrive {
     bool mounted = false;
 
     explicit SmallDrive(int megabytes) {
-        mounted = dir.isValid()
-                  && mount("tmpfs", qPrintable(dir.path()), "tmpfs", 0, qPrintable(QString("size=%1m").arg(megabytes))) == 0;
+        mounted = dir.isValid() && mount("tmpfs", qPrintable(dir.path()), "tmpfs", 0,
+                                         qPrintable(QString("size=%1m").arg(megabytes))) == 0;
     }
     ~SmallDrive() {
-        if (mounted)
-            umount2(qPrintable(dir.path()), MNT_DETACH);
+        if (mounted) umount2(qPrintable(dir.path()), MNT_DETACH);
     }
     QByteArray path() const { return dir.path().toUtf8(); }
-    QStringList entries() const { return QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot); }
+    QStringList entries() const {
+        return QDir(dir.path()).entryList(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
+    }
 };
 
 FreeSpaceOptions on(const SmallDrive &drive) {
@@ -78,7 +80,8 @@ private slots:
         QVERIFY(result.cleaned);
         QVERIFY(result.leftover.isEmpty());
         // All of it, to the last page.
-        QVERIFY2(result.written >= before - 8192 && result.written <= before, qPrintable(QString::number(result.written)));
+        QVERIFY2(result.written >= before - 8192 && result.written <= before,
+                 qPrintable(QString::number(result.written)));
         QCOMPARE(reported, result.written);
         QCOMPARE(freeBytes(drive.dir.path()), before);
         QCOMPARE(drive.entries(), QStringList{"mine"});
@@ -140,8 +143,7 @@ private slots:
         int writes = 0;
         FreeSpaceOptions options = on(drive);
         options.write = [&](int fd, const void *data, size_t size, off_t at) {
-            if (++writes == 3)
-                wiper->stop();
+            if (++writes == 3) wiper->stop();
             return pwrite(fd, data, size, at);
         };
         FreeSpaceWiper engine(options);
@@ -292,8 +294,7 @@ int main(int argc, char *argv[]) {
     if (!qEnvironmentVariableIsSet("OMO_TEST_NAMESPACE")) {
         setenv("OMO_TEST_NAMESPACE", "1", 1);
         QVector<char *> arguments{const_cast<char *>("unshare"), const_cast<char *>("-Urm"), argv[0]};
-        for (int i = 1; i < argc; ++i)
-            arguments << argv[i];
+        for (int i = 1; i < argc; ++i) arguments << argv[i];
         arguments << nullptr;
         execvp("unshare", arguments.data());
         perror("unshare");

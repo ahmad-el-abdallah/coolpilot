@@ -1,5 +1,14 @@
 #include "worker.h"
 
+#include "deletedscan.h"
+#include "driveinfo.h"
+#include "freespace.h"
+#include "inhibitor.h"
+#include "itemjson.h"
+#include "scanner.h"
+#include "trash.h"
+#include "wiper.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -15,54 +24,24 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <cstdio>
 #include <csignal>
+#include <cstdio>
 #include <cstring>
-#include <thread>
 #include <iostream>
 #include <memory>
 #include <string>
 #include <sys/statvfs.h>
+#include <thread>
 #include <unistd.h>
-
-#include "deletedscan.h"
-#include "driveinfo.h"
-#include "freespace.h"
-#include "inhibitor.h"
-#include "scanner.h"
-#include "trash.h"
-#include "wiper.h"
 
 namespace {
 
-QString text(const QByteArray &bytes) {
-    return QString::fromUtf8(bytes);
-}
-
-QString mediaId(Media media) {
-    switch (media) {
-    case Media::Hdd: return "hdd";
-    case Media::Ssd: return "ssd";
-    case Media::Flash: return "flash";
-    case Media::Memory: return "memory";
-    case Media::Unknown: break;
-    }
-    return "unknown";
-}
-
-QString typeId(Node::Type type) {
-    switch (type) {
-    case Node::Type::File: return "file";
-    case Node::Type::Folder: return "folder";
-    case Node::Type::Link: return "link";
-    case Node::Type::Special: break;
-    }
-    return "special";
-}
+QString text(const QByteArray &bytes) { return QString::fromUtf8(bytes); }
 
 QJsonObject driveJson(const DriveInfo &drive) {
-    return {{"mountPoint", text(drive.mountPoint)}, {"filesystem", drive.fsType},      {"media", mediaId(drive.media)},
-            {"usb", drive.usb},                      {"encrypted", drive.encrypted}, {"trim", drive.canTrim}};
+    return {{"mountPoint", text(drive.mountPoint)}, {"filesystem", drive.fsType},
+            {"media", mediaId(drive.media)},        {"usb", drive.usb},
+            {"encrypted", drive.encrypted},         {"trim", drive.canTrim}};
 }
 
 // Where inside the item a path is, so no line begins with the whole path again.
@@ -78,30 +57,18 @@ QJsonObject itemJson(int id, const ScanItem &item) {
                        {"reason", Texts::reasonId(item.verdict.reason)},
                        {"detail", Texts::reason(item.verdict.reason)},
                        {"blocked", item.blocked()}};
-    if (!item.drive.mountPoint.isEmpty())
-        object["drive"] = driveJson(item.drive);
-    if (item.blocked())
-        return object;
+    if (!item.drive.mountPoint.isEmpty()) object["drive"] = driveJson(item.drive);
+    if (item.blocked()) return object;
     QJsonArray kept, hidden;
     for (int i = 0; i < item.skippedPaths.size() && i < 5; ++i)
         kept << QJsonObject{{"path", inside(item.path, item.skippedPaths[i].first)},
                             {"detail", Texts::reason(item.skippedPaths[i].second)}};
     for (const QByteArray &path : item.hiddenPaths)
-        if (path != item.path)
-            hidden << inside(item.path, path);
-    object["type"] = typeId(item.root.type);
-    object["bytes"] = item.bytes;
-    object["files"] = item.files;
-    object["folders"] = item.folders;
-    object["hidden"] = item.hidden;
+        if (path != item.path) hidden << inside(item.path, path);
+    addContents(object, item);
     object["hiddenPaths"] = hidden;
-    object["links"] = item.links;
-    object["readOnly"] = item.readOnly;
-    object["otherNames"] = item.namesElsewhere;
     // Whether those other names keep the contents, as on a drive that can't overwrite.
     object["otherNamesKeepContents"] = item.drive.kind == FsKind::Network || item.drive.kind == FsKind::Unknown;
-    object["openIn"] = QJsonArray::fromStringList(item.openIn);
-    object["keptCount"] = item.skipped;
     object["kept"] = kept;
     return object;
 }
@@ -139,8 +106,7 @@ bool btrfsMetadataLow(const QByteArray &source) {
     const QString device = QFileInfo(QFile::decodeName(source)).canonicalFilePath();
     const QString name = QFileInfo(device).fileName();
     for (const QFileInfo &filesystem : QDir("/sys/fs/btrfs").entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        if (!QFileInfo::exists(filesystem.filePath() + "/devices/" + name))
-            continue;
+        if (!QFileInfo::exists(filesystem.filePath() + "/devices/" + name)) continue;
         auto number = [&](const QString &file) {
             QFile in(filesystem.filePath() + "/allocation/metadata/" + file);
             return in.open(QIODevice::ReadOnly) ? in.readAll().trimmed().toLongLong() : -1LL;
@@ -149,6 +115,10 @@ bool btrfsMetadataLow(const QByteArray &source) {
         return total >= 0 && used >= 0 && total - used < (32 << 20);
     }
     return false;
+}
+
+bool isLocalWritable(const DriveInfo &drive) {
+    return (drive.kind == FsKind::InPlace || drive.kind == FsKind::CopyOnWrite) && !drive.readOnly;
 }
 
 struct DriveEntry {
@@ -166,9 +136,7 @@ QVector<DriveEntry> realDrives() {
     QVector<DriveEntry> entries;
     QSet<QByteArray> seen;
     for (const DriveInfo &drive : probe.all()) {
-        if ((drive.kind != FsKind::InPlace && drive.kind != FsKind::CopyOnWrite) || drive.readOnly
-            || !drive.source.startsWith("/dev/") || seen.contains(drive.source))
-            continue;
+        if (!isLocalWritable(drive) || !drive.source.startsWith("/dev/") || seen.contains(drive.source)) continue;
         // Free space belongs to a filesystem, however many places it is mounted at, so
         // the first folder of it the user can write in does for all of them.
         QByteArray folder;
@@ -176,11 +144,9 @@ QVector<DriveEntry> realDrives() {
             folder = drive.mountPoint;
         else if (mine.mountId == drive.mountId && access(home.constData(), W_OK | X_OK) == 0)
             folder = home;
-        if (folder.isEmpty())
-            continue;
-        struct statvfs volume {};
-        if (statvfs(folder.constData(), &volume) != 0)
-            continue;
+        if (folder.isEmpty()) continue;
+        struct statvfs volume{};
+        if (statvfs(folder.constData(), &volume) != 0) continue;
         seen.insert(drive.source);
         DriveEntry entry;
         entry.folder = folder;
@@ -191,7 +157,8 @@ QVector<DriveEntry> realDrives() {
         entries << entry;
     }
     // What the desktop runs from comes last: it is the one that needs care.
-    std::stable_sort(entries.begin(), entries.end(), [](const DriveEntry &a, const DriveEntry &b) { return !a.system && b.system; });
+    std::stable_sort(entries.begin(), entries.end(),
+                     [](const DriveEntry &a, const DriveEntry &b) { return !a.system && b.system; });
     return entries;
 }
 
@@ -215,28 +182,24 @@ QByteArrayList trashTops() {
     // the real ones. CoolPilot's service starts the helper with a fixed environment and never sets this.
     if (qEnvironmentVariableIsSet("COOLPILOT_WIPE_TRASH_TOPS")) {
         for (const QByteArray &top : qgetenv("COOLPILOT_WIPE_TRASH_TOPS").split(':'))
-            if (top.startsWith('/'))
-                tops << top;
+            if (top.startsWith('/')) tops << top;
         return tops;
     }
     for (const DriveInfo &drive : DriveProbe().all())
-        if ((drive.kind == FsKind::InPlace || drive.kind == FsKind::CopyOnWrite) && !drive.readOnly
-            && drive.source.startsWith("/dev/") && !tops.contains(drive.mountPoint))
+        if (isLocalWritable(drive) && drive.source.startsWith("/dev/") && !tops.contains(drive.mountPoint))
             tops << drive.mountPoint;
     return tops;
 }
 
 QJsonObject trashJson(const TrashItem &item) {
-    return {{"path", text(item.path)},   {"name", item.name},   {"origin", item.origin}, {"deleted", item.deleted},
-            {"where", item.where},       {"kind", item.kind},   {"type", item.type},     {"bytes", item.bytes}};
+    return {{"path", text(item.path)}, {"name", item.name}, {"origin", item.origin}, {"deleted", item.deleted},
+            {"where", item.where},     {"kind", item.kind}, {"type", item.type},     {"bytes", item.bytes}};
 }
 
 // Set by SIGTERM or SIGINT, as when the service restarts. A watcher thread acts on it,
 // since a signal handler can't take locks.
 std::atomic_bool terminated{false};
-extern "C" void onTerminate(int) {
-    terminated = true;
-}
+extern "C" void onTerminate(int) { terminated = true; }
 
 class Worker {
 public:
@@ -248,26 +211,21 @@ public:
 
     int run() {
         {
-            QJsonObject hello{{"event", "hello"}, {"version", 1}, {"home", QDir::homePath()}, {"systemReserve", systemReserve}};
+            QJsonObject hello{
+                {"event", "hello"}, {"version", 1}, {"home", QDir::homePath()}, {"systemReserve", SYSTEM_RESERVE}};
             emitEvent(hello);
         }
         signal(SIGTERM, onTerminate);
         signal(SIGINT, onTerminate);
         std::thread([this] {
-            while (!terminated)
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            while (!terminated) std::this_thread::sleep_for(std::chrono::milliseconds(100));
             // Whatever runs stops at the next safe place and cleans up first.
-            stop();
-            *m_cancel = true;
-            m_scans.waitForDone();
-            m_jobs.waitForDone();
-            m_finds.waitForDone();
+            finishUp();
             _exit(0);
         }).detach();
         std::string line;
         while (std::getline(std::cin, line)) {
-            if (line.empty())
-                continue;
+            if (line.empty()) continue;
             QJsonParseError error;
             const QJsonObject command = QJsonDocument::fromJson(QByteArray::fromStdString(line), &error).object();
             if (error.error != QJsonParseError::NoError || command.isEmpty()) {
@@ -277,11 +235,7 @@ public:
             handle(command);
         }
         // The page's side is gone: stop whatever runs, cleaning up first.
-        stop();
-        *m_cancel = true;
-        m_scans.waitForDone();
-        m_jobs.waitForDone();
-        m_finds.waitForDone();
+        finishUp();
         return 0;
     }
 
@@ -295,6 +249,14 @@ private:
         bool hasRecord = false;
         ScanItem record;
     };
+
+    void finishUp() {
+        stop();
+        *m_cancel = true;
+        m_scans.waitForDone();
+        m_jobs.waitForDone();
+        m_finds.waitForDone();
+    }
 
     void emitEvent(QJsonObject event) {
         const QByteArray line = QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
@@ -313,8 +275,7 @@ private:
             stop();
         } else if (name == "add") {
             QByteArrayList paths;
-            for (const QJsonValue &path : command["paths"].toArray())
-                paths << path.toString().toUtf8();
+            for (const QJsonValue &path : command["paths"].toArray()) paths << path.toString().toUtf8();
             add(paths);
         } else if (name == "remove") {
             remove(command["id"].toInt());
@@ -346,16 +307,13 @@ private:
     // The list
 
     void add(const QByteArrayList &paths) {
-        if (working() || paths.isEmpty())
-            return fail("busy");
+        if (working() || paths.isEmpty()) return fail("busy");
         // Adding to a finished list starts a new one.
-        if (m_done)
-            clear();
+        if (m_done) clear();
         const auto scanner = std::make_shared<Scanner>();
         for (const QByteArray &given : paths) {
             QByteArray path = Scanner::itemPath(given);
-            if (path.isEmpty())
-                path = given;
+            if (path.isEmpty()) path = given;
             if (!path.startsWith('/')) {
                 emitEvent({{"event", "notice"}, {"kind", "not-absolute"}, {"path", text(given)}});
                 continue;
@@ -367,7 +325,8 @@ private:
     void addOne(const QByteArray &path, const std::shared_ptr<Scanner> &scanner) {
         // A trash folder as a whole would leave the records of what was in it behind.
         if (isTrashFolder(path, homeTrash(), getuid())) {
-            emitEvent({{"event", "notice"}, {"kind", "trash-folder"}, {"path", text(path.mid(path.lastIndexOf('/') + 1))}});
+            emitEvent(
+                {{"event", "notice"}, {"kind", "trash-folder"}, {"path", text(path.mid(path.lastIndexOf('/') + 1))}});
             return;
         }
         const QByteArray recordPath = trashInfoFor(path, homeTrash(), getuid());
@@ -381,11 +340,12 @@ private:
                 const bool known = !entry.scanning;
                 const bool blocked = known && entry.scan.blocked();
                 const bool covers = entry.path == path || (Scanner::isInside(path, entry.path) && !blocked);
-                if (blocked && entry.path != path)
-                    continue;
+                if (blocked && entry.path != path) continue;
                 if (covers) {
                     locker.unlock();
-                    emitEvent({{"event", "notice"}, {"kind", "already-listed"}, {"path", text(path.mid(path.lastIndexOf('/') + 1))}});
+                    emitEvent({{"event", "notice"},
+                               {"kind", "already-listed"},
+                               {"path", text(path.mid(path.lastIndexOf('/') + 1))}});
                     return;
                 }
                 if (Scanner::isInside(entry.path, path) && scanner->blockedPath(path) == Reason::None) {
@@ -400,23 +360,19 @@ private:
             m_entries.push_back(entry);
             ++m_scanning;
         }
-        for (const int removed : gone)
-            emitEvent({{"event", "removed"}, {"id", removed}});
+        for (const int removed : gone) emitEvent({{"event", "removed"}, {"id", removed}});
         emitEvent({{"event", "added"}, {"id", id}, {"path", text(path)}});
         m_scans.start([this, id, path, recordPath, scanner, cancel = m_cancel] {
             ScanItem item, record;
             bool hasRecord = false;
-            if (!*cancel)
-                item = scanner->scan(path, cancel.get());
-            if (*cancel)
-                return;
+            if (!*cancel) item = scanner->scan(path, cancel.get());
+            if (*cancel) return;
             if (!recordPath.isEmpty() && !item.blocked()) {
                 record = scanner->scan(recordPath, cancel.get());
                 // No record is nothing to keep consistent.
                 hasRecord = !(record.blocked() && record.verdict.reason == Reason::NotFound);
             }
-            if (*cancel)
-                return;
+            if (*cancel) return;
             {
                 QMutexLocker locker(&m_list);
                 for (Entry &entry : m_entries)
@@ -433,24 +389,21 @@ private:
     }
 
     void remove(int id) {
-        if (working() || m_done)
-            return fail("busy");
+        if (working() || m_done) return fail("busy");
         {
             QMutexLocker locker(&m_list);
-            const auto it = std::find_if(m_entries.begin(), m_entries.end(), [&](const Entry &e) { return e.id == id; });
-            if (it == m_entries.end())
-                return;
+            const auto it =
+                std::find_if(m_entries.begin(), m_entries.end(), [&](const Entry &e) { return e.id == id; });
+            if (it == m_entries.end()) return;
             // A scan still running finds no line to fill, and says nothing.
-            if (it->scanning)
-                --m_scanning;
+            if (it->scanning) --m_scanning;
             m_entries.erase(it);
         }
         emitEvent({{"event", "removed"}, {"id", id}});
     }
 
     void clear() {
-        if (working())
-            return fail("busy");
+        if (working()) return fail("busy");
         *m_cancel = true;
         m_cancel = std::make_shared<std::atomic_bool>(false);
         {
@@ -465,15 +418,13 @@ private:
     // Wiping
 
     void wipe(bool clearReadOnly) {
-        if (working())
-            return fail("busy");
+        if (working()) return fail("busy");
         QVector<ScanItem> items, records;
         QVector<int> ids;
         QVector<bool> hasRecord;
         {
             QMutexLocker locker(&m_list);
-            if (m_scanning != 0 || m_done)
-                return fail("not ready");
+            if (m_scanning != 0 || m_done) return fail("not ready");
             bool any = false;
             for (const Entry &entry : m_entries) {
                 items << entry.scan;
@@ -482,8 +433,7 @@ private:
                 ids << entry.id;
                 any = any || !entry.scan.blocked();
             }
-            if (!any)
-                return fail("nothing to wipe");
+            if (!any) return fail("nothing to wipe");
         }
         WipeOptions options;
         options.clearReadOnly = clearReadOnly;
@@ -502,17 +452,17 @@ private:
                     which << i;
                 }
             QVector<ItemResult> recordResults;
-            if (!goneRecords.isEmpty())
-                recordResults = Wiper().run(goneRecords);
+            if (!goneRecords.isEmpty()) recordResults = Wiper().run(goneRecords);
             QJsonArray list;
             for (int i = 0; i < results.size() && i < ids.size(); ++i) {
                 QJsonObject object = resultJson(ids[i], results[i]);
                 const int at = int(which.indexOf(i));
                 if (at >= 0 && at < recordResults.size())
                     object["recordLevel"] = Texts::levelId(recordResults[at].level);
-                object["record"] = !hasRecord[i] ? "none"
+                object["record"] = !hasRecord[i]                                                        ? "none"
                                    : at >= 0 && at < recordResults.size() && recordResults[at].complete ? "removed"
-                                   : results[i].complete ? "failed" : "kept";
+                                   : results[i].complete                                                ? "failed"
+                                                                                                        : "kept";
                 list << object;
             }
             m_done = true;
@@ -541,10 +491,8 @@ private:
 
     void stop() {
         QMutexLocker locker(&m_list);
-        if (m_wiper)
-            m_wiper->stop();
-        if (m_space)
-            m_space->stop();
+        if (m_wiper) m_wiper->stop();
+        if (m_space) m_space->stop();
     }
 
     void emitProgress(const char *job, const WipeProgress &progress) {
@@ -568,24 +516,23 @@ private:
             drive["total"] = entry.total;
             drive["free"] = entry.free;
             drive["system"] = entry.system;
-            drive["reserve"] = entry.system ? systemReserve : 0;
+            drive["reserve"] = entry.system ? SYSTEM_RESERVE : 0;
             list << drive;
         }
         emitEvent({{"event", "drives"}, {"drives", list}, {"req", command["req"]}});
     }
 
     void space(const QByteArray &folder) {
-        if (working())
-            return fail("busy");
+        if (working()) return fail("busy");
         // Only a drive that the list names, so a page can't point this at an arbitrary folder.
         const QVector<DriveEntry> entries = realDrives();
-        const auto it = std::find_if(entries.begin(), entries.end(), [&](const DriveEntry &e) { return e.folder == folder; });
-        if (it == entries.end())
-            return fail("no such drive");
+        const auto it =
+            std::find_if(entries.begin(), entries.end(), [&](const DriveEntry &e) { return e.folder == folder; });
+        if (it == entries.end()) return fail("no such drive");
         const DriveEntry entry = *it;
         FreeSpaceOptions options;
         options.folder = entry.folder;
-        options.reserve = entry.system ? systemReserve : 0;
+        options.reserve = entry.system ? SYSTEM_RESERVE : 0;
         if (entry.drive.fsType == "btrfs")
             options.metadataLow = [source = entry.drive.source] { return btrfsMetadataLow(source); };
         auto wiper = std::make_shared<FreeSpaceWiper>(options);
@@ -610,7 +557,7 @@ private:
                        {"cleaned", r.cleaned},
                        {"leftover", text(r.leftover)},
                        {"awake", inhibitor.active()},
-                       {"reserve", entry.system ? systemReserve : 0}});
+                       {"reserve", entry.system ? SYSTEM_RESERVE : 0}});
             emitEvent({{"event", "state"}, {"state", "idle"}, {"job", "space"}});
         });
     }
@@ -622,8 +569,7 @@ private:
         QByteArrayList folders;
         const DriveProbe probe;
         for (const DriveInfo &drive : probe.all())
-            if ((drive.kind == FsKind::InPlace || drive.kind == FsKind::CopyOnWrite) && !drive.readOnly)
-                folders << drive.mountPoint;
+            if (isLocalWritable(drive)) folders << drive.mountPoint;
         folders << QFile::encodeName(QDir::homePath());
         m_found = ::findLeftovers(folders);
         sendLeftovers(command);
@@ -637,13 +583,11 @@ private:
     }
 
     void removeLeftovers(const QJsonObject &command) {
-        if (working())
-            return fail("busy", command);
+        if (working()) return fail("busy", command);
         // Only what the last search found, never a path from the page.
         QVector<Leftover> stayed;
         for (const Leftover &leftover : std::as_const(m_found))
-            if (!removeLeftover(leftover.path))
-                stayed << leftover;
+            if (!removeLeftover(leftover.path)) stayed << leftover;
         m_found = stayed;
         sendLeftovers(command);
     }
@@ -651,8 +595,7 @@ private:
     // Deleted files that may still be there: a read-only look at a disk image or a drive the user can read
 
     void find(const QJsonObject &command) {
-        if (m_finding)
-            return fail("busy", command);
+        if (m_finding) return fail("busy", command);
         const QByteArray image = command["path"].toString().toUtf8();
         m_finding = true;
         emitEvent({{"event", "finding"}, {"path", text(image)}});
@@ -665,20 +608,17 @@ private:
 
     // The trash folders
 
-    // Looked for again until it is found: the folder is made when the first file is trashed, which may be after the helper started
+    // Looked for again until it is found: the folder is made when the first file is trashed, which may be after the
+    // helper started
     const QByteArray &homeTrash() {
-        if (!m_homeTrashRead || m_homeTrash.isEmpty()) {
-            m_homeTrash = homeTrashPath();
-            m_homeTrashRead = true;
-        }
+        if (m_homeTrash.isEmpty()) m_homeTrash = homeTrashPath();
         return m_homeTrash;
     }
 
     void trash(const QJsonObject &command) {
         const TrashListing found = findTrash(homeTrash(), trashTops(), getuid());
         QJsonArray list;
-        for (const TrashItem &item : found.items)
-            list << trashJson(item);
+        for (const TrashItem &item : found.items) list << trashJson(item);
         emitEvent({{"event", "trash"}, {"items", list}, {"truncated", found.truncated}, {"req", command["req"]}});
     }
 
@@ -686,8 +626,7 @@ private:
 
     void browse(const QJsonObject &command) {
         QString path = command["path"].toString();
-        if (path.isEmpty())
-            path = QDir::homePath();
+        if (path.isEmpty()) path = QDir::homePath();
         const QFileInfo folder(path);
         if (!folder.isAbsolute() || !folder.isDir()) {
             emitEvent({{"event", "browse"}, {"path", path}, {"error", "not a folder"}, {"req", command["req"]}});
@@ -700,23 +639,23 @@ private:
         dir.setFilter(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
         const QFileInfoList list = dir.entryInfoList();
         for (const QFileInfo &info : list) {
-            if (entries.size() >= limit)
-                break;
+            if (entries.size() >= limit) break;
             const bool link = info.isSymLink();
             entries.append(QJsonObject{{"name", info.fileName()},
-                                   {"type", link ? "link" : info.isDir() ? "folder" : info.isFile() ? "file" : "special"},
-                                   {"size", link || info.isDir() ? 0 : info.size()},
-                                   {"hidden", info.fileName().startsWith('.')}});
+                                       {"type", link            ? "link"
+                                                : info.isDir()  ? "folder"
+                                                : info.isFile() ? "file"
+                                                                : "special"},
+                                       {"size", link || info.isDir() ? 0 : info.size()},
+                                       {"hidden", info.fileName().startsWith('.')}});
         }
         std::stable_sort(entries.begin(), entries.end(), [](const QJsonObject &a, const QJsonObject &b) {
             const bool af = a["type"] == "folder", bf = b["type"] == "folder";
-            if (af != bf)
-                return af;
+            if (af != bf) return af;
             return a["name"].toString().compare(b["name"].toString(), Qt::CaseInsensitive) < 0;
         });
         QJsonArray sorted;
-        for (const QJsonObject &entry : std::as_const(entries))
-            sorted << entry;
+        for (const QJsonObject &entry : std::as_const(entries)) sorted << entry;
         emitEvent({{"event", "browse"},
                    {"path", here},
                    {"parent", here == "/" ? QString() : QFileInfo(here).dir().absolutePath()},
@@ -739,7 +678,6 @@ private:
     std::shared_ptr<FreeSpaceWiper> m_space;
     QVector<Leftover> m_found;
     QByteArray m_homeTrash;
-    bool m_homeTrashRead = false;
 };
 
 } // namespace

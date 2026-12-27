@@ -1,3 +1,9 @@
+#include "cli.h"
+#include "driveinfo.h"
+#include "filetraits.h"
+#include "scanner.h"
+#include "wiper.h"
+
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -11,21 +17,16 @@
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/xattr.h>
 #include <sys/un.h>
+#include <sys/xattr.h>
 #include <unistd.h>
-
-#include "cli.h"
-#include "driveinfo.h"
-#include "filetraits.h"
-#include "scanner.h"
-#include "wiper.h"
 
 namespace {
 
 bool write(const QString &path, const QByteArray &contents) {
     QFile file(path);
-    return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
+    return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) &&
+           file.write(contents) == contents.size();
 }
 
 bool link(const QString &target, const QString &path) {
@@ -76,7 +77,8 @@ struct FakeSystem {
     void mount(const QByteArray &source, const QByteArray &type, const QByteArray &options = "rw",
                const QByteArray &number = "0:33") {
         const QByteArray id = QByteArray::number(mounts.count('\n') + 1);
-        mounts += id + " 0 " + number + " / /drive" + id + " rw,relatime shared:1 - " + type + " " + source + " " + options + "\n";
+        mounts += id + " 0 " + number + " / /drive" + id + " rw,relatime shared:1 - " + type + " " + source + " " +
+                  options + "\n";
     }
     DriveInfo drive(quint64 id = 1) const {
         write(path("/proc/self/mountinfo"), mounts);
@@ -107,8 +109,7 @@ ScanItem scan(const QString &path, DriveSource drives = hardDisk) {
 }
 
 QVector<ItemResult> wipe(const QVector<ScanItem> &items, WipeOptions options = {}) {
-    if (!options.drives)
-        options.drives = hardDisk;
+    if (!options.drives) options.drives = hardDisk;
     return Wiper(options).run(items);
 }
 
@@ -196,15 +197,15 @@ private slots:
         QTest::addColumn<int>("level");
         QTest::addColumn<int>("reason");
         const auto row = [](const char *type, const char *options, Level level, Reason reason) {
-            QTest::newRow(qPrintable(QString("%1 %2").arg(type, options))) << QByteArray(type) << QByteArray(options) << int(level) << int(reason);
+            QTest::newRow(qPrintable(QString("%1 %2").arg(type, options)))
+                << QByteArray(type) << QByteArray(options) << int(level) << int(reason);
         };
         for (const char *type : {"ext4", "xfs", "ntfs3", "ntfs", "exfat", "vfat"})
             row(type, "rw", Level::Wiped, Reason::OverwrittenInPlace);
         row("ext4", "rw,data=journal", Level::Cleaned, Reason::JournaledData);
         for (const char *type : {"btrfs", "bcachefs", "zfs", "f2fs"})
             row(type, "rw", Level::Deleted, Reason::CopyOnWrite);
-        for (const char *type : {"nfs4", "cifs", "fuse.sshfs"})
-            row(type, "rw", Level::Deleted, Reason::NetworkDrive);
+        for (const char *type : {"nfs4", "cifs", "fuse.sshfs"}) row(type, "rw", Level::Deleted, Reason::NetworkDrive);
         for (const char *type : {"overlay", "fuse.something", "fuseblk"})
             row(type, "rw", Level::Deleted, Reason::UnknownFilesystem);
         row("tmpfs", "rw", Level::Cleaned, Reason::InMemory);
@@ -230,7 +231,8 @@ private slots:
         fake.disk("mmcblk0", "0", "0", false, "0", "179:0");
         fake.disk("vda", "1", "0", false, "0", "254:0");
         fake.disk("loop0", "1", "0", false, "0", "7:0");
-        write(QFileInfo(fake.path("/sys/class/block/loop0")).canonicalFilePath() + "/loop/backing_file", "/home/x/disk.img\n");
+        write(QFileInfo(fake.path("/sys/class/block/loop0")).canonicalFilePath() + "/loop/backing_file",
+              "/home/x/disk.img\n");
         fake.mapped("dm-2", "thin", "LVM-abc-tpool", "sda");
         fake.mount("/dev/sda", "fuseblk", "rw", "8:0");
         write(fake.path("/run/udev/data/b8:0"), "E:ID_FS_TYPE=ntfs\n");
@@ -296,16 +298,18 @@ private slots:
     void blockedPaths_data() {
         QTest::addColumn<QByteArray>("path");
         QTest::addColumn<int>("reason");
-        const auto row = [](const char *path, Reason reason) { QTest::newRow(path) << QByteArray(path) << int(reason); };
-        for (const char *path : {"/", "/usr", "/usr/share/x", "/etc/fstab", "/boot/x", "/proc/1", "/sys/x", "/var/lib/x",
-                                 "/home", "/tmp", "/run", "/run/lock/x", "/run/media", "/lib64"})
+        const auto row = [](const char *path, Reason reason) {
+            QTest::newRow(path) << QByteArray(path) << int(reason);
+        };
+        for (const char *path : {"/", "/usr", "/usr/share/x", "/etc/fstab", "/boot/x", "/proc/1", "/sys/x",
+                                 "/var/lib/x", "/home", "/tmp", "/run", "/run/lock/x", "/run/media", "/lib64"})
             row(path, Reason::SystemFolder);
         row("/dev/sda", Reason::SpecialFile);
         row("/data/users/me", Reason::HomeFolder);
         row("/data/users", Reason::HoldsHomeFolder);
         row("/data", Reason::HoldsHomeFolder);
-        for (const char *path : {"/data/users/me/file", "/data/other", "/tmp/x", "/run/media/me/drive/x", "/mnt/x", "/usrdata",
-                                 "/var/tmp/x"})
+        for (const char *path : {"/data/users/me/file", "/data/other", "/tmp/x", "/run/media/me/drive/x", "/mnt/x",
+                                 "/usrdata", "/var/tmp/x"})
             row(path, Reason::None);
     }
     void blockedPaths() {
@@ -393,7 +397,7 @@ private slots:
     void scanningChangesNothing() {
         QTemporaryDir dir;
         QVERIFY(write(dir.path() + "/in/a", "contents"));
-        struct stat before {}, after {};
+        struct stat before{}, after{};
         QCOMPARE(stat(qPrintable(dir.path() + "/in/a"), &before), 0);
         scan(dir.path() + "/in");
         QCOMPARE(stat(qPrintable(dir.path() + "/in/a"), &after), 0);
@@ -458,7 +462,7 @@ private slots:
         QVERIFY(random);
         QVERIFY(end >= size);
         QVERIFY(size == 0 || end % 4096 == 0);
-        struct stat info {};
+        struct stat info{};
         QCOMPARE(fstat(witness, &info), 0);
         close(witness);
         QCOMPARE(info.st_size, 0);
@@ -497,8 +501,9 @@ private slots:
         QTemporaryDir dir;
         const QByteArray root = bytes(dir.path()) + "/tree";
         QCOMPARE(mkdir(root.constData(), 0700), 0);
-        for (const QByteArray &name : {QByteArray("new\nline"), QByteArray("bad\xff\xfe utf8"), QByteArray(" space "),
-                                       QByteArray("-rf"), QByteArray("$(touch x);'\""), QByteArray(255, 'n'), QByteArray(".hidden")}) {
+        for (const QByteArray &name :
+             {QByteArray("new\nline"), QByteArray("bad\xff\xfe utf8"), QByteArray(" space "), QByteArray("-rf"),
+              QByteArray("$(touch x);'\""), QByteArray(255, 'n'), QByteArray(".hidden")}) {
             const int fd = open((root + "/" + name).constData(), O_WRONLY | O_CREAT, 0600);
             QVERIFY2(fd >= 0, name.constData());
             QCOMPARE(::write(fd, "data", 4), 4);
@@ -672,7 +677,10 @@ private slots:
         const QString path = dir.path() + "/file";
         QVERIFY(write(path, QByteArray(9 << 20, 'm')));
         WipeOptions options;
-        options.write = [](int, const void *, size_t, off_t) -> ssize_t { errno = EIO; return -1; };
+        options.write = [](int, const void *, size_t, off_t) -> ssize_t {
+            errno = EIO;
+            return -1;
+        };
         auto results = wipe({scan(path)}, options);
         QCOMPARE(results[0].problems[0].state, Problem::State::Untouched);
         QCOMPARE(results[0].problems[0].error, EIO);
@@ -723,8 +731,7 @@ private slots:
 
     void stoppingHalfwayTellsWhatHappened() {
         QTemporaryDir dir;
-        for (const char *name : {"a", "b", "c"})
-            QVERIFY(write(dir.path() + "/tree/" + name, QByteArray(9 << 20, 'm')));
+        for (const char *name : {"a", "b", "c"}) QVERIFY(write(dir.path() + "/tree/" + name, QByteArray(9 << 20, 'm')));
         QVERIFY(write(dir.path() + "/later", "later"));
         Wiper *wiper = nullptr;
         int writes = 0;

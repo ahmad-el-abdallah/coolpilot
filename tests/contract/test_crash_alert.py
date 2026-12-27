@@ -8,7 +8,7 @@ from test_crash_history import T, history_folder, seed, wait_kept
 
 
 def recent(client, count=None, seconds=15):
-    """The alerts so far. With `count`: wait until there are that many (Python raises it in its recorder thread, after it already answers).
+    """The alerts so far. With `count`: wait until there are that many (the service may raise it after it already answers).
     Without: wait until the history is caught up, then a moment for the alert to have been raised if it was going to be."""
     if count is None:
         wait_kept(client)

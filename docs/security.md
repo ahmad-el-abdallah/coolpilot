@@ -43,12 +43,12 @@ It can't read a raw drive unless the user already could.
 The service is root and writes in the desktop user's home (`~/.config/hypr/input.lua`, `hyprsunset.conf`, `autostart.lua`, `monitors.lua`, the Sway
 config). A user could make one of those a link to a file only root can touch, so every read, write and copy there runs **with the user's own file
 rights** (`setfsuid` / `setfsgid`, for that thread and for the length of the call; the service also drops root's extra groups). The kernel then refuses what the user couldn't do, a link to the user's own files (dotfiles kept in a git
-folder) works, and what is created belongs to the user. `desktop/user_files.py` and `service/src/userfiles.*` are the only way into the home.
+folder) works, and what is created belongs to the user. `service/src/desktop/userfiles.*` is the only way into the home.
 **Not tested** (the tests don't run as root): that the rights really drop, and that a link to a root-only file or folder is refused.
 
 ## Sysfs Write Whitelist
 
-Only settings listed in `service/src/settings.cpp` can be written, through `service/src/sysfs.cpp`:
+Only settings listed in `service/src/hardware/settings.cpp` can be written, through `service/src/hardware/sysfs.cpp`:
 - Each setting has a fixed key: no path from outside is ever used
 - Writes are validated against the **live firmware min/max** (they change on battery vs AC)
 - An unknown key, a value out of range or an unavailable setting is refused with an error
@@ -62,6 +62,7 @@ Only settings listed in `service/src/settings.cpp` can be written, through `serv
 | Arbitrary sysfs writes | Whitelist-only, range-validated |
 | Writing as root into the user's files | Done with the user's own file rights (see above) |
 | Bad input on the socket | Size limit per line, argument lists instead of shell lines, JSON parsed strictly |
+| A mouse or touchpad whose name contains quotes, to add lines to `input.lua`, Sway's config or the root-written Xorg file | The name is refused: nothing is written (`checkName()` in `pointer.cpp`) |
 | A mistake in C++ code (here as root) | Every push runs all tests built with AddressSanitizer and UndefinedBehaviorSanitizer |
 
 ## Trust Assumptions

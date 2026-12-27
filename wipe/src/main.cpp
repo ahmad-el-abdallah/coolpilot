@@ -2,20 +2,19 @@
 // files, wipes them, and says how sure it is that they are gone. It runs as
 // the desktop user, never as root.
 
+#include "cli.h"
+#include "worker.h"
+
 #include <QCoreApplication>
 
 #include <cstdio>
 #include <sys/resource.h>
 #include <unistd.h>
 
-#include "cli.h"
-#include "worker.h"
-
 int main(int argc, char *argv[]) {
     // The arguments are kept as bytes: a file name doesn't have to be valid text.
     QByteArrayList arguments;
-    for (int i = 1; i < argc; ++i)
-        arguments << argv[i];
+    for (int i = 1; i < argc; ++i) arguments << argv[i];
     const QByteArray first = arguments.value(0);
     if (first.isEmpty() || first == "--help" || first == "-h") {
         printf("%s", usage());
@@ -36,10 +35,8 @@ int main(int argc, char *argv[]) {
         setrlimit(RLIMIT_NOFILE, &files);
     }
     QCoreApplication app(argc, argv);
-    if (first == "worker")
-        return runWorker();
-    if (isCommand(first))
-        return runCommand(arguments);
+    if (first == "worker") return runWorker();
+    if (isCommand(first)) return runCommand(arguments);
     fprintf(stderr, "Unknown command %s\n%s", first.constData(), usage());
     return 1;
 }

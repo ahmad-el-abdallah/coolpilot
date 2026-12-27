@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import CoolPilot
 
-// Sets up Omo Agent, the local LLM (frontend/src/features/omo-agent/OmoAgentPage.tsx). Its URL stays /omega-agent.
+// Sets up Omo Agent, the local LLM. Its page id and URLs keep the product's old name, omega-agent.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "omega-agent"
@@ -144,8 +144,8 @@ ScrollPage {
         okText: "Open terminal and start"
         body: "A terminal window opens on your desktop and runs the installer. It may ask for your password (to install packages and CUDA), and the build takes about 10 to 20 minutes."
         onAccepted: page.act("/omega-agent/setup", { variant: page.variant, cpu: page.cpu }, "Setup opened in a terminal")
-        Words {
-            Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; color: theme.body
+        Paragraph {
+            Layout.fillWidth: true; color: theme.body
             text: page.variant === "none" ? "No model will be downloaded."
                 : "It will also download the " + page.variantLabels[page.variant] + " model" + (page.variant === "both" ? "s" : "") + " (up to " + page.variantGb[page.variant]
                   + " GB) unless " + (page.variant === "both" ? "they are" : "it is") + " already on this machine."

@@ -1,5 +1,5 @@
 .pragma library
-// The arithmetic of a time chart (frontend/src/features/diagnostics/LineChart.tsx): nice axis steps, clock-friendly time
+// The arithmetic of a time chart: nice axis steps, clock-friendly time
 // steps, and the lines drawn as one path with a break wherever the laptop was off.
 
 // Round numbers for the up-and-down axis.

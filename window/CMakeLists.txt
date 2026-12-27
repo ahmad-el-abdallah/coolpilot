@@ -14,7 +14,7 @@ endif()
 # 6.4 is what Debian 12 and Ubuntu 24.04 ship.
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Svg Network DBus)
 
-# What the service used to do for the user's own programs (Vibe, Omo Agent, Wipe files): built once, used by the window and by coolpilot-tools
+# What the window does for the user's own programs (Vibe, Omo Agent, Wipe files): built once, used by the window and by coolpilot-tools
 file(GLOB tools_sources CONFIGURE_DEPENDS src/tools/*.cpp src/tools/*.h)
 add_library(usertools STATIC ${tools_sources})
 target_include_directories(usertools PUBLIC src/tools)
@@ -22,7 +22,7 @@ target_link_libraries(usertools PUBLIC Qt6::Core Qt6::Network)
 target_compile_options(usertools PRIVATE -Wall -Wextra)
 target_compile_definitions(usertools PRIVATE QT_NO_CAST_FROM_BYTEARRAY)
 
-# Not installed: the contract tests ask the same routes of the Python service and of this one (see tools/main.cpp)
+# Not installed: gives the contract tests a socket to ask those routes on (see tools/main.cpp)
 add_executable(coolpilot-tools tools/main.cpp)
 target_link_libraries(coolpilot-tools PRIVATE usertools Qt6::Network)
 target_compile_options(coolpilot-tools PRIVATE -Wall -Wextra)

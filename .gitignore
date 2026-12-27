@@ -2,22 +2,20 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
 
 # editor / OS
 .vscode/
 .idea/
 .DS_Store
 
-# never commit local state (it lives in /etc/coolpilot anyway)
+# the service's saved state (it lives in /etc/coolpilot), when it is tried in this folder
 *.token
 config.json
 profiles.json
 stability.json
 
-# notes for Claude Code (local only)
-CLAUDE.md
-
-# the C++ helpers' build folders
+# build folders
 /wipe/build/
 /bar/build/
 /cli/build/

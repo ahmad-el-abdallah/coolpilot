@@ -1,9 +1,8 @@
 import QtQuick
-import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "Format.js" as Fmt
 
-// Same content as the web page's Dashboard (frontend/src/features/dashboard/DashboardPage.tsx).
+// How the laptop is right now, and the buttons for what is changed most: modes, Stability mode, a full charge.
 ScrollPage {
     id: page
     readonly property var s: dash.sensors

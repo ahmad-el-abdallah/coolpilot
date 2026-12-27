@@ -1,9 +1,8 @@
 """Set up Vibe: what the page learns from the installer's files, which folders are accepted, and the uninstaller.
 
-The Python service answers these routes as root's helper; after the switch the window answers them itself, as the user (window/src/tools/vibe.cpp), and
-coolpilot-tools serves them to these tests on a socket (conftest.py, USES_TOOLS). Starting the setup or Vibe opens a terminal or an app in a real
-desktop session, which the Python service would do on this laptop too: only the tests marked "tools only" start anything, and only the C++ side can do that
-without touching the real desktop."""
+The window answers these routes itself, as the user (window/src/tools/vibe.cpp), and coolpilot-tools serves them to these tests on a socket
+(conftest.py, USES_TOOLS). Starting the setup or Vibe opens a terminal or an app: the tests that do it put
+stand-ins in the fake machine, so nothing ever opens on the real desktop."""
 import json
 import os
 import shlex
@@ -12,7 +11,6 @@ import time
 
 import pytest
 
-import faketree
 from faketree import BIN, SESSION_HOME, fake_script, fake_tool, tool_calls
 
 USES_TOOLS = True
@@ -24,7 +22,7 @@ STALE_AFTER = 2 * 3600
 
 @pytest.fixture(autouse=True)
 def env_program():
-    """The Python service runs the user's programs through `env`, and the fake machine's PATH is empty."""
+    """The user's programs may be scripts that start with `#!/usr/bin/env`, and the fake machine's PATH is empty."""
     os.symlink("/usr/bin/env", os.path.join(BIN, "env"))
 
 
@@ -173,7 +171,7 @@ def test_remove_waits_for_a_setup(client):
 # ---- what only the window can do without touching the real desktop ----
 
 def test_setup_opens_a_terminal_with_a_quoted_folder(client):
-    log = fake_tool("xdg-terminal-exec")
+    fake_tool("xdg-terminal-exec")
     folder = "~/My $(touch pwned)'; code"
     st = setup(client, folder=folder, folder_icon=False, source=False).get_json()
     assert st["setup"] == "running"

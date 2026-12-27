@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../src/qml"
+import "Items.js" as Items
 import "../../src/qml/Chart.js" as C
 import "../../src/qml/Report.js" as Report
 
@@ -9,23 +10,9 @@ Item {
     id: root
     width: 700; height: 600
     // what the real window gives them
-    QtObject {
-        id: theme
-        readonly property color accent: "#6f6"; readonly property color accentForeground: "#000"; readonly property color background: "#000"
-        readonly property color bad: "#f66"; readonly property color body: "#ccc"; readonly property color button: "#223"; readonly property color buttonHover: "#334"
-        readonly property color dim: "#889"; readonly property color foreground: "#fff"; readonly property color line: "#223"; readonly property color outline: "#334"
-        readonly property color panel: "#112"; readonly property color warning: "#fc6"; readonly property color good: "#6f6"; readonly property real round: 1; readonly property bool light: false
-    }
-    QtObject { id: window; readonly property bool mirrored: false; readonly property bool reducedMotion: true; readonly property bool keyboardMoved: false }
+    FakeTheme { id: theme }
+    FakeWindow { id: window }
     readonly property string monoFont: "monospace"
-    function find(item, name) {
-        for (const c of item.children) {
-            if (c.objectName === name) return c
-            const r = find(c, name)
-            if (r) return r
-        }
-        return null
-    }
 
     LineChart {
         id: chart
@@ -48,19 +35,19 @@ Item {
         when: windowShown
         // the table of readings: a value cell once read the wrong row and showed a dash everywhere
         function test_tableShowsTheReadings() {
-            tryVerify(function () { return root.find(chart, "cell-0-0") !== null })
-            compare(root.find(chart, "cell-0-0").text, "5°")
-            compare(root.find(chart, "cell-0-1").text, "1°")
-            compare(root.find(chart, "cell-1-0").text, "—", "a missing reading is a dash")
-            compare(root.find(chart, "cell-1-1").text, "2°")
-            compare(root.find(chart, "cell-2-0").text, "7°")
+            tryVerify(function () { return Items.find(chart, "cell-0-0") !== null })
+            compare(Items.find(chart, "cell-0-0").text, "5°")
+            compare(Items.find(chart, "cell-0-1").text, "1°")
+            compare(Items.find(chart, "cell-1-0").text, "—", "a missing reading is a dash")
+            compare(Items.find(chart, "cell-1-1").text, "2°")
+            compare(Items.find(chart, "cell-2-0").text, "7°")
         }
     }
     TestCase {
         name: "CrashCard"
         when: windowShown
         function test_openCardBuildsItsTwoCharts() {
-            const loader = root.find(crash, "crash-charts")
+            const loader = Items.find(crash, "crash-charts")
             verify(loader !== null)
             tryVerify(function () { return loader.item !== null })
             compare(loader.item.children.length, 2, "temperatures and load")

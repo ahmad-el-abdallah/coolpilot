@@ -1,13 +1,12 @@
 """The Displays page on Hyprland: what is connected, how a layout is checked, what is written into monitors.lua, keep / revert, and what is remembered.
-The other desktops (Sway, KDE, X11, GNOME) are in their own files; the arithmetic of positions is tested on its own (backend/tests/test_monitors.py,
-service/tests/layout_test.cpp). Plugging in and out is test_monitors_plug.py."""
+The other desktops (Sway, KDE, X11, GNOME) are in their own files; the arithmetic of positions is tested on its own (service/tests/layout_test.cpp). Plugging in and out is test_monitors_plug.py."""
 import os
 import time
 
 import pytest
 
 import faketree
-from faketree import add_session, config, fake_hyprland, hypr_monitor, hypr_read, hypr_write, tool_calls
+from faketree import config, fake_hyprland, hypr_read, hypr_write, tool_calls
 
 SERVICE_ENV = {"COOLPILOT_DISPLAY_CONFIRM_SECONDS": "3", "COOLPILOT_DISPLAY_SETTLE_SECONDS": "0.5"}
 BEGIN = "-- BEGIN COOLPILOT MONITORS (managed by CoolPilot - edits only this block) --"

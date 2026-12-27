@@ -3,7 +3,6 @@ import QtQuick.Layouts
 
 // A line that wants a look: red when something is broken, yellow when it is worth knowing.
 Rectangle {
-    id: banner
     property string tone: "warn"   // "warn", "bad" or "info"
     default property alias content: row.data
     Layout.fillWidth: true

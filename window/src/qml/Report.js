@@ -1,14 +1,12 @@
 .pragma library
-// The repair report as one standalone page of HTML (frontend/src/features/diagnostics/RepairReportPage.tsx): saved as it is,
+.import "Format.js" as Format
+// The repair report as one standalone page of HTML: saved as it is,
 // or laid out on paper by Qt's text engine for the PDF. Tables for everything: that engine has no flexbox. Every word that
 // comes from the laptop or the owner is escaped.
 
 function esc(v) {
     return String(v === null || v === undefined ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 }
-function when(t) { return new Date(t * 1000).toLocaleString(Qt.locale(), "MMM d, hh:mm") }
-function day(t) { return new Date(t * 1000).toLocaleDateString(Qt.locale(), "MMM d, yyyy") }
-function dur(min) { return min < 60 ? Math.round(min) + " min" : (min / 60).toFixed(1) + " h" }
 function deg(v) { return v !== null && v !== undefined ? Math.round(v) + "&deg;C" : "&mdash;" }
 
 function table(head, rows) {
@@ -34,7 +32,7 @@ function build(r, symptoms, title) {
     const cool = recorded.length > 0 && recorded.every(c => (c.summary.cpu_temp_max || 0) < 90 && (c.summary.gpu_temp_max || 0) < 87)
     let h = '<html><head><meta charset="utf-8"><title>' + esc(title) + '</title></head><body style="font-family:sans-serif;font-size:10pt;color:#111;background:#fff">'
     h += '<h1 style="font-size:18pt;margin-bottom:0">' + esc(title) + "</h1>"
-    h += '<p style="color:#666">Generated ' + esc(when(r.generated)) + " by CoolPilot · covers the last " + esc(r.window_days) + " days</p>"
+    h += '<p style="color:#666">Generated ' + esc(Format.dateTime(r.generated)) + " by CoolPilot · covers the last " + esc(r.window_days) + " days</p>"
 
     h += "<h2>Device</h2>"
     const dev = [["Model", esc(d.name) + (d.model && d.model !== d.name ? ' <span style="color:#666">(' + esc(d.model) + ")</span>" : "")],
@@ -52,8 +50,8 @@ function build(r, symptoms, title) {
     h += '<table width="100%" cellspacing="6" cellpadding="6" border="0"><tr>'
     h += kpi("Sessions", esc(s.sessions))
     h += kpi("Ended in a crash", esc(s.crashes + (s.sessions ? " (" + Math.round(100 * s.crashes / s.sessions) + "%)" : "")), s.crashes ? "#b42318" : "#067647")
-    h += kpi("First crash", esc(s.first_crash ? day(s.first_crash) : "—"))
-    h += kpi("Last crash", esc(s.last_crash ? day(s.last_crash) : "—"))
+    h += kpi("First crash", esc(s.first_crash ? Format.dateOnly(s.first_crash) : "—"))
+    h += kpi("Last crash", esc(s.last_crash ? Format.dateOnly(s.last_crash) : "—"))
     h += kpi("CPU hardware errors (MCE)", esc(r.machine_checks.checked ? r.machine_checks.count : "?"))
     h += "</tr></table>"
     h += "<p>A “crash” is a session that ended without a normal shutdown: the system log stops abruptly (freeze or spontaneous restart). "
@@ -62,9 +60,9 @@ function build(r, symptoms, title) {
     h += "<h2>Crash timeline</h2>"
     if (r.crashes.length) {
         h += table(["When", "After", "CPU peak", "CPU load", "GPU peak", "Power"], r.crashes.map(c => {
-            const head = [esc(when(c.end)), esc(dur(c.minutes))]
+            const head = [esc(Format.dateTime(c.end)), esc(Format.duration(c.minutes))]
             if (!c.recorded) return head.concat(['<span style="color:#666">not recorded (before monitoring started)</span>', "", "", ""])
-            return head.concat([deg(c.summary.cpu_temp_max), esc(c.summary.cpu_usage_avg !== null && c.summary.cpu_usage_avg !== undefined ? Math.round(c.summary.cpu_usage_avg) + "%" : "—"),
+            return head.concat([deg(c.summary.cpu_temp_max), esc(Format.pct(c.summary.cpu_usage_avg)),
                                 deg(c.summary.gpu_temp_max), c.summary.ac ? "charger" : "battery"])
         }))
     } else h += '<p style="color:#666">No crashes in this period.</p>'
@@ -83,7 +81,7 @@ function build(r, symptoms, title) {
 
     h += "<h2>Stress tests performed</h2>"
     if (r.tests.length)
-        h += table(["When", "Test", "Ran for", "Result"], r.tests.map(t => [esc(when(t.start)), esc(t.test), esc(t.seconds < 90 ? t.seconds + " s" : Math.round(t.seconds / 60) + " min"),
+        h += table(["When", "Test", "Ran for", "Result"], r.tests.map(t => [esc(Format.dateTime(t.start)), esc(t.test), esc(t.seconds < 90 ? t.seconds + " s" : Math.round(t.seconds / 60) + " min"),
               t.result === "crashed" ? '<b style="color:#b42318">machine crashed</b>' : esc(t.result)]))
     else h += '<p style="color:#666">No stress tests recorded.</p>'
 

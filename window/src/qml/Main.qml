@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Layouts
 import CoolPilot
 
 ApplicationWindow {
@@ -13,7 +12,7 @@ ApplicationWindow {
     readonly property bool keyboardMoved: activeFocusItem !== null && activeFocusItem.focusReason !== undefined
                                           && (activeFocusItem.focusReason === Qt.TabFocusReason || activeFocusItem.focusReason === Qt.BacktabFocusReason)
 
-    // Page ids are part of the web page's addresses (#/fans) and never change.
+    // Page ids never change: `coolpilot-window --page` takes them.
     readonly property var sections: [
         { name: "Overview", pages: [{ id: "dashboard", label: "Dashboard", glyph: "dashboard" }] },
         { name: "Power & Performance", pages: [{ id: "stability", label: "Stability mode", glyph: "shield" }, { id: "power", label: "Power & CPU", glyph: "bolt" },
@@ -33,8 +32,7 @@ ApplicationWindow {
     ]
     readonly property var pageList: sections.reduce((all, s) => all.concat(s.pages), [])
 
-    // Which pages are written in this window; the others open their web page for now.
-    readonly property var nativePages: ({ dashboard: "DashboardPage.qml", stability: "StabilityPage.qml", power: "PowerPage.qml",
+    readonly property var pageFiles: ({ dashboard: "DashboardPage.qml", stability: "StabilityPage.qml", power: "PowerPage.qml",
                                           fans: "FansPage.qml", gpu: "GpuPage.qml", battery: "BatteryPage.qml",
                                           displays: "DisplaysPage.qml", input: "InputPage.qml", workspaces: "WorkspacesPage.qml", nightlight: "NightLightPage.qml",
                                           history: "HistoryPage.qml", alerts: "AlertsPage.qml", profiles: "ProfilesPage.qml", report: "RepairReportPage.qml",
@@ -43,7 +41,7 @@ ApplicationWindow {
     // Pages that show the live sensors, and pages that show the laptop's settings: only these ask for them.
     readonly property var sensorPages: ["stability", "power", "fans", "gpu", "battery"]
     readonly property var settingPages: ["power", "gpu", "battery", "input", "profiles"]   // input: its keyboard backlight; profiles: the names of what they set
-    // what the Docker page remembers while the window is open (the web page keeps it in the browser)
+    // what the Docker page remembers while the window is open
     property var dockerPrefs: ({ view: "apps", collapsed: ({}) })
     property string anchor
     property int anchorTries: 0
@@ -108,7 +106,7 @@ ApplicationWindow {
                     visible: shown
                     enabled: shown
                     active: false
-                    source: window.nativePages[modelData.id]
+                    source: window.pageFiles[modelData.id]
                     // Only the open page is kept: a page is cheap to build again, and the rest would stay in memory.
                     onShownChanged: { active = shown; if (!shown) Qt.callLater(gc) }
                     Component.onCompleted: if (shown) active = true

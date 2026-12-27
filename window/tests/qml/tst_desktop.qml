@@ -10,14 +10,8 @@ Item {
     id: root
     width: 700; height: 800
 
-    QtObject {
-        id: theme
-        readonly property color accent: "#6f6"; readonly property color accentForeground: "#000"; readonly property color background: "#000"
-        readonly property color bad: "#f66"; readonly property color body: "#ccc"; readonly property color button: "#223"; readonly property color buttonHover: "#334"
-        readonly property color dim: "#889"; readonly property color foreground: "#fff"; readonly property color line: "#223"; readonly property color outline: "#334"
-        readonly property color panel: "#112"; readonly property color warning: "#fc6"; readonly property real round: 1; readonly property bool light: false
-    }
-    QtObject { id: window; readonly property bool mirrored: false; readonly property bool reducedMotion: true; readonly property bool keyboardMoved: false }
+    FakeTheme { id: theme }
+    FakeWindow { id: window }
     readonly property string monoFont: "monospace"
 
     // a page that scrolls, as the real ones do, with the arrangement in it

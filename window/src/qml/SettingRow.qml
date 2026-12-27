@@ -34,8 +34,8 @@ Item {
             Layout.preferredWidth: 1
             Layout.alignment: Qt.AlignTop
             spacing: 2
-            Words { text: row.label; color: theme.foreground; font.weight: Font.Medium; Layout.fillWidth: true; elide: Text.ElideNone; wrapMode: Text.Wrap }
-            Words { text: row.help; visible: text !== ""; color: theme.dim; font.pixelSize: 12; Layout.fillWidth: true; elide: Text.ElideNone; wrapMode: Text.Wrap }
+            Paragraph { text: row.label; color: theme.foreground; font.weight: Font.Medium; Layout.fillWidth: true }
+            Paragraph { text: row.help; visible: text !== ""; color: theme.dim; font.pixelSize: 12; Layout.fillWidth: true }
             AppButton {
                 visible: row.link !== ""
                 flat: true; implicitHeight: 22; leftPadding: 0; font.pixelSize: 12; font.weight: Font.Normal

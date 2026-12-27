@@ -25,7 +25,7 @@ ANSWERS = {
                      "profile": "balanced"},
     "/api/battery/full-once": {"available": True, "active": False, "since": None, "until": None, "back_to": 80, "percent": 80, "last": None},
 }
-# Answers copied from the old demo server (they were the real shapes of the Python service), so the pages get them.
+# The other answers have the real shapes of the service's.
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 for name, path in (("settings", "/api/settings"), ("stability", "/api/stability"), ("fans", "/api/fans"), ("alerts", "/api/alerts"),
                    ("gpu-desktop-mode", "/api/gpu/desktop-mode"), ("monitors", "/api/monitors"), ("workspaces", "/api/workspaces"),
@@ -113,23 +113,22 @@ def main(binary):
     # Starting on the Dashboard must not start the polls of the pages that aren't open.
     failed += check("an unopened page asks for nothing", not (others & asked), str(sorted(others & asked)))
 
-    # Each page of phase 1b draws, prints no warning, and asks for what it shows and nothing more.
+    # Each page draws, prints no warning, and asks for what it shows and nothing more.
     pages = {"power": {"/api/sensors", "/api/settings"}, "battery": {"/api/sensors", "/api/settings", "/api/battery/full-once", "/api/alerts"},
              "gpu": {"/api/sensors", "/api/settings", "/api/gpu/desktop-mode"}, "fans": {"/api/sensors", "/api/fans"},
              "stability": {"/api/sensors", "/api/stability"},
-             # phase 1c: the desktop pages
+             # the desktop pages
              "displays": {"/api/monitors"}, "workspaces": {"/api/workspaces"}, "nightlight": {"/api/nightlight"},
              "input": {"/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/settings"},
-             # phase 1d: the records
+             # the records
              "alerts": {"/api/alerts"}, "system": {"/api/system"}, "profiles": {"/api/profiles", "/api/settings"},
              "history": {"/api/history?range=24h", "/api/blackbox", "/api/blackbox/crashes"}, "report": {"/api/report?days=30"},
              "diagnostics": {"/api/diag", "/api/diag/logs", "/api/diag/crashes"},
-             # phase 1e: the tools
+             # the tools
              "processes": {"/api/processes"}, "vibe": set(), "omega-agent": set(),
              "wipe": set(),
              # no stats on the first tab: they are only asked for while the Resources tab or a drawer is open
              "docker": {"/api/docker/available", "/api/docker/daemon/status", "/api/docker/containers"}}
-    everything = set().union(*pages.values()) | {"/api/profiles", "/api/system", "/api/blackbox/crashes"}
     for page, wanted in pages.items():
         del seen[:]
         r, shot = run(binary, sock, "--page", page)

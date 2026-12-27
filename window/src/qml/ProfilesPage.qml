@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "Format.js" as Fmt
 
-// Saved settings sets, and the backup file (frontend/src/features/profiles/ProfilesPage.tsx and BackupCard.tsx).
+// Saved settings sets, and the backup file.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "profiles"
@@ -107,7 +107,7 @@ ScrollPage {
         onOpened: pathField.forceActiveFocus()
         Words { text: "Type where the file is."; color: theme.dim; Layout.fillWidth: true }
         Field { id: pathField; placeholderText: "~/Downloads/coolpilot-settings.json"; font.family: monoFont; Accessible.name: "Path of the file"; onAccepted: page.readBackup() }
-        Words { visible: page.fileError !== ""; text: page.fileError; color: theme.bad; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+        Paragraph { visible: page.fileError !== ""; text: page.fileError; color: theme.bad; Layout.fillWidth: true }
         RowLayout {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
@@ -120,8 +120,8 @@ ScrollPage {
         title: "Restore settings from this file?"
         sheetWidth: 600
         readonly property var i: page.backupInfo || ({ profiles: [], warnings: [] })
-        Words {
-            Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; color: theme.dim; font.pixelSize: 13
+        Paragraph {
+            Layout.fillWidth: true; color: theme.dim; font.pixelSize: 13
             text: "Exported " + (restoreSheet.i.exported ? Fmt.dateTime(restoreSheet.i.exported) : "at an unknown time") + (restoreSheet.i.device ? " on " + restoreSheet.i.device : "") + "."
                   + (restoreSheet.i.device && restoreSheet.i.device !== restoreSheet.i.this_device ? " This laptop is " + restoreSheet.i.this_device + " — values will be fitted to its limits." : "")
         }
@@ -140,7 +140,7 @@ ScrollPage {
         }
         Banner {
             visible: restoreSheet.i.warnings.length > 0
-            Words { width: parent.width; text: "Notes: " + restoreSheet.i.warnings.join(" · "); color: theme.foreground; wrapMode: Text.Wrap; elide: Text.ElideNone }
+            Paragraph { width: parent.width; text: "Notes: " + restoreSheet.i.warnings.join(" · "); color: theme.foreground }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -225,8 +225,8 @@ ScrollPage {
                 AppButton { text: "Import from a file…"; onClicked: pickSheet.open() }
                 Item { Layout.fillWidth: true }
             }
-            Words {
-                Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; color: theme.dim; font.pixelSize: 12
+            Paragraph {
+                Layout.fillWidth: true; color: theme.dim; font.pixelSize: 12
                 text: "The file includes your warranty details and repair-report notes, so keep it private. Values are fitted to what the firmware allows when they're applied, so a file from another laptop is safe to import."
             }
         }

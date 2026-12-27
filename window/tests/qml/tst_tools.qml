@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import "../../src/qml"
+import "Items.js" as Items
 import "../../src/qml/Processes.js" as Rows
 import "../../src/qml/WipeText.js" as Wipe
 import "../../src/qml/Docker.js" as Docker
@@ -9,14 +10,8 @@ import "../../src/qml/Docker.js" as Docker
 Item {
     id: root
     width: 800; height: 700
-    QtObject {
-        id: theme
-        readonly property color accent: "#6f6"; readonly property color accentForeground: "#000"; readonly property color background: "#000"
-        readonly property color bad: "#f66"; readonly property color body: "#ccc"; readonly property color button: "#223"; readonly property color buttonHover: "#334"
-        readonly property color dim: "#889"; readonly property color foreground: "#fff"; readonly property color line: "#223"; readonly property color outline: "#334"
-        readonly property color panel: "#112"; readonly property color warning: "#fc6"; readonly property color good: "#6f6"; readonly property real round: 1; readonly property bool light: false
-    }
-    QtObject { id: window; readonly property bool mirrored: false; readonly property bool reducedMotion: true; readonly property bool keyboardMoved: false }
+    FakeTheme { id: theme }
+    FakeWindow { id: window }
     readonly property string monoFont: "monospace"
     // What the service client does, for the picker: answers a folder listing.
     QtObject {
@@ -28,14 +23,6 @@ Item {
                    entries: [{ name: "Docs", type: "folder", size: 0, hidden: false }, { name: "a.txt", type: "file", size: 2400, hidden: false },
                              { name: ".secret", type: "file", size: 5, hidden: true }] }, "")
         }
-    }
-    function find(item, name) {
-        for (const c of item.children) {
-            if (c.objectName === name) return c
-            const r = find(c, name)
-            if (r) return r
-        }
-        return null
     }
 
 
@@ -221,30 +208,30 @@ Item {
         function init() { dock.calls = [] }
         function cleanup() { ddrawer.close() }
         function test_rowButtonsAskTheirAction() {
-            const stop = root.find(crow, "stop")
+            const stop = Items.find(crow, "stop")
             verify(stop !== null && stop.visible, "a running container can be stopped")
-            verify(root.find(crow, "start") === null || !root.find(crow, "start").visible, "and cannot be started")
+            verify(Items.find(crow, "start") === null || !Items.find(crow, "start").visible, "and cannot be started")
             mouseClick(stop)
             compare(dock.calls.length, 1)
             compare(dock.calls[0][0], "stop")
             compare(dock.calls[0][1], "c1")
-            mouseClick(root.find(crow, "remove"))
+            mouseClick(Items.find(crow, "remove"))
             compare(dock.calls[1][0], "remove")
         }
         function test_rowSwitchSetsAutostart() {
-            mouseClick(root.find(crow, "autostart"))
+            mouseClick(Items.find(crow, "autostart"))
             compare(dock.calls[0][0], "autostart")
             compare(dock.calls[0][2], true, "it was off, so it is switched on")
         }
         function test_drawerLimitsSendOnlyWhatWasFilled() {
             ddrawer.open()
-            tryVerify(function () { return root.find(ddrawer.contentItem, "limit-memory") !== null })
+            tryVerify(function () { return Items.find(ddrawer.contentItem, "limit-memory") !== null })
             dock.drawerTab = "resources"
-            const memory = root.find(ddrawer.contentItem, "limit-memory")
+            const memory = Items.find(ddrawer.contentItem, "limit-memory")
             memory.forceActiveFocus()
             memory.text = "512m"
             memory.textEdited()
-            root.find(ddrawer.contentItem, "limits-apply").clicked()   // below the fold of the sheet, so not clicked with the mouse
+            Items.find(ddrawer.contentItem, "limits-apply").clicked()   // below the fold of the sheet, so not clicked with the mouse
             const call = dock.calls.find(c => c[0] === "limits")
             verify(call !== undefined, "Apply asks for the limits")
             compare(call[1], "abc123")
@@ -253,13 +240,13 @@ Item {
         }
         function test_drawerExecAndLogs() {
             ddrawer.open()
-            tryVerify(function () { return root.find(ddrawer.contentItem, "exec-cmd") !== null })
+            tryVerify(function () { return Items.find(ddrawer.contentItem, "exec-cmd") !== null })
             dock.drawerTab = "exec"
             dock.execCmd = "ls /app"
-            mouseClick(root.find(ddrawer.contentItem, "exec-run"))
+            mouseClick(Items.find(ddrawer.contentItem, "exec-run"))
             verify(dock.calls.some(c => c[0] === "exec" && c[1] === "ls /app"))
             dock.drawerTab = "logs"
-            mouseClick(root.find(ddrawer.contentItem, "log-load"))
+            mouseClick(Items.find(ddrawer.contentItem, "log-load"))
             verify(dock.calls.some(c => c[0] === "logs"))
             ddrawer.close()
         }
@@ -269,11 +256,11 @@ Item {
         name: "FindResult"
         when: windowShown
         function test_showsWhatWasFound() {
-            compare(root.find(found, "found-summary").text, "3 deleted files: 2 may still be there, 1 wiped.")
-            const row = root.find(found, "found-row-0")
+            compare(Items.find(found, "found-summary").text, "3 deleted files: 2 may still be there, 1 wiped.")
+            const row = Items.find(found, "found-row-0")
             verify(row !== null, "a row for each file")
-            verify(root.find(found, "found-row-2") !== null)
-            verify(root.find(found, "found-row-3") === null)
+            verify(Items.find(found, "found-row-2") !== null)
+            verify(Items.find(found, "found-row-3") === null)
         }
     }
 }

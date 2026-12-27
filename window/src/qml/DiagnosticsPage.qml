@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "Format.js" as Fmt
 
-// The crash test, and what was left behind after a crash (frontend/src/features/diagnostics/CrashDiagnosticsPage.tsx).
+// The crash test, and what was left behind after a crash.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "diagnostics"
@@ -116,8 +116,8 @@ ScrollPage {
                 visible: page.running
                 Layout.fillWidth: true
                 spacing: 10
-                Words {
-                    Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone; color: theme.dim
+                Paragraph {
+                    Layout.fillWidth: true; color: theme.dim
                     text: "Wait ~2 min, then press on an area of the laptop and click the same area here first. After a crash, the last mark in the log tells where you were pressing." + (page.lastMark ? " Last mark: " + page.lastMark : "")
                 }
                 Rectangle {

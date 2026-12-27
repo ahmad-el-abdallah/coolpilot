@@ -21,30 +21,15 @@ Four modes stored in `config.json`:
 
 Re-applied at: boot, resume, platform-profile change. Stability mode's fan option wins while active.
 
-```python
-# the logic (as the Python version wrote it), now in service/src/fanmode.cpp
-def enforce() -> dict:
-    spec, _ = desired()  # considers stability mode, config, custom
-    return profiles.apply_fans(spec)
-```
+Code: `fanMode::enforce()` in `service/src/tuning/fanmode.cpp`.
 
 ## 3. Keyboard RGB is Write-Only
 
 `kbd_rgb_mode` sysfs node is 0600 (-w-------), cannot be read back even as root.
 
-**Solution**: CoolPilot remembers last value set and replays at boot/resume via `keyboard_rgb.enforce()`.
+**Solution**: CoolPilot remembers last value set and replays it at boot and resume.
 
-```python
-# the logic (as the Python version wrote it), now in service/src/keyboard.cpp
-def set(mode, rgb, speed, _save=True):
-    sysfs.write(_rgb_file(), f"1 {mode_n} {r} {g} {b} {speed}")
-    if _save:
-        config_store.update_config(keyboard_rgb={"mode": mode, "rgb": list(rgb), "speed": speed})
-
-def enforce() -> dict:
-    saved = config_store.config().get("keyboard_rgb")
-    set(saved["mode"], tuple(saved["rgb"]), saved["speed"], _save=False)
-```
+Code: `keyboard::set()` and `keyboard::enforce()` in `service/src/hardware/keyboard.cpp`.
 
 ## 4. Hyprsunset Config Only at Startup
 
@@ -52,14 +37,7 @@ hyprsunset daemon reads `~/.config/hypr/hyprsunset.conf` **once at launch**. Cha
 
 **Solution**: CoolPilot kills + restarts daemon on **any** config change (even temperature tweak).
 
-```python
-# set_mode() (as the Python version wrote it, shortened), now in service/src/nightlight.cpp
-changed = _write_conf(uid, merged)
-if changed and was_running:
-    _kill_daemon(uid)
-_ensure_daemon(uid, rundir)
-_push(uid, rundir, _active_target(merged))
-```
+Code: `nightLight::setMode()` in `service/src/desktop/nightlight.cpp`.
 
 "Off" mode pushes `identity` then kills daemon.
 
@@ -78,7 +56,7 @@ Hyprland remembers disabled state across calls that omit the field. Re-enabling 
 ## 5b. Monitor arrangement: positions, mirrors, Omarchy
 
 - **Positions count scaled pixels.** A 1920-pixel screen at 125% is 1536 wide. Counting it as 1920 leaves a hole that the mouse
-  can't cross, so the second display looks unreachable. `display_layout.tidy()` closes holes and overlaps before every apply.
+  can't cross, so the second display looks unreachable. `displayLayout::tidy()` closes holes and overlaps before every apply.
 - **`mirrorOf` in `hyprctl -j monitors all` is the other monitor's id** (`"1"`), but the config wants its name.
 - **Say the scale of a mirror too**, or Hyprland picks one by itself (2 on a 1080p screen).
 - **Scales have to divide the screen into whole pixels** (in steps of 1/120): 1.75 on 1080p silently becomes 1.6667.
@@ -108,11 +86,7 @@ Firmware reduces limits on battery:
 
 **Solution**: App clamps values to live range, shows 🔒 instead of failing.
 
-```python
-# resolve() (as the Python version wrote it), now in service/src/profiles.cpp
-if lo is not None and hi is not None and lo == hi:
-    raise Skip(f"fixed at {lo}{s.unit} by firmware {power_source()}")
-```
+Code: `profiles::resolve()` in `service/src/tuning/profiles.cpp`.
 
 ## 8. Crash Detection Without journald (OpenRC)
 
@@ -122,12 +96,7 @@ On OpenRC (no systemd-journald), crash history falls back to black box:
 - Starting again in the same boot (a service restart) removes the entry, so a later freeze still counts
 - Boot with no `shutdowns` entry (and not current boot) = crash
 
-```python
-# the logic (as the Python version wrote it), now in service/src/crashdiag.cpp
-if not shutil.which("journalctl"):
-    from . import blackbox
-    return blackbox.boots_from_samples(limit)
-```
+Code: `crashdiag::crashHistory()` in `service/src/records/crashdiag.cpp`, `blackbox::bootsFromSamples()` in `blackbox.cpp`.
 
 ## 9. Conflicting Tools
 

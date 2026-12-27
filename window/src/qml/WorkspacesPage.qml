@@ -3,7 +3,6 @@ import QtQuick.Layouts
 import CoolPilot
 
 // Click a workspace to go there; drag a window to another one, or use its "…" button
-// (frontend/src/features/devices/WorkspacesPage.tsx).
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "workspaces"
@@ -62,7 +61,7 @@ ScrollPage {
         Card {
             visible: !!page.info && !page.info.available
             title: "Workspaces"
-            Words { text: "Not supported — this isn't a Hyprland session."; color: theme.foreground; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+            Paragraph { text: "Not supported — this isn't a Hyprland session."; color: theme.foreground; Layout.fillWidth: true }
         }
         Card {
             visible: !!page.info && page.info.available === true

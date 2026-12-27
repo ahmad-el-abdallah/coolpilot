@@ -41,10 +41,6 @@ def save(state):
     os.replace(tmp, STATE)
 
 
-class Missing(Exception):
-    pass
-
-
 def find(items, key, ref):
     """An object by full id, id prefix or name, like the Engine."""
     for it in items:

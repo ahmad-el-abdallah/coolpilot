@@ -6,22 +6,22 @@ Client *Poller::client = nullptr;
 
 Poller::Poller(QObject *parent) : QObject(parent) {
     connect(&m_timer, &QTimer::timeout, this, &Poller::refresh);
-    connect(this, &Poller::intervalChanged, this, [this] { if (m_timer.isActive()) m_timer.start(m_interval); });
+    connect(this, &Poller::intervalChanged, this, [this] {
+        if (m_timer.isActive()) m_timer.start(m_interval);
+    });
     connect(client, &Client::seenChanged, this, &Poller::update);
     connect(this, &Poller::pathChanged, this, &Poller::update);
 }
 
 void Poller::setActive(bool active) {
-    if (active == m_active)
-        return;
+    if (active == m_active) return;
     m_active = active;
     emit activeChanged();
     update();
 }
 
 void Poller::setPath(const QString &path) {
-    if (path == m_path)
-        return;
+    if (path == m_path) return;
     m_path = path;
     ++m_generation;
     m_busy = false;
@@ -31,14 +31,12 @@ void Poller::setPath(const QString &path) {
         emit dataChanged();
     }
     emit pathChanged();
-    if (m_running)
-        refresh();
+    if (m_running) refresh();
 }
 
 void Poller::update() {
     const bool run = m_active && client->seen() && !m_path.isEmpty();
-    if (run == m_running)
-        return;
+    if (run == m_running) return;
     m_running = run;
     if (run) {
         refresh();
@@ -49,13 +47,11 @@ void Poller::update() {
 }
 
 void Poller::refresh() {
-    if (m_busy || m_path.isEmpty())
-        return;
+    if (m_busy || m_path.isEmpty()) return;
     m_busy = true;
     const int generation = m_generation;
     client->get(m_path, this, [this, generation](const QJsonValue &data, const QString &error) {
-        if (generation != m_generation)
-            return; // the question was for an address that has been changed since
+        if (generation != m_generation) return; // the question was for an address that has been changed since
         m_busy = false;
         if (error.isEmpty()) {
             m_data = data.toVariant();

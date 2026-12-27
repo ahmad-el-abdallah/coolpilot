@@ -1,5 +1,4 @@
 """The repair report: the laptop, the warranty, the crashes the black box kept, the crash tests, and hardware errors the CPU reported."""
-import json
 import os
 import tempfile
 import time

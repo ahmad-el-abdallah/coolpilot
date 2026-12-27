@@ -3,7 +3,7 @@ import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import "SearchData.js" as Data
 
-// Ctrl+K: every page, every setting of the laptop and a few actions (frontend/src/app/SearchPalette.tsx).
+// Ctrl+K: every page, every setting of the laptop and a few actions.
 Sheet {
     id: palette
     sheetWidth: 620

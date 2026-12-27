@@ -6,7 +6,6 @@ import json
 import os
 import shlex
 import subprocess
-import sys
 import time
 
 import pytest
@@ -213,6 +212,18 @@ def test_display_lists_and_projects(cli, client):
 
 # ---- settings in and out ----
 
+def test_export_to_a_full_disk_is_an_error(cli):
+    code, out, err = cli("export", "/dev/full")
+    assert code == 1 and "saved" not in out and "can't write /dev/full: No space left on device" in err
+
+
+def test_printing_the_export_to_a_full_disk_is_an_error(client):
+    with open("/dev/full", "w") as full:
+        r = subprocess.run(cli_command() + ["export"], env={"PATH": BIN, "LANG": "C.UTF-8", "COOLPILOT_SOCKET": socket_path(client.port)},
+                           stdout=full, stderr=subprocess.PIPE, timeout=60)
+    assert r.returncode == 1 and b"can't write the settings: No space left on device" in r.stderr
+
+
 def test_export_prints_and_saves_and_import_restores(cli, client, tmp_path):
     client.post("/api/profiles", json={"name": "Lectures"})
     printed = json.loads(ok(cli("export")))
@@ -243,7 +254,7 @@ def test_import_of_a_file_that_is_not_there_or_not_json(cli, tmp_path):
 # ---- notification, open, help ----
 
 def test_a_change_made_without_a_terminal_also_shows_a_notification(cli):
-    log = fake_tool("notify-send")
+    fake_tool("notify-send")
     assert ok(cli("stability", "on", env={"DISPLAY": ":99"})) == "Stability mode on\n"
     for _ in range(50):
         if tool_calls("notify-send"):

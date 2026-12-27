@@ -1,14 +1,15 @@
 #pragma once
-// The calls: one path and method each, named exactly as in the Python service's API.
+// The calls: one path and method each (docs/architecture.md). The window, the command and the bar depend on their
+// names: never rename one.
 #include <QJsonValue>
 #include <QString>
+
+#include <functional>
 
 struct Reply {
     int status = 200;
     QJsonValue body;
 };
-
-#include <functional>
 
 namespace api {
 using Done = std::function<void(const Reply &)>;
@@ -16,4 +17,4 @@ using Done = std::function<void(const Reply &)>;
 void handleAsync(const QString &method, const QString &pathAndQuery, const QJsonValue &body, Done done);
 // `body` is the request's JSON, or null when there is none
 Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValue &body);
-}  // namespace api
+} // namespace api

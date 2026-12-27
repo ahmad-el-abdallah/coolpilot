@@ -3,17 +3,17 @@
 // against running it by hand on something real, it refuses any path that isn't
 // inside the machine's own /proof folder.
 
+#include "cli.h"
+#include "deletedscan.h"
+#include "freespace.h"
+#include "wiper.h"
+
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 
 #include <cstdio>
 #include <cstring>
-
-#include "cli.h"
-#include "deletedscan.h"
-#include "freespace.h"
-#include "wiper.h"
 
 int main(int argc, char *argv[]) {
     QCoreApplication app(argc, argv);
@@ -29,10 +29,11 @@ int main(int argc, char *argv[]) {
             FreeSpaceOptions space;
             space.folder = argv[i + 1];
             const FreeSpaceResult result = FreeSpaceWiper(space).run();
-            printf("free space: end %d, %lld bytes written, %lld kept by the system, %lld that no write could reach, %s%s\n", int(result.end),
-                   static_cast<long long>(result.written), static_cast<long long>(result.keptBySystem),
-                   static_cast<long long>(result.unwritable),
-                   result.cleaned ? "cleaned up" : "NOT CLEANED UP", result.error ? strerror(result.error) : "");
+            printf("free space: end %d, %lld bytes written, %lld kept by the system, %lld that no write could reach, "
+                   "%s%s\n",
+                   int(result.end), static_cast<long long>(result.written), static_cast<long long>(result.keptBySystem),
+                   static_cast<long long>(result.unwritable), result.cleaned ? "cleaned up" : "NOT CLEANED UP",
+                   result.error ? strerror(result.error) : "");
             return result.end == FreeSpaceResult::End::Full && result.cleaned ? 0 : 1;
         }
         if (!strcmp(argv[i], "--find") && i + 1 < argc) {
@@ -43,7 +44,8 @@ int main(int argc, char *argv[]) {
                 return 1;
             }
             for (const DeletedFile &file : result.files)
-                printf("%s|%lld|%s\n", qPrintable(DeletedFile::stateId(file.state)), static_cast<long long>(file.size), qPrintable(file.name));
+                printf("%s|%lld|%s\n", qPrintable(DeletedFile::stateId(file.state)), static_cast<long long>(file.size),
+                       qPrintable(file.name));
             return 0;
         }
         if (!strcmp(argv[i], "--read-only")) {
@@ -60,7 +62,8 @@ int main(int argc, char *argv[]) {
     }
     bool complete = !items.isEmpty();
     for (const ItemResult &result : Wiper(options).run(items)) {
-        printf("%s: %s\n", result.path.constData(), result.complete ? qPrintable(Texts::levelId(result.level)) : "NOT COMPLETE");
+        printf("%s: %s\n", result.path.constData(),
+               result.complete ? qPrintable(Texts::levelId(result.level)) : "NOT COMPLETE");
         for (const Problem &problem : result.problems)
             printf("  %s: state %d, %s %s\n", problem.path.constData(), int(problem.state),
                    qPrintable(Texts::reasonId(problem.reason)), problem.error ? strerror(problem.error) : "");

@@ -1,7 +1,7 @@
 .pragma library
 
 // The words of the Wipe files page: sizes, what a verdict means, what a free-space wipe did.
-// A port of frontend/src/features/wipe-files/wipeText.ts. Sizes count in 1000s here, as drives are sold.
+// Sizes count in 1000s here, as drives are sold.
 
 function size(bytes) {
     var n = bytes || 0

@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Layouts
 import "DisplayPlacement.js" as P
 
-// The numbered displays as they stand on the desk. Click one to select it; drag it to move it
-// (frontend/src/features/devices/DisplayArrangement.tsx). `boxes` come from DisplayPlacement.boxesOf.
+// The numbered displays as they stand on the desk. Click one to select it; drag it to move it.
+// `boxes` come from DisplayPlacement.boxesOf.
 Item {
     id: canvas
     property var boxes: []

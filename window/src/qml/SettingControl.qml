@@ -2,15 +2,12 @@ import QtQuick
 import QtQuick.Layouts
 import "Format.js" as Fmt
 
-// The right control for one setting of the laptop, by its key (frontend/src/shared/components/SettingControl.tsx).
+// The right control for one setting of the laptop, by its key.
 SettingRow {
     id: row
     property string key
     readonly property var s: store.byKey[key]
     readonly property bool real: s !== undefined
-    function unitFormat(setting) {
-        return setting.unit === "MHz" ? v => (v / 1000).toFixed(2) + " GHz" : setting.unit ? v => v + " " + setting.unit : v => String(v)
-    }
     function marksFor(setting) {
         const k = setting.key, lo = setting.min, hi = setting.max
         if (k === "cpu_max_mhz") return [2000, 2500, 3000, 3500, hi].filter(m => m >= lo && m <= hi)
@@ -25,7 +22,7 @@ SettingRow {
     label: real ? s.label : ""
     help: real ? s.help : ""
     link: real && s.available && !s.locked && s.kind === "int" && s.default !== undefined && s.value !== s.default
-          ? "reset to default (" + unitFormat(s)(Number(s.default)) + ")" : ""
+          ? "reset to default (" + Fmt.withUnit(Number(s.default), s.unit) + ")" : ""
     onLinked: store.set(key, s.default)
 
     Words { visible: row.real && !row.s.available; text: "Not supported on this laptop"; color: theme.dim; wrapMode: Text.Wrap; Layout.fillWidth: true }
@@ -33,10 +30,9 @@ SettingRow {
         visible: row.real && row.s.available && row.s.locked
         spacing: 8
         Glyph { name: "lock"; color: theme.dim }
-        Words {
-            text: row.real && row.s.locked ? "Fixed at " + row.unitFormat(row.s)(Number(row.s.value)) + " right now (firmware limit — on battery; plug in the charger to change it)" : ""
-            color: theme.dim; wrapMode: Text.Wrap; Layout.fillWidth: true
-            elide: Text.ElideNone
+        Paragraph {
+            text: row.real && row.s.locked ? "Fixed at " + Fmt.withUnit(Number(row.s.value), row.s.unit) + " right now (firmware limit — on battery; plug in the charger to change it)" : ""
+            color: theme.dim; Layout.fillWidth: true
         }
     }
     Toggle {
@@ -60,7 +56,7 @@ SettingRow {
         to: row.real && row.s.max !== undefined ? row.s.max : 100
         value: row.real ? Number(row.s.value) : 0
         stepSize: row.real && row.s.unit === "MHz" ? 100 : 1
-        format: row.real ? row.unitFormat(row.s) : String
+        format: v => row.real ? Fmt.withUnit(v, row.s.unit) : String(v)
         marks: row.real && row.s.kind === "int" ? row.marksFor(row.s) : []
         onCommitted: (v) => store.set(row.key, v, ok => { if (ok) slider.settled(); else slider.snapBack() })
     }

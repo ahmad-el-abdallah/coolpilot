@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "Processes.js" as Rows
 
-// The biggest users of memory, and a button that drops the file caches (frontend/src/features/processes/ProcessesPage.tsx).
+// The biggest users of memory, and a button that drops the file caches.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "processes"
@@ -48,7 +48,6 @@ ScrollPage {
                 Layout.fillWidth: true
                 spacing: 12
                 Field {
-                    id: filterField
                     objectName: "process-filter"
                     Layout.maximumWidth: 400
                     placeholderText: "Filter by name, PID, or command…"
@@ -113,13 +112,13 @@ ScrollPage {
         title: "Clean RAM?"
         okText: "Clean now"
         onAccepted: page.clean()
-        Words { text: "This writes 3 to /proc/sys/vm/drop_caches, which frees the page cache (cached file data), the dentry cache (directory entries) and the inode cache."; color: theme.body; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
-        Words { text: "Safe: it does not kill processes or swap out anonymous memory. There may be a brief burst of disk reads while files are read back in."; color: theme.body; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+        Paragraph { text: "This writes 3 to /proc/sys/vm/drop_caches, which frees the page cache (cached file data), the dentry cache (directory entries) and the inode cache."; color: theme.body; Layout.fillWidth: true }
+        Paragraph { text: "Safe: it does not kill processes or swap out anonymous memory. There may be a brief burst of disk reads while files are read back in."; color: theme.body; Layout.fillWidth: true }
         RowLayout {
             Layout.fillWidth: true
             spacing: 10
             Toggle { objectName: "compact"; on: page.compact; text: "Also compact memory"; onClicked: page.compact = !page.compact }
-            Words { Layout.fillWidth: true; text: "Also compact memory (compact_memory) — may stall the system briefly; useful for fragmentation."; color: theme.body; wrapMode: Text.Wrap; elide: Text.ElideNone }
+            Paragraph { Layout.fillWidth: true; text: "Also compact memory (compact_memory) — may stall the system briefly; useful for fragmentation."; color: theme.body }
         }
     }
 }

@@ -344,7 +344,7 @@ The service has to run as **root** to write to sysfs, so it is locked down:
   gets a 403;
 - **it trusts that account**: any program running as you can change settings (only the whitelisted ones), as the window itself can;
 - only a **whitelist of settings** can be written, each validated against its type and the firmware's live min/max
-  (`service/src/settings.cpp`, `sysfs.cpp`); nothing accepts raw file paths;
+  (`service/src/hardware/settings.cpp`, `sysfs.cpp`); nothing accepts raw file paths;
 - files in your home are written with **your own** file rights, never as root, so a link planted there can't trick the service;
 - the window, the command and Wipe files run as you, never root; the wipe helper refuses to run as root;
 - crash tests run as your normal user;
@@ -406,9 +406,11 @@ python3 window/tests/e2e.py window/build/coolpilot-window service/build/coolpilo
 window/tests/run-qml.sh              # sliders, fan curve, display drag (QtQuickTest)
 python3 window/tests/screenshots.py window/build/coolpilot-window                 # remakes docs/screenshots
 shellcheck install.sh uninstall.sh crashdiag/crashdiag.sh ci/*.sh
+clang-format -i $(git ls-files '*.cpp' '*.h')   # the format of the C++ code (.clang-format)
+ruff check .                         # the Python of the tests (ruff.toml)
 
 # everything on Arch in a container, with the sanitizers on (as CI does)
-podman run --rm --tmpfs /tmp:exec -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/wipe-test.sh
+podman run --rm --tmpfs /tmp:exec -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/build-test.sh
 ```
 
 **Never run the install tests in a `--privileged` container on a real laptop without `-v /sys:/sys:ro`**: a container shares the host's
@@ -424,6 +426,7 @@ service/                 coolpilotd: the root service (C++, Qt Core + Network + 
 window/                  coolpilot-window: the Qt Quick window (all 21 pages); src/qml/ has the pages; icons/
 cli/                     coolpilot-cli: the `coolpilot` command
 bar/                     coolpilot-bar: `coolpilot bar` for status bars (a few ms per run)
+common/                  the words `coolpilot status` and `coolpilot bar` share
 wipe/                    coolpilot-wipe: the helper of the Wipe files page
 tests/contract/          the tests of the service and the command, on a fake machine
 crashdiag/               stand-alone crash-test script
@@ -434,7 +437,8 @@ install.sh  uninstall.sh
 ```
 
 **Where to look:** to change a page, start from `<Name>Page.qml` in `window/src/qml/` (the page list is in `Main.qml`). To follow a
-call, find its URL in `service/src/api.cpp`, which names the function that does the work.
+call, find its URL in `service/src/api.cpp` (`docker/docker.cpp` for Docker, `window/src/tools/` for Vibe, Omo Agent and Wipe files), which names
+the function that does the work.
 [Development](docs/development.md#project-layout) lists the files one by one.
 
 ### Naming rules
@@ -444,7 +448,7 @@ call, find its URL in `service/src/api.cpp`, which names the function that does 
 | C++ files | lowercase, one word or joined, named after the feature | `chargelimit.cpp`, `displaylayout.cpp` |
 | Classes | `PascalCase` | `Poller`, `Client` |
 | Pages | `<Name>Page.qml` | `FansPage.qml` |
-| Parts and helpers of the window | `PascalCase.qml`, shared arithmetic `PascalCase.js` | `FanCurveEditor.qml`, `Format.js` |
+| Parts and helpers of the window | `PascalCase.qml`, shared arithmetic `PascalCase.js` | `FanCurve.qml`, `Format.js` |
 | Contract tests | `test_<feature>.py` | `test_charge_limit.py` |
 | API URLs | `/api/<area>/…`, words joined with `-` | `/api/wipe-files/trash` |
 

@@ -16,21 +16,40 @@
 
 namespace usertools {
 
-QString home() {
-    const QString given = qEnvironmentVariable("COOLPILOT_VIBE_HOME");
-    return given.isEmpty() ? QDir::homePath() : given;
-}
+namespace {
 
-QString which(const QString &name) {
-    for (const QString &dir : {home() + QStringLiteral("/.local/bin"), QStringLiteral("/usr/local/bin"), QStringLiteral("/usr/bin"), QStringLiteral("/bin")}) {
+QString findProgram(const QString &name, const QStringList &folders) {
+    for (const QString &dir : folders) {
         const QFileInfo f(dir + QLatin1Char('/') + name);
         if (f.isFile() && f.isExecutable()) return f.absoluteFilePath();
     }
     return {};
 }
 
+const QStringList SYSTEM_FOLDERS{QStringLiteral("/usr/local/bin"), QStringLiteral("/usr/bin"), QStringLiteral("/bin")};
 
-QString shellQuote(const QString &s) {   // shlex.quote
+struct Known {
+    QString stamp, text;
+};
+
+QHash<QString, Known> &answers() {
+    static QHash<QString, Known> a;
+    return a;
+}
+
+} // namespace
+
+QString home() {
+    const QString given = qEnvironmentVariable("COOLPILOT_VIBE_HOME");
+    return given.isEmpty() ? QDir::homePath() : given;
+}
+
+QString which(const QString &name) {
+    return findProgram(name, QStringList{home() + QStringLiteral("/.local/bin")} + SYSTEM_FOLDERS);
+}
+QString systemTool(const QString &name) { return findProgram(name, SYSTEM_FOLDERS); }
+
+QString shellQuote(const QString &s) { // shlex.quote
     static const QRegularExpression safe(QStringLiteral("^[A-Za-z0-9@%+=:,./-]+$"));
     if (!s.isEmpty() && safe.match(s).hasMatch()) return s;
     QString q = s;
@@ -38,11 +57,10 @@ QString shellQuote(const QString &s) {   // shlex.quote
     return QLatin1Char('\'') + q + QLatin1Char('\'');
 }
 
-
-// Python's os.path.realpath for a path that may not exist: the existing part resolved, the rest as written
 QString realPath(const QString &path) {
     QString existing = path, rest;
-    while (!QFileInfo::exists(existing) && !QFileInfo(existing).isSymLink() && existing.contains(QLatin1Char('/')) && existing != QLatin1String("/")) {
+    while (!QFileInfo::exists(existing) && !QFileInfo(existing).isSymLink() && existing.contains(QLatin1Char('/')) &&
+           existing != QLatin1String("/")) {
         rest = existing.mid(existing.lastIndexOf(QLatin1Char('/'))) + rest;
         existing = existing.left(existing.lastIndexOf(QLatin1Char('/')));
         if (existing.isEmpty()) existing = QStringLiteral("/");
@@ -51,19 +69,10 @@ QString realPath(const QString &path) {
     return (resolved.isEmpty() ? existing : resolved) + rest;
 }
 
-
 QProcessEnvironment toolEnvironment() {
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    env.insert(QStringLiteral("PATH"), QStringLiteral("/usr/local/bin:/usr/bin:/bin"));
+    env.insert(QStringLiteral("PATH"), SYSTEM_FOLDERS.join(QLatin1Char(':')));
     return env;
-}
-
-QString systemTool(const QString &name) {
-    for (const QString &dir : {QStringLiteral("/usr/local/bin"), QStringLiteral("/usr/bin"), QStringLiteral("/bin")}) {
-        const QFileInfo f(dir + QLatin1Char('/') + name);
-        if (f.isFile() && f.isExecutable()) return f.absoluteFilePath();
-    }
-    return {};
 }
 
 bool hasSession() {
@@ -71,7 +80,8 @@ bool hasSession() {
 }
 
 bool launch(const QString &program, const QStringList &args, const std::function<void(int, bool)> &finished) {
-    // Never deleted on purpose: a QProcess still running when it is deleted kills its program, and what we start (a terminal, Vibe) must outlive the window.
+    // Never deleted on purpose: a QProcess still running when it is deleted kills its program, and what we start (a
+    // terminal, Vibe) must outlive the window.
     auto *p = new QProcess;
     p->setProgram(program);
     p->setArguments(args);
@@ -92,13 +102,20 @@ bool launch(const QString &program, const QStringList &args, const std::function
     return true;
 }
 
+void openApp(const QString &name, const QString &program) {
+    if (!hasSession()) throw Refusal{QStringLiteral("no logged-in desktop session")};
+    if (!launch(program, {}))
+        throw Refusal{QStringLiteral("could not start %1: %2 could not be started").arg(name, program)};
+}
+
 QStringList splitLines(const QString &text) {
     QStringList lines;
     QString current;
     for (int i = 0; i < text.size(); ++i) {
         const QChar c = text[i];
-        if (c == QLatin1Char('\r') || c == QLatin1Char('\n') || c == QChar(0x0b) || c == QChar(0x0c) || c == QChar(0x1c) || c == QChar(0x1d) ||
-            c == QChar(0x1e) || c == QChar(0x85) || c == QChar(0x2028) || c == QChar(0x2029)) {
+        if (c == QLatin1Char('\r') || c == QLatin1Char('\n') || c == QChar(0x0b) || c == QChar(0x0c) ||
+            c == QChar(0x1c) || c == QChar(0x1d) || c == QChar(0x1e) || c == QChar(0x85) || c == QChar(0x2028) ||
+            c == QChar(0x2029)) {
             if (c == QLatin1Char('\r') && i + 1 < text.size() && text[i + 1] == QLatin1Char('\n')) ++i;
             lines << current;
             current.clear();
@@ -116,6 +133,10 @@ QStringList readLines(const QString &path) {
     return splitLines(QString::fromUtf8(f.readAll()));
 }
 
+QJsonArray lastLines(const QStringList &lines, int count) {
+    return QJsonArray::fromStringList(lines.mid(qMax(0, int(lines.size()) - count)));
+}
+
 bool writeText(const QString &path, const QString &text) {
     QDir().mkpath(QFileInfo(path).absolutePath());
     QSaveFile f(path);
@@ -124,26 +145,15 @@ bool writeText(const QString &path, const QString &text) {
     return f.commit();
 }
 
-namespace {
-
-struct Known {
-    QString stamp, text;
-};
-
-QHash<QString, Known> &answers() {
-    static QHash<QString, Known> a;
-    return a;
-}
-
-}  // namespace
-
-void answer(const QString &key, const QString &dependsOn, const QString &program, const QStringList &args, const std::function<void(const QString &)> &then) {
+void answer(const QString &key, const QString &dependsOn, const QString &program, const QStringList &args,
+            const std::function<void(const QString &)> &then) {
     const QFileInfo info(dependsOn);
     if (!info.exists()) {
         then({});
         return;
     }
-    const QString stamp = QStringLiteral("%1/%2/%3").arg(dependsOn).arg(info.lastModified().toMSecsSinceEpoch()).arg(info.size());
+    const QString stamp =
+        QStringLiteral("%1/%2/%3").arg(dependsOn).arg(info.lastModified().toMSecsSinceEpoch()).arg(info.size());
     const auto known = answers().constFind(key);
     if (known != answers().constEnd() && known->stamp == stamp) {
         then(known->text);
@@ -168,15 +178,19 @@ void answer(const QString &key, const QString &dependsOn, const QString &program
     QObject::connect(p, &QProcess::errorOccurred, p, [=](QProcess::ProcessError) { settle({}); });
     auto *timer = new QTimer(p);
     timer->setSingleShot(true);
-    QObject::connect(timer, &QTimer::timeout, p, [=] { p->kill(); settle({}); });
+    QObject::connect(timer, &QTimer::timeout, p, [=] {
+        p->kill();
+        settle({});
+    });
     timer->start(5000);
     p->start(program, args);
 }
 
 bool handle(const QString &method, const QString &pathAndQuery, const QJsonValue &body, const Done &done) {
     const QString path = pathAndQuery.section(QLatin1Char('?'), 0, 0);
-    const QString query = pathAndQuery.contains(QLatin1Char('?')) ? pathAndQuery.section(QLatin1Char('?'), 1) : QString();
-    QStringList seg = path.split(QLatin1Char('/'));   // "", "vibe", ...
+    const QString query =
+        pathAndQuery.contains(QLatin1Char('?')) ? pathAndQuery.section(QLatin1Char('?'), 1) : QString();
+    QStringList seg = path.split(QLatin1Char('/')); // "", "vibe", ...
     for (QString &s : seg)
         if (s.contains(QLatin1Char('%'))) s = QUrl::fromPercentEncoding(s.toUtf8());
     if (seg.size() < 2) return false;
@@ -186,4 +200,4 @@ bool handle(const QString &method, const QString &pathAndQuery, const QJsonValue
     return false;
 }
 
-}  // namespace usertools
+} // namespace usertools

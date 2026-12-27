@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "WipeText.js" as Wipe
 
-// Secure wipe of files and of the free space of a drive (frontend/src/features/wipe-files/WipeFilesPage.tsx).
+// Secure wipe of files and of the free space of a drive.
 // Everything here is irreversible once confirmed, so the sheets say so.
 ScrollPage {
     id: page
@@ -87,7 +87,7 @@ ScrollPage {
     }
     function loadLeftovers() { client.call(page, "GET", "/wipe-files/leftovers", null, (r, error) => { leftovers = error === "" ? r.items : [] }) }
     function loadDrives() { client.call(page, "GET", "/wipe-files/drives", null, (r, error) => { drives = error === "" ? r.drives : [] }) }
-    // The service takes at most 500 paths at a time, one batch after the other.
+    // The helper takes at most 500 paths at a time, one batch after the other.
     function addPaths(paths) {
         if (paths.length === 0) return
         act("/wipe-files/add", { paths: paths.slice(0, 500) }, "", () => page.addPaths(paths.slice(500)))
@@ -124,9 +124,9 @@ ScrollPage {
         Banner {
             visible: page.available && page.leftovers.length > 0 && !page.wiping
             tone: "warn"
-            Words {
+            Paragraph {
                 width: parent.width - 100
-                wrapMode: Text.Wrap; elide: Text.ElideNone; color: theme.foreground
+                color: theme.foreground
                 text: Wipe.plural(page.leftovers.length, "leftover folder") + " from an interrupted wipe of free space " + (page.leftovers.length === 1 ? "is" : "are") + " using "
                       + Wipe.size(page.leftovers.reduce((s, l) => s + l.bytes, 0)) + ". It can fill a drive until it is removed."
             }
@@ -144,13 +144,13 @@ ScrollPage {
                 AppButton { objectName: "add-files"; visible: !page.wiping; text: "Add files or folders…"; onClicked: picker.open() }
                 AppButton { objectName: "wipe-space"; visible: !page.wiping; text: "Wipe free space…"; onClicked: page.openSpace() }
             }
-            Banner { visible: !!page.st && !!page.st.error; tone: "bad"; Words { text: page.st && page.st.error ? page.st.error : ""; color: theme.foreground; width: parent.width; wrapMode: Text.Wrap; elide: Text.ElideNone } }
-            Banner { visible: page.known.some(i => i.drive && i.drive.encrypted); tone: "info"; Words { text: Wipe.ENCRYPTED_NOTE; color: theme.foreground; width: parent.width; wrapMode: Text.Wrap; elide: Text.ElideNone } }
+            Banner { visible: !!page.st && !!page.st.error; tone: "bad"; Paragraph { text: page.st && page.st.error ? page.st.error : ""; color: theme.foreground; width: parent.width } }
+            Banner { visible: page.known.some(i => i.drive && i.drive.encrypted); tone: "info"; Paragraph { text: Wipe.ENCRYPTED_NOTE; color: theme.foreground; width: parent.width } }
             Banner {
                 visible: !!page.st && !!page.st.notice
                 tone: "info"
-                Words {
-                    width: parent.width; wrapMode: Text.Wrap; elide: Text.ElideNone; color: theme.foreground
+                Paragraph {
+                    width: parent.width; color: theme.foreground
                     text: !page.st || !page.st.notice ? "" : (page.notices[page.st.notice.kind] ? page.notices[page.st.notice.kind](page.st.notice.path) : page.st.notice.path)
                 }
             }
@@ -161,14 +161,14 @@ ScrollPage {
                 Layout.fillWidth: true
                 spacing: 6
                 Heading { visible: page.done && !!page.st && !!page.st.space; text: page.st && page.st.space ? Wipe.spaceHeading(page.st.space) : ""; font.pixelSize: 15; Layout.fillWidth: true }
-                Words { visible: page.wiping; text: "Filling the free space with random data, then deleting it. The temporary files are removed when this ends or is stopped."; color: theme.body; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+                Paragraph { visible: page.wiping; text: "Filling the free space with random data, then deleting it. The temporary files are removed when this ends or is stopped."; color: theme.body; Layout.fillWidth: true }
                 Repeater {
                     model: page.done && page.st && page.st.space ? Wipe.spaceLines(page.st.space).length : 0
-                    delegate: Words {
+                    delegate: Paragraph {
                         required property int index
                         readonly property var lines: Wipe.spaceLines(page.st.space)
                         text: lines[index]; color: index === lines.length - 1 ? theme.dim : theme.body
-                        wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true
+                        Layout.fillWidth: true
                     }
                 }
             }
@@ -265,8 +265,8 @@ ScrollPage {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 2
-                    Words { text: page.suggested ? "Some of this may still be on " + Wipe.driveName(page.suggested.mountPoint) + "." : ""; color: theme.foreground; font.weight: Font.DemiBold; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
-                    Words { text: "Wiping the free space overwrites what deleted files left behind on that drive."; color: theme.dim; font.pixelSize: 12; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+                    Paragraph { text: page.suggested ? "Some of this may still be on " + Wipe.driveName(page.suggested.mountPoint) + "." : ""; color: theme.foreground; font.weight: Font.DemiBold; Layout.fillWidth: true }
+                    Paragraph { text: "Wiping the free space overwrites what deleted files left behind on that drive."; color: theme.dim; font.pixelSize: 12; Layout.fillWidth: true }
                 }
                 AppButton { text: "Wipe free space…"; primary: true; onClicked: page.openSpace(page.drives.indexOf(page.suggested)) }
             }
@@ -333,7 +333,7 @@ ScrollPage {
             }
             readonly property var find: page.st ? page.st.find : null
             Words { visible: !!findCard.find && findCard.find.state === "running"; text: findCard.find ? "Looking in " + findCard.find.path + "…" : ""; color: theme.dim }
-            Words { visible: !!findCard.find && findCard.find.state === "done" && !!findCard.find.error; text: findCard.find && findCard.find.error ? findCard.find.error : ""; color: theme.bad; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+            Paragraph { visible: !!findCard.find && findCard.find.state === "done" && !!findCard.find.error; text: findCard.find && findCard.find.error ? findCard.find.error : ""; color: theme.bad; Layout.fillWidth: true }
             FindResult { visible: !!findCard.find && findCard.find.state === "done" && !findCard.find.error; f: findCard.find }
         }
 
@@ -348,13 +348,13 @@ ScrollPage {
                     Layout.fillWidth: true
                     spacing: 12
                     Badge { text: Wipe.OUTCOME_LABEL[Wipe.LEGEND[index].id]; tone: Wipe.OUTCOME_TONE[Wipe.LEGEND[index].id]; Layout.alignment: Qt.AlignTop; Layout.preferredWidth: 80 }
-                    Words { text: Wipe.LEGEND[index].text; color: theme.dim; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+                    Paragraph { text: Wipe.LEGEND[index].text; color: theme.dim; Layout.fillWidth: true }
                 }
             }
-            Words {
+            Paragraph {
                 text: "Encrypted drives (LUKS, VeraCrypt) protect deleted data best: without the key it is unreadable, so \"Cleaned\" matters less there. Wiping never reaches backups, cloud copies, snapshots, thumbnails, app caches or remapped sectors. Before you sell or give away an SSD, use the drive's own secure erase. The helper runs as "
                       + (page.st && page.st.user ? page.st.user : "your desktop user") + ", never as root."
-                color: theme.dim; font.pixelSize: 12; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true
+                color: theme.dim; font.pixelSize: 12; Layout.fillWidth: true
             }
         }
     }
@@ -375,12 +375,12 @@ ScrollPage {
                 Layout.fillWidth: true
                 spacing: 10
                 Badge { text: Wipe.OUTCOME_LABEL[pr.level]; tone: Wipe.OUTCOME_TONE[pr.level]; Layout.preferredWidth: 80 }
-                Words { text: pr.text; color: theme.body; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+                Paragraph { text: pr.text; color: theme.body; Layout.fillWidth: true }
             }
         }
         Repeater {
             model: page.cautions.length
-            delegate: Words { required property int index; text: page.cautions[index]; color: theme.warning; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+            delegate: Paragraph { required property int index; text: page.cautions[index]; color: theme.warning; Layout.fillWidth: true }
         }
         RowLayout {
             visible: page.total("readOnly") > 0
@@ -406,9 +406,9 @@ ScrollPage {
         title: "Wipe free space"
         sheetWidth: 640
         readonly property var drive: page.drives && page.drives.length > page.pick ? page.drives[page.pick] : null
-        Words { text: "Fills the empty space of a drive with random data, and then deletes it again. This overwrites what earlier deleted files left behind."; color: theme.dim; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true }
+        Paragraph { text: "Fills the empty space of a drive with random data, and then deletes it again. This overwrites what earlier deleted files left behind."; color: theme.dim; Layout.fillWidth: true }
         Words { visible: !page.drives; text: "Looking at the drives…"; color: theme.dim }
-        Words { visible: !!page.drives && page.drives.length === 0; text: "No drive here can be wiped. A drive needs a filesystem you can write in."; color: theme.foreground; Layout.fillWidth: true; wrapMode: Text.Wrap; elide: Text.ElideNone }
+        Paragraph { visible: !!page.drives && page.drives.length === 0; text: "No drive here can be wiped. A drive needs a filesystem you can write in."; color: theme.foreground; Layout.fillWidth: true }
         Repeater {
             model: page.drives ? page.drives.length : 0
             delegate: Rectangle {
@@ -438,18 +438,18 @@ ScrollPage {
         }
         Repeater {
             model: spaceSheet.drive ? Wipe.driveWarnings(spaceSheet.drive).length : 0
-            delegate: Words {
+            delegate: Paragraph {
                 required property int index
                 text: Wipe.driveWarnings(spaceSheet.drive)[index]
                 color: index === 0 ? theme.foreground : theme.dim
                 font.pixelSize: index === 0 ? 14 : 12
-                wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true
+                Layout.fillWidth: true
             }
         }
-        Words {
+        Paragraph {
             visible: !!spaceSheet.drive
             text: spaceSheet.drive ? "Takes a long time: roughly " + Wipe.duration(Math.max(0, spaceSheet.drive.free - spaceSheet.drive.reserve), spaceSheet.drive.media) + " at typical speeds. The real time shows once it starts." : ""
-            color: theme.dim; font.pixelSize: 12; wrapMode: Text.Wrap; elide: Text.ElideNone; Layout.fillWidth: true
+            color: theme.dim; font.pixelSize: 12; Layout.fillWidth: true
         }
         RowLayout {
             Layout.fillWidth: true

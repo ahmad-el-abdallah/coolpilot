@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "Format.js" as Fmt
 
-// Fan mode and a curve for each fan (frontend/src/features/power/FansPage.tsx).
+// Fan mode and a curve for each fan.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "fans"

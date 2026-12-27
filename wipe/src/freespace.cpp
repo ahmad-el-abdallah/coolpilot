@@ -1,11 +1,12 @@
 #include "freespace.h"
 
+#include "filetraits.h"
+#include "noise.h"
+
 #include <QRandomGenerator>
 #include <QSet>
 
-#include <algorithm>
 #include <cerrno>
-#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
@@ -14,34 +15,24 @@
 #include <sys/statvfs.h>
 #include <unistd.h>
 
-#include "filetraits.h"
-#include "noise.h"
-
 namespace {
 
-constexpr qint64 chunkSize = 4 << 20;
+constexpr qint64 CHUNK_SIZE = 4 << 20;
 // How much is written between a push to the drive and a look at what is left.
-constexpr qint64 checkEvery = 64 << 20;
-
-qint64 now() {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
+constexpr qint64 CHECK_EVERY = 64 << 20;
 
 // What a normal user can write, or -1.
 qint64 available(const QByteArray &folder, qint64 *keptBySystem = nullptr) {
-    struct statvfs volume {};
-    if (statvfs(folder.constData(), &volume) != 0)
-        return -1;
-    if (keptBySystem)
-        *keptBySystem = qint64(volume.f_bfree - volume.f_bavail) * qint64(volume.f_frsize);
+    struct statvfs volume{};
+    if (statvfs(folder.constData(), &volume) != 0) return -1;
+    if (keptBySystem) *keptBySystem = qint64(volume.f_bfree - volume.f_bavail) * qint64(volume.f_frsize);
     return qint64(volume.f_bavail) * qint64(volume.f_frsize);
 }
 
 QByteArray randomSuffix() {
     static const char letters[] = "abcdefghijklmnopqrstuvwxyz0123456789";
     QByteArray text;
-    for (int i = 0; i < 8; ++i)
-        text += letters[QRandomGenerator::system()->bounded(36)];
+    for (int i = 0; i < 8; ++i) text += letters[QRandomGenerator::system()->bounded(36)];
     return text;
 }
 
@@ -50,16 +41,13 @@ QByteArray randomSuffix() {
 int emptyFolder(int folder) {
     const int copy = openat(folder, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     DIR *entries = copy < 0 ? nullptr : fdopendir(copy);
-    if (!entries)
-        return 1;
+    if (!entries) return 1;
     QByteArrayList names;
     while (const dirent *entry = readdir(entries))
-        if (strcmp(entry->d_name, ".") && strcmp(entry->d_name, ".."))
-            names << entry->d_name;
+        if (strcmp(entry->d_name, ".") && strcmp(entry->d_name, "..")) names << entry->d_name;
     closedir(entries);
     int stayed = 0;
-    for (const QByteArray &name : std::as_const(names))
-        stayed += unlinkat(folder, name.constData(), 0) != 0;
+    for (const QByteArray &name : std::as_const(names)) stayed += unlinkat(folder, name.constData(), 0) != 0;
     return stayed;
 }
 
@@ -75,11 +63,7 @@ FreeSpaceWiper::FreeSpaceWiper(FreeSpaceOptions options) : m_options(std::move(o
 }
 
 void FreeSpaceWiper::report(bool always) {
-    const qint64 time = now();
-    if (!onProgress || (!always && time - m_lastReport < 100))
-        return;
-    m_lastReport = time;
-    onProgress(m_progress);
+    if (onProgress && m_throttle.due(always)) onProgress(m_progress);
 }
 
 FreeSpaceResult FreeSpaceWiper::run() {
@@ -93,8 +77,7 @@ FreeSpaceResult FreeSpaceWiper::run() {
     };
 
     const qint64 start = available(folder);
-    if (start < 0)
-        return fail(errno);
+    if (start < 0) return fail(errno);
     m_progress = {};
     m_progress.bytesTotal = qMax<qint64>(0, start - m_options.reserve);
     if (m_options.reserve > 0 && m_progress.bytesTotal == 0) {
@@ -105,11 +88,9 @@ FreeSpaceResult FreeSpaceWiper::run() {
     }
 
     const Fd base(open(folder.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
-    if (!base.valid())
-        return fail(errno);
+    if (!base.valid()) return fail(errno);
     const QByteArray name = QByteArray(leftoverPrefix) + randomSuffix();
-    if (mkdirat(base.get(), name.constData(), 0700) != 0)
-        return fail(errno);
+    if (mkdirat(base.get(), name.constData(), 0700) != 0) return fail(errno);
     Fd dir(openat(base.get(), name.constData(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
     if (!dir.valid()) {
         const int error = errno;
@@ -120,7 +101,7 @@ FreeSpaceResult FreeSpaceWiper::run() {
     report(true);
 
     const Noise noise;
-    const Buffer data(new quint64[chunkSize / 8]);
+    const Buffer data(new quint64[CHUNK_SIZE / 8]);
     qint64 place = 0, sinceCheck = 0, headroom = m_progress.bytesTotal;
     int index = 0;
     result.end = End::Failed;
@@ -140,8 +121,7 @@ FreeSpaceResult FreeSpaceWiper::run() {
             return false;
         }
         const qint64 left = available(folder);
-        if (left >= 0)
-            headroom = left - m_options.reserve;
+        if (left >= 0) headroom = left - m_options.reserve;
         if (m_options.reserve > 0 && left >= 0 && left <= m_options.reserve) {
             result.end = End::Reserve;
             return false;
@@ -175,17 +155,16 @@ FreeSpaceResult FreeSpaceWiper::run() {
                 break;
             }
             // Closer to the end, look more often, so the reserve isn't overshot.
-            if (sinceCheck >= (headroom < (1LL << 30) ? chunkSize : checkEvery) && !checkpoint(fd.get())) {
+            if (sinceCheck >= (headroom < (1LL << 30) ? CHUNK_SIZE : CHECK_EVERY) && !checkpoint(fd.get())) {
                 done = true;
                 break;
             }
-            const qint64 size = qMin(chunkSize, m_options.fileSize - inFile);
+            const qint64 size = qMin(CHUNK_SIZE, m_options.fileSize - inFile);
             noise.fill(data.get(), (size + 7) / 8, quint64(place), quint64(inFile));
             for (qint64 sent = 0; sent < size;) {
                 const ssize_t count = m_options.write(fd.get(), reinterpret_cast<const char *>(data.get()) + sent,
                                                       size_t(size - sent), off_t(inFile));
-                if (count < 0 && errno == EINTR)
-                    continue;
+                if (count < 0 && errno == EINTR) continue;
                 if (count <= 0) {
                     const int error = count < 0 ? errno : EIO;
                     if (error == ENOSPC) {
@@ -211,16 +190,13 @@ FreeSpaceResult FreeSpaceWiper::run() {
         }
         // The last of this file has to reach the drive too; a full drive says so here.
         if (fd.valid() && fdatasync(fd.get()) != 0) {
-            if (!done)
-                result.end = errno == ENOSPC || errno == EDQUOT ? End::Full : End::Failed;
-            if (!done && result.end == End::Failed)
-                result.error = errno;
+            if (!done) result.end = errno == ENOSPC || errno == EDQUOT ? End::Full : End::Failed;
+            if (!done && result.end == End::Failed) result.error = errno;
             done = true;
         }
     }
 
-    if (result.end == End::Full)
-        result.unwritable = qMax<qint64>(0, available(folder));
+    if (result.end == End::Full) result.unwritable = qMax<qint64>(0, available(folder));
 
     // Always give the space back, however it ended.
     int stayed = emptyFolder(dir.get());
@@ -231,8 +207,7 @@ FreeSpaceResult FreeSpaceWiper::run() {
     result.cleaned = removed;
     if (!removed) {
         result.leftover = folder + "/" + name;
-        if (!result.error)
-            result.error = errno;
+        if (!result.error) result.error = errno;
     }
     result.freeAfter = qMax<qint64>(0, available(folder, &result.keptBySystem));
     m_progress.bytesDone = result.written;
@@ -245,26 +220,26 @@ QVector<Leftover> findLeftovers(const QByteArrayList &folders) {
     QSet<QByteArray> seen;
     for (const QByteArray &folder : folders) {
         DIR *entries = opendir(folder.constData());
-        if (!entries)
-            continue;
+        if (!entries) continue;
         QByteArrayList names;
         while (const dirent *entry = readdir(entries))
-            if (isLeftoverName(entry->d_name))
-                names << entry->d_name;
+            if (isLeftoverName(entry->d_name)) names << entry->d_name;
         closedir(entries);
         for (const QByteArray &name : std::as_const(names)) {
             const QByteArray path = (folder == "/" ? QByteArray() : folder) + "/" + name;
-            struct stat info {};
-            if (lstat(path.constData(), &info) != 0 || !S_ISDIR(info.st_mode)
-                || seen.contains(QByteArray::number(qulonglong(info.st_dev)) + ":" + QByteArray::number(qulonglong(info.st_ino))))
+            struct stat info{};
+            if (lstat(path.constData(), &info) != 0 || !S_ISDIR(info.st_mode) ||
+                seen.contains(QByteArray::number(qulonglong(info.st_dev)) + ":" +
+                              QByteArray::number(qulonglong(info.st_ino))))
                 continue;
-            seen.insert(QByteArray::number(qulonglong(info.st_dev)) + ":" + QByteArray::number(qulonglong(info.st_ino)));
+            seen.insert(QByteArray::number(qulonglong(info.st_dev)) + ":" +
+                        QByteArray::number(qulonglong(info.st_ino)));
             Leftover leftover;
             leftover.path = path;
             if (DIR *inside = opendir(path.constData())) {
                 const int fd = dirfd(inside);
                 while (const dirent *entry = readdir(inside)) {
-                    struct stat file {};
+                    struct stat file{};
                     if (fstatat(fd, entry->d_name, &file, AT_SYMLINK_NOFOLLOW) == 0 && S_ISREG(file.st_mode)) {
                         leftover.bytes += qint64(file.st_blocks) * 512;
                         ++leftover.files;
@@ -280,28 +255,22 @@ QVector<Leftover> findLeftovers(const QByteArrayList &folders) {
 
 bool removeLeftover(const QByteArray &path, int *error) {
     auto refuse = [&](int code) {
-        if (error)
-            *error = code;
+        if (error) *error = code;
         return false;
     };
     const int slash = path.lastIndexOf('/');
-    if (slash < 0 || !isLeftoverName(path.mid(slash + 1)))
-        return refuse(EINVAL);
+    if (slash < 0 || !isLeftoverName(path.mid(slash + 1))) return refuse(EINVAL);
     const QByteArray parent = slash == 0 ? QByteArray("/") : path.left(slash);
     const Fd base(open(parent.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
-    if (!base.valid())
-        return refuse(errno);
+    if (!base.valid()) return refuse(errno);
     const QByteArray name = path.mid(slash + 1);
     Fd dir(openat(base.get(), name.constData(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-    if (!dir.valid())
-        return refuse(errno);
+    if (!dir.valid()) return refuse(errno);
     // Only the files this app makes; a folder inside means it isn't one of ours.
-    if (emptyFolder(dir.get()) != 0)
-        return refuse(ENOTEMPTY);
+    if (emptyFolder(dir.get()) != 0) return refuse(ENOTEMPTY);
     fsync(dir.get());
     dir.reset();
-    if (unlinkat(base.get(), name.constData(), AT_REMOVEDIR) != 0)
-        return refuse(errno);
+    if (unlinkat(base.get(), name.constData(), AT_REMOVEDIR) != 0) return refuse(errno);
     fsync(base.get());
     return true;
 }

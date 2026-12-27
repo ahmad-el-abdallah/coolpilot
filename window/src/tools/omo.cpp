@@ -1,12 +1,12 @@
-// Set up and open Omo Agent (a local LLM engine): a port of backend/coolpilot/omo_agent.py and routes/omo_agent.py. Runs in the window, as the user.
+// Set up and open Omo Agent (a local LLM engine). Runs in the window, as the user.
 //
-// The installer is https://github.com/ahmad-el-abdallah/omo-agent (install.sh). It needs sudo for pacman/CUDA, so it is opened in a terminal, where the
-// password prompt works. It reports through a status file (`running|ok|failed`) and a log in ~/.local/share/omo-agent/, which this only reads.
-// The URLs keep the product's old name, omega-agent.
+// The installer is https://github.com/ahmad-el-abdallah/omo-agent (install.sh). It needs sudo for pacman/CUDA, so it is
+// opened in a terminal, where the password prompt works. It reports through a status file (`running|ok|failed`) and a
+// log in ~/.local/share/omo-agent/, which this only reads. The URLs keep the product's old name, omega-agent.
+#include "terminalsetup.h"
 #include "usertools.h"
 
 #include <QCoreApplication>
-#include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
@@ -21,19 +21,16 @@
 #include <QStandardPaths>
 
 #include <algorithm>
-#include <cerrno>
-#include <cstring>
 #include <memory>
 
 namespace usertools::omo {
 namespace {
 
-constexpr qint64 kStaleAfter = 6 * 3600;   // a "running" status this old is a leftover, not a live install
-constexpr int kLogLines = 40;
-const QStringList kVariants{QStringLiteral("none"), QStringLiteral("fast"), QStringLiteral("quality"), QStringLiteral("both")};
-const QString kSetupUrl = QStringLiteral("https://raw.githubusercontent.com/ahmad-el-abdallah/omo-agent/main/install.sh");
-
-struct OmoError { QString message; };
+constexpr int LOG_LINES = 40;
+const QStringList VARIANTS{QStringLiteral("none"), QStringLiteral("fast"), QStringLiteral("quality"),
+                           QStringLiteral("both")};
+const QString SETUP_URL =
+    QStringLiteral("https://raw.githubusercontent.com/ahmad-el-abdallah/omo-agent/main/install.sh");
 
 // COOLPILOT_OMEGA_HOME replaces the user's home for every path here (tests)
 QString homeDir() {
@@ -45,81 +42,54 @@ QString dataDir() { return inHome(QStringLiteral(".local/share/omo-agent")); }
 QString statusFile() { return dataDir() + QStringLiteral("/setup.status"); }
 QString appConfig() { return inHome(QStringLiteral(".config/omo-agent/config.json")); }
 QString appBin() { return inHome(QStringLiteral(".local/bin/omo-agent")); }
-QString modelsRoot() { return inHome(QStringLiteral("omo-models")); }   // where the installer imports models and the app's picker looks
-QString defaultModel() { return modelsRoot() + QStringLiteral("/qwen4-uncensored-iq2xs.omega"); }   // what install.sh picks first (fast)
+QString modelsRoot() {
+    return inHome(QStringLiteral("omo-models"));
+} // where the installer imports models and the app's picker looks
+QString defaultModel() {
+    return modelsRoot() + QStringLiteral("/qwen4-uncensored-iq2xs.omega");
+} // what install.sh picks first (fast)
 QString nvcc() {
     const QString given = qEnvironmentVariable("COOLPILOT_NVCC");
     return given.isEmpty() ? QStringLiteral("/opt/cuda/bin/nvcc") : given;
 }
 QStringList installers() {
-    return {inHome(QStringLiteral("omo-agent/install.sh")), inHome(QStringLiteral("Vibe/omo-agent/install.sh")), inHome(QStringLiteral("Documents/omo-agent/install.sh"))};
+    return {inHome(QStringLiteral("omo-agent/install.sh")), inHome(QStringLiteral("Vibe/omo-agent/install.sh")),
+            inHome(QStringLiteral("Documents/omo-agent/install.sh"))};
 }
 
 QJsonObject config() {
     QFile f(appConfig());
     if (!f.open(QIODevice::ReadOnly)) return {};
-    return QJsonDocument::fromJson(f.readAll()).object();   // anything but an object counts as no config
+    return QJsonDocument::fromJson(f.readAll()).object(); // anything but an object counts as no config
 }
 
-// Python's truthiness for a value of the config
-bool truthy(const QJsonValue &v) {
-    switch (v.type()) {
-    case QJsonValue::Bool: return v.toBool();
-    case QJsonValue::Double: return v.toDouble() != 0;
-    case QJsonValue::String: return !v.toString().isEmpty();
-    case QJsonValue::Array: return !v.toArray().isEmpty();
-    case QJsonValue::Object: return !v.toObject().isEmpty();
-    default: return false;
-    }
+QString chosenModel(const QJsonObject &cfg) {
+    const QString model = cfg["model"].toString();
+    return model.isEmpty() ? defaultModel() : model;
 }
 
-// os.path.realpath(os.path.expanduser(path))
+// The path with "~" and links resolved
 QString real(const QString &path) {
     QString p = path;
     if (p == QLatin1String("~") || p.startsWith(QLatin1String("~/"))) p = QDir::homePath() + p.mid(1);
     return realPath(p);
 }
 
-// ---- the setup state ----
+// ---- the setup state
 
-struct Launcher {
-    bool finished = false;
-    int code = 0;
-};
-std::shared_ptr<Launcher> g_launcher;
-
-void writeStatus(const QString &state) { writeText(statusFile(), state + QLatin1Char('\n')); }
-
-QString setupState() {
-    QFile f(statusFile());
-    if (!f.open(QIODevice::ReadOnly)) return QStringLiteral("idle");
-    const QString state = QString::fromUtf8(f.readAll()).trimmed();
-    const qint64 age = QFileInfo(statusFile()).lastModified().secsTo(QDateTime::currentDateTime());
-    if (state == QLatin1String("running")) {
-        // the terminal never started (no terminal found, wrong display...): the installer cannot report anything, so do not leave the page locked for hours
-        if (g_launcher && g_launcher->finished && g_launcher->code != 0) {
-            writeStatus(QStringLiteral("failed"));
-            g_launcher.reset();
-            return QStringLiteral("failed");
-        }
-        if (age > kStaleAfter) return QStringLiteral("idle");
-    }
-    return state == QLatin1String("running") || state == QLatin1String("ok") || state == QLatin1String("failed") ? state : QStringLiteral("idle");
-}
+TerminalSetup g_setup(statusFile, 6 * 3600);
 
 QJsonArray logTail() {
     QFile f(inHome(QStringLiteral(".local/share/omo-agent/install.log")));
     if (!f.open(QIODevice::ReadOnly)) return {};
-    QString text = QString::fromUtf8(f.readAll());   // text mode: \r\n and \r end a line, like \n
+    QString text = QString::fromUtf8(f.readAll()); // text mode: \r\n and \r end a line, like \n
     text.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(QLatin1Char('\r'), QLatin1Char('\n'));
     QStringList lines = text.split(QLatin1Char('\n'));
     if (!lines.isEmpty() && lines.last().isEmpty()) lines.removeLast();
-    QJsonArray out;
-    for (int i = qMax(0, int(lines.size()) - kLogLines); i < lines.size(); ++i) out << lines[i];
-    return out;
+    return lastLines(lines, LOG_LINES);
 }
 
-// ---- the models ----
+// ---- the models
 
 QJsonValue folderBytes(const QString &path) {
     // an imported GGUF's size from its gguf.json, else the folder's own files (links not followed)
@@ -130,12 +100,13 @@ QJsonValue folderBytes(const QString &path) {
     }
     const QFileInfo info(path);
     if (!info.exists()) return QJsonValue(QJsonValue::Null);
-    static QHash<QString, double> sizes;   // (folder, its mtime) -> bytes, so the 2 s poll does not walk 19 GB folders
+    static QHash<QString, double> sizes; // (folder, its mtime) -> bytes, so the 2 s poll does not walk 19 GB folders
     const QString key = path + QLatin1Char('|') + QString::number(info.lastModified().toMSecsSinceEpoch());
     auto found = sizes.constFind(key);
     if (found == sizes.constEnd()) {
         double total = 0;
-        QDirIterator it(path, QDir::Files | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+        QDirIterator it(path, QDir::Files | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
+                        QDirIterator::Subdirectories);
         while (it.hasNext()) {
             it.next();
             const QFileInfo f = it.fileInfo();
@@ -151,7 +122,8 @@ QString modelName(const QString &path) {
     QFile f(path + QStringLiteral("/config.json"));
     if (f.open(QIODevice::ReadOnly)) {
         const QJsonValue gg = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("omega_gguf"));
-        if (gg.isObject() && gg.toObject().value(QStringLiteral("name")).isString() && !gg.toObject().value(QStringLiteral("name")).toString().trimmed().isEmpty())
+        if (gg.isObject() && gg.toObject().value(QStringLiteral("name")).isString() &&
+            !gg.toObject().value(QStringLiteral("name")).toString().trimmed().isEmpty())
             return gg.toObject().value(QStringLiteral("name")).toString().trimmed();
     }
     return QFileInfo(path).fileName();
@@ -159,16 +131,23 @@ QString modelName(const QString &path) {
 
 // The models the installer and the app's picker know: the folders of the models folder Omo Agent can load
 QJsonArray models(const QJsonObject &cfg, const QString &running) {
-    const QString def = real(truthy(cfg["model"]) && cfg["model"].isString() ? cfg["model"].toString() : defaultModel());
+    const QString def = real(chosenModel(cfg));
     QJsonArray rows;
-    QStringList names = QDir(modelsRoot()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
+    QStringList names =
+        QDir(modelsRoot()).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System);
     std::sort(names.begin(), names.end());
     for (const QString &entry : names) {
         const QString d = modelsRoot() + QLatin1Char('/') + entry;
         if (entry.startsWith(QLatin1Char('.')) || !QFileInfo(d).isDir()) continue;
-        if (!QFileInfo(d + QStringLiteral("/config.json")).isFile() && !QFileInfo(d + QStringLiteral("/gguf.json")).isFile()) continue;
+        if (!QFileInfo(d + QStringLiteral("/config.json")).isFile() &&
+            !QFileInfo(d + QStringLiteral("/gguf.json")).isFile())
+            continue;
         const QString r = real(d);
-        rows << QJsonObject{{"path", r}, {"name", modelName(d)}, {"bytes", folderBytes(d)}, {"default", r == def}, {"running", !running.isEmpty() && r == running}};
+        rows << QJsonObject{{"path", r},
+                            {"name", modelName(d)},
+                            {"bytes", folderBytes(d)},
+                            {"default", r == def},
+                            {"running", !running.isEmpty() && r == running}};
     }
     return rows;
 }
@@ -203,7 +182,8 @@ void serviceUp(int port, const std::function<void(bool)> &then) {
     request.setTransferTimeout(500);
     QNetworkReply *reply = manager->get(request);
     QObject::connect(reply, &QNetworkReply::finished, reply, [reply, then] {
-        const bool up = reply->error() == QNetworkReply::NoError && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200;
+        const bool up = reply->error() == QNetworkReply::NoError &&
+                        reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200;
         reply->deleteLater();
         then(up);
     });
@@ -211,7 +191,8 @@ void serviceUp(int port, const std::function<void(bool)> &then) {
 
 bool engineFound(const QJsonObject &cfg, const QString &installer) {
     QStringList candidates;
-    if (truthy(cfg["omega"]) && cfg["omega"].isString()) candidates << QFileInfo(cfg["omega"].toString()).dir().path() + QStringLiteral("/qwen38");
+    if (!cfg["omega"].toString().isEmpty())
+        candidates << QFileInfo(cfg["omega"].toString()).dir().path() + QStringLiteral("/qwen38");
     if (!installer.isEmpty()) candidates << QFileInfo(installer).dir().path() + QStringLiteral("/c/qwen38");
     for (const QString &p : candidates)
         if (QFileInfo(p).isFile()) return true;
@@ -222,23 +203,29 @@ void status(const std::function<void(const QJsonObject &)> &then) {
     const QJsonObject cfg = config();
     QString installer;
     for (const QString &p : installers())
-        if (QFileInfo(p).isFile()) { installer = p; break; }
-    const int port = cfg["api_port"].isDouble() && cfg["api_port"].toDouble() == std::floor(cfg["api_port"].toDouble()) ? cfg["api_port"].toInt() : 8100;
+        if (QFileInfo(p).isFile()) {
+            installer = p;
+            break;
+        }
+    const int port = cfg["api_port"].isDouble() && cfg["api_port"].toDouble() == std::floor(cfg["api_port"].toDouble())
+                         ? cfg["api_port"].toInt()
+                         : 8100;
     serviceUp(port, [=](bool up) {
         const QString running = up ? runningModel(port) : QString();
-        const QJsonValue def = truthy(cfg["model"]) && cfg["model"].isString() ? cfg["model"] : QJsonValue(defaultModel());
+        const QString model = chosenModel(cfg);
         then(QJsonObject{
-            {"nvidia", QFileInfo::exists(QStringLiteral("/proc/driver/nvidia/version")) || !QStandardPaths::findExecutable(QStringLiteral("nvidia-smi")).isEmpty()},
+            {"nvidia", QFileInfo::exists(QStringLiteral("/proc/driver/nvidia/version")) ||
+                           !QStandardPaths::findExecutable(QStringLiteral("nvidia-smi")).isEmpty()},
             {"cuda", QFileInfo(nvcc()).isFile()},
             {"installer", installer.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(installer)},
             {"engine", engineFound(cfg, installer)},
             {"app", QFileInfo(appBin()).isFile()},
-            {"model", QFileInfo(def.toString()).isDir()},
+            {"model", QFileInfo(model).isDir()},
             {"models", models(cfg, running)},
-            {"default_model", real(def.toString())},
+            {"default_model", real(model)},
             {"running_model", running.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(running)},
             {"service", up},
-            {"setup", setupState()},
+            {"setup", g_setup.state()},
             {"log_tail", logTail()},
         });
     });
@@ -246,43 +233,45 @@ void status(const std::function<void(const QJsonObject &)> &then) {
 
 // Point the Omo Agent window at another installed model (its config's `model`); applies on its next start
 void setDefaultModel(const QJsonValue &path) {
-    if (!path.isString() || path.toString().isEmpty()) throw OmoError{QStringLiteral("no model given")};
+    if (!path.isString() || path.toString().isEmpty()) throw Refusal{QStringLiteral("no model given")};
     QJsonObject cfg = config();
     const QString r = real(path.toString());
     bool known = false;
     for (const QJsonValue &m : models(cfg, {}))
         if (m.toObject()["path"].toString() == r) known = true;
-    if (!known) throw OmoError{QStringLiteral("not one of the installed models")};
-    if (!QFileInfo(appConfig()).isFile()) throw OmoError{QStringLiteral("the Omo Agent app has no config yet: run Set up first")};
+    if (!known) throw Refusal{QStringLiteral("not one of the installed models")};
+    if (!QFileInfo(appConfig()).isFile())
+        throw Refusal{QStringLiteral("the Omo Agent app has no config yet: run Set up first")};
     cfg["model"] = r;
-    QSaveFile f(appConfig());   // the app runs as the user and rewrites its own config
-    if (!f.open(QIODevice::WriteOnly)) throw OmoError{QStringLiteral("could not write the Omo Agent app's config: %1").arg(f.errorString())};
+    QSaveFile f(appConfig()); // the app runs as the user and rewrites its own config
+    if (!f.open(QIODevice::WriteOnly))
+        throw Refusal{QStringLiteral("could not write the Omo Agent app's config: %1").arg(f.errorString())};
     f.write(QJsonDocument(cfg).toJson(QJsonDocument::Indented));
-    if (!f.commit()) throw OmoError{QStringLiteral("could not write the Omo Agent app's config: %1").arg(f.errorString())};
+    if (!f.commit())
+        throw Refusal{QStringLiteral("could not write the Omo Agent app's config: %1").arg(f.errorString())};
 }
 
-// The shell run in the terminal. Always leaves ok/failed in the status file: pipefail makes a failed `curl | bash` count, and a trap makes closing the terminal mid-run count too.
-QString wrapper(const QString &variant, bool cpu) {
-    if (!kVariants.contains(variant)) throw OmoError{QStringLiteral("unknown model choice: %1").arg(variant)};
-    QStringList flags = variant == QLatin1String("none") ? QStringList{QStringLiteral("--no-model")} : QStringList{QStringLiteral("--yes"), QStringLiteral("--model"), variant};
+QString installCommand(const QString &variant, bool cpu) {
+    QStringList flags = variant == QLatin1String("none")
+                            ? QStringList{QStringLiteral("--no-model")}
+                            : QStringList{QStringLiteral("--yes"), QStringLiteral("--model"), variant};
     if (cpu) flags << QStringLiteral("--cpu");
-    const QString fl = flags.join(QLatin1Char(' ')), st = shellQuote(statusFile());
-    return QStringLiteral("trap 'echo failed > %1' HUP TERM; set -o pipefail; "
-                          "( for d in \"$HOME/omo-agent\" \"$HOME/Vibe/omo-agent\" \"$HOME/Documents/omo-agent\"; do "
-                          "if [ -x \"$d/install.sh\" ]; then exec \"$d/install.sh\" %2; fi; done; "
-                          "curl -fsSL %3 | bash -s -- %2 ); rc=$?; "
-                          "[ \"$(cat %1 2>/dev/null)\" = running ] && { [ $rc -eq 0 ] && echo ok > %1 || echo failed > %1; }; "
-                          "echo; read -rp 'Press Enter to close. '")
-        .arg(st, fl, kSetupUrl);
+    return QStringLiteral("( for d in \"$HOME/omo-agent\" \"$HOME/Vibe/omo-agent\" \"$HOME/Documents/omo-agent\"; do "
+                          "if [ -x \"$d/install.sh\" ]; then exec \"$d/install.sh\" %1; fi; done; "
+                          "curl -fsSL %2 | bash -s -- %1 )")
+        .arg(flags.join(QLatin1Char(' ')), SETUP_URL);
 }
 
-}  // namespace
+} // namespace
 
 bool handle(const QString &method, const QStringList &seg, const QJsonValue &rawBody, const Done &done) {
     const QJsonObject body = rawBody.toObject();
-    const int n = seg.size();   // "", "omega-agent", ...
+    const int n = seg.size(); // "", "omega-agent", ...
     auto is = [&](const char *m) { return method == QLatin1String(m); };
-    auto wrong = [&] { done(fail(QStringLiteral("method not allowed"), 405)); return true; };
+    auto wrong = [&] {
+        done(fail(QStringLiteral("method not allowed"), 405));
+        return true;
+    };
     auto answerStatus = [done] { status([done](const QJsonObject &o) { done(ok(o)); }); };
     try {
         if (n == 2) {
@@ -290,7 +279,10 @@ bool handle(const QString &method, const QStringList &seg, const QJsonValue &raw
             answerStatus();
             return true;
         }
-        if (n != 3) { done(fail(QStringLiteral("not found"), 404)); return true; }
+        if (n != 3) {
+            done(fail(QStringLiteral("not found"), 404));
+            return true;
+        }
         const QString what = seg[2];
         if (what == QLatin1String("setup")) {
             if (!is("POST")) return wrong();
@@ -303,24 +295,15 @@ bool handle(const QString &method, const QStringList &seg, const QJsonValue &raw
                 }
             QJsonValue variantValue = body.value(QStringLiteral("variant"));
             if (variantValue.isNull() || variantValue.isUndefined())
-                variantValue = (body.contains(QStringLiteral("model")) ? body.value(QStringLiteral("model")).toBool() : true) ? QStringLiteral("fast") : QStringLiteral("none");
-            if (!variantValue.isString() || !kVariants.contains(variantValue.toString())) {
-                done(fail(QStringLiteral("variant must be one of: ") + kVariants.join(QStringLiteral(", "))));
+                variantValue =
+                    (body.contains(QStringLiteral("model")) ? body.value(QStringLiteral("model")).toBool() : true)
+                        ? QStringLiteral("fast")
+                        : QStringLiteral("none");
+            if (!variantValue.isString() || !VARIANTS.contains(variantValue.toString())) {
+                done(fail(QStringLiteral("variant must be one of: ") + VARIANTS.join(QStringLiteral(", "))));
                 return true;
             }
-            const QString variant = variantValue.toString();
-            const bool cpu = body.value(QStringLiteral("cpu")).toBool();
-            const QString shell = wrapper(variant, cpu);
-            if (setupState() == QLatin1String("running")) throw OmoError{QStringLiteral("a setup is already running")};
-            if (!hasSession()) throw OmoError{QStringLiteral("no logged-in desktop session to open a terminal in")};
-            writeStatus(QStringLiteral("running"));
-            auto launcher = std::make_shared<Launcher>();
-            g_launcher = launcher;
-            if (!launch(QStringLiteral("xdg-terminal-exec"), {QStringLiteral("bash"), QStringLiteral("-lc"), shell},
-                        [launcher](int code, bool crashed) { launcher->finished = true; launcher->code = crashed ? 1 : code; })) {
-                writeStatus(QStringLiteral("failed"));
-                throw OmoError{QStringLiteral("could not open a terminal: xdg-terminal-exec could not be started")};
-            }
+            g_setup.start(installCommand(variantValue.toString(), body.value(QStringLiteral("cpu")).toBool()));
             answerStatus();
             return true;
         }
@@ -332,18 +315,18 @@ bool handle(const QString &method, const QStringList &seg, const QJsonValue &raw
         }
         if (what == QLatin1String("open")) {
             if (!is("POST")) return wrong();
-            if (!QFileInfo(appBin()).isFile()) throw OmoError{QStringLiteral("the Omo Agent app is not installed: run Set up first")};
-            if (!hasSession()) throw OmoError{QStringLiteral("no logged-in desktop session")};
-            if (!launch(appBin(), {})) throw OmoError{QStringLiteral("could not start Omo Agent: %1 could not be started").arg(appBin())};
+            if (!QFileInfo(appBin()).isFile())
+                throw Refusal{QStringLiteral("the Omo Agent app is not installed: run Set up first")};
+            openApp(QStringLiteral("Omo Agent"), appBin());
             done(ok(QJsonObject{{"ok", true}}));
             return true;
         }
         done(fail(QStringLiteral("not found"), 404));
         return true;
-    } catch (const OmoError &e) {
+    } catch (const Refusal &e) {
         done(fail(e.message));
         return true;
     }
 }
 
-}  // namespace usertools::omo
+} // namespace usertools::omo

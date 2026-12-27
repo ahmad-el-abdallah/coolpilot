@@ -1,9 +1,9 @@
 #pragma once
 
-#include <QJsonObject>
-#include <QJSValue>
-#include <QJsonValue>
 #include <QJSEngine>
+#include <QJSValue>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QObject>
 #include <QPointer>
 #include <functional>
@@ -24,16 +24,22 @@ public:
     // The default path of the service's socket
     static QString defaultSocket();
     bool seen() const { return m_seen; }
-    void setSeen(bool seen) { if (seen != m_seen) { m_seen = seen; emit seenChanged(); } }
+    void setSeen(bool seen) {
+        if (seen != m_seen) {
+            m_seen = seen;
+            emit seenChanged();
+        }
+    }
     // Where the answers for QML are turned into JavaScript values.
     void setEngine(QJSEngine *engine) { m_engine = engine; }
     // For QML: GET or POST `path`; done(data, error) gets the answer, error is "" when it worked.
     // `owner` is the item asking: when it is gone (a page that was closed) nobody is called.
-    Q_INVOKABLE void call(QObject *owner, const QString &method, const QString &path, const QVariant &body, const QJSValue &done);
-    // Opens a link in the user's browser. main.cpp takes the graphics settings it gave this window away
-    // after the first frame, so the browser gets the user's own environment.
+    Q_INVOKABLE void call(QObject *owner, const QString &method, const QString &path, const QVariant &body,
+                          const QJSValue &done);
     // A wipe is running (the window asks before it closes then)
     Q_INVOKABLE bool wipeRunning() const;
+    // Opens a link in the user's browser. main.cpp takes the graphics settings it gave this window away
+    // after the first frame, so the browser gets the user's own environment.
     Q_INVOKABLE static void openInBrowser(const QString &url);
 
     // `context` ends the wait: nothing is called once it is gone.
@@ -44,8 +50,10 @@ signals:
     void seenChanged();
 
 private:
-    void send(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context, const Done &done, int timeoutMs);
-    void sendSocket(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context, const Done &done, int timeoutMs);
+    void send(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context, const Done &done,
+              int timeoutMs);
+    void sendSocket(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context,
+                    const Done &done, int timeoutMs);
     QString notRunning(const QString &why) const;
 
     QString m_socket;

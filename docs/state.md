@@ -9,6 +9,9 @@
 | `stability.json` | Stability mode config (only user changes stored; recommended values in code) |
 | `token` | not used by this version (the socket checks who is calling); kept so going back to the Python version works |
 
+A change that can't be saved (full or read-only disk) still reaches the hardware, but its call answers 500 and says it won't last
+(`config::takeFailure()`, asked once per call in `api.cpp`). Calls that only read never fail for this; the journal has every failed save.
+
 ### config.json Example
 ```json
 {
@@ -87,7 +90,7 @@ CREATE TABLE shutdowns (
 
 ### Shutdown Handler
 
-`service/src/blackbox.cpp` installs a SIGTERM/SIGINT handler that writes the boot into the `shutdowns` table and ends the program.
+`service/src/records/blackbox.cpp` installs a SIGTERM/SIGINT handler that writes the boot into the `shutdowns` table and ends the program.
 
 Every init system sends SIGTERM before a real shutdown/reboot. Restarting the service sends it too, so
 the start of the service first removes the marker of the running boot: a freeze after a restart still counts.

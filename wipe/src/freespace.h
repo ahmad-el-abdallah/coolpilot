@@ -8,11 +8,12 @@
 #include <functional>
 #include <sys/types.h>
 
+#include "throttle.h"
 #include "wiper.h"
 
 // How much stays free on the drive the desktop runs from, so a full drive
 // can't break it.
-constexpr qint64 systemReserve = 5LL << 30;
+constexpr qint64 SYSTEM_RESERVE = 5LL << 30;
 // What the temporary folder is called, so a leftover one can be found again.
 inline constexpr char leftoverPrefix[] = ".coolpilot-wipe-free-";
 
@@ -66,7 +67,7 @@ private:
     FreeSpaceOptions m_options;
     std::atomic_bool m_stop{false};
     WipeProgress m_progress;
-    qint64 m_lastReport = 0;
+    Throttle m_throttle;
 };
 
 struct Leftover {

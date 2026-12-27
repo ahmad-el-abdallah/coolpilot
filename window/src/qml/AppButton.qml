@@ -8,7 +8,6 @@ AbstractButton {
     property bool flat: false
     property bool danger: false      // it takes something away
     property bool busy: false
-    property bool large: false
     property string badge            // T3 instead of an icon
     property color ink: danger ? theme.background : primary ? theme.accentForeground : flat ? theme.body : theme.foreground
     property string hint

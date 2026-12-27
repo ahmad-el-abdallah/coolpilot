@@ -25,7 +25,7 @@ struct DeletedFile {
     // carry a tag, so a wipe can't be told apart from what it was.
     enum class State { Recoverable, Partly, Wiped, Unreadable, Unknown };
 
-    QString name;  // the path inside the filesystem; for NTFS often only an orphan number
+    QString name; // the path inside the filesystem; for NTFS often only an orphan number
     QByteArray inode;
     qint64 size = 0;
     State state = State::Unreadable;
@@ -37,10 +37,9 @@ struct DeletedScanOptions {
     // The tools to run, by name or path. Tests point them at stand-ins.
     QString fls = "fls";
     QString icat = "icat";
-    int limit = 500;                    // files listed at most; the rest only counted
-    qint64 look = 16 * 4096;            // bytes read back from each file: 16 blocks
+    int limit = 500;         // files listed at most; the rest only counted
+    qint64 look = 16 * 4096; // bytes read back from each file: 16 blocks
     int timeoutSeconds = 600;
-
 };
 
 struct DeletedScanResult {
@@ -48,10 +47,12 @@ struct DeletedScanResult {
     qint64 total = 0; // all deleted files found, listed or not
     bool truncated = false;
     QString error; // empty when the scan ran
-    qint64 recoverable = 0, partly = 0, wiped = 0, unreadable = 0, unknown = 0; // over all of `total`, as far as they were read
+    qint64 recoverable = 0, partly = 0, wiped = 0, unreadable = 0,
+           unknown = 0; // over all of `total`, as far as they were read
 };
 
 // For the page and --json: the files in the order found, and the counts.
 QJsonObject toJson(const DeletedScanResult &result);
 
-DeletedScanResult scanDeleted(const QByteArray &image, const DeletedScanOptions &options = {}, const std::atomic_bool *cancel = nullptr);
+DeletedScanResult scanDeleted(const QByteArray &image, const DeletedScanOptions &options = {},
+                              const std::atomic_bool *cancel = nullptr);

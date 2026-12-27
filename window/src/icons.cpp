@@ -10,8 +10,7 @@ QImage IconProvider::requestImage(const QString &id, QSize *size, const QSize &r
     const QByteArray colour = "#" + id.section('/', 1, 1).toLatin1();
     svg.replace("#000", colour);
     const QSize box = requested.isEmpty() ? QSize(20, 20) : requested;
-    if (size)
-        *size = box;
+    if (size) *size = box;
     QImage image(box, QImage::Format_ARGB32_Premultiplied);
     image.fill(Qt::transparent);
     QPainter painter(&image);

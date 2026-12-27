@@ -9,7 +9,6 @@ import sqlite3
 import tempfile
 import time
 
-import faketree
 from faketree import CRASH_BOOT, BIN
 
 CLEAN_BOOT = "b" * 32
@@ -47,8 +46,8 @@ def seed(folder, boot, start, count, step=10, clean_at=None):
 
 
 def wait_kept(client, kept=1, seconds=15):
-    """The service has caught up with the history it started on (the crash it kept, from the first lines of its start). Python does this in its
-    recorder thread after it already answers, so a test that looks at once would race it."""
+    """The service has caught up with the history it started on (the crash it kept, from the first lines of its start). A service may do this
+    after it already answers, so a test that looks at once would race it."""
     deadline = time.time() + seconds
     while time.time() < deadline:
         if client.get("/api/blackbox").get_json()["crashes_kept"] >= kept:
@@ -130,9 +129,7 @@ def test_a_restart_does_not_keep_a_crash_twice(start_service):
     assert s.get("/api/blackbox").get_json()["crashes_kept"] == 1
 
 
-# --------------------------------------------------------------------------- #
-# with a journal
-# --------------------------------------------------------------------------- #
+# ------------------------------------------------------------------ with a journal
 
 JOURNAL_CLEAN = "c" * 32
 JOURNAL_CRASH = "d" * 32

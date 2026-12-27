@@ -1,6 +1,6 @@
 """The Docker daemon switch (systemctl) and "Docker isn't installed".
 
-What Docker itself answers (containers, logs, exec, limits...) needs a fake Docker Engine on a socket: phase 2f."""
+What Docker itself answers (containers, logs, exec, limits...) is in the other test_docker_*.py files, with a fake Docker Engine on a socket."""
 import os
 
 from faketree import BIN, LOGS, tool_calls

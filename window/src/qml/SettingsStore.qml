@@ -1,7 +1,7 @@
 import QtQuick
 import CoolPilot
 
-// The laptop's settings (/api/settings), kept as App.tsx keeps them: read every 10 s while a page
+// The laptop's settings (/api/settings): read every 10 s while a page
 // that shows them is open, and once more whenever a page or the search asks.
 Item {
     id: store

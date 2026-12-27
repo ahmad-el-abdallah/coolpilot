@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import CoolPilot
 import "Format.js" as Fmt
 
-// Desktop alerts: what to watch, and the ones sent lately (frontend/src/features/alerts/AlertsPage.tsx).
+// Desktop alerts: what to watch, and the ones sent lately.
 ScrollPage {
     id: page
     readonly property bool shown: window.page === "alerts"
@@ -60,9 +60,8 @@ ScrollPage {
                 Layout.fillWidth: true
                 spacing: 12
                 AppButton { text: page.testing ? "Sending…" : "Send a test alert"; enabled: !page.testing; onClicked: page.test() }
-                Words {
+                Paragraph {
                     Layout.fillWidth: true
-                    wrapMode: Text.Wrap; elide: Text.ElideNone
                     color: theme.dim; font.pixelSize: 12
                     text: !page.info ? "" : page.info.desktops
                           ? (page.info.desktops === 1 ? "Your desktop is" : page.info.desktops + " desktops are") + " ready to show alerts."

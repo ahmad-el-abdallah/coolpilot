@@ -1,7 +1,8 @@
 """The window reads many more keys than the other tests check. This compares the *shape* of the main answers (the keys and the kinds of
-values) with what the Python service answered on the fake machine, so a service that passes every other test can't still break a page.
+values) with what the first (Python) service answered on the fake machine, so a service that passes every other test can't still break a page.
 
-Shapes are kept in golden/*.json. To make them again from the Python service:  COOLPILOT_CONTRACT_WRITE_GOLDEN=1 pytest contract/test_shapes.py
+Shapes are kept in golden/*.json, which are frozen. COOLPILOT_CONTRACT_WRITE_GOLDEN=1 writes them again from the service under test: only for an
+answer that was changed on purpose.
 A null in the golden answer matches any value (a reading that was empty on that day); a number matches a number, whole or not."""
 import json
 import os
@@ -68,7 +69,7 @@ def test_answer_has_the_shape_the_window_reads(client, name):
 
 
 def test_the_words_and_values_of_the_settings_are_unchanged(client):
-    """The window shows `label`, `help` and `unit` and Ctrl+K searches `keywords`: those, and every value, on the fake machine, as the Python service had them."""
+    """The window shows `label`, `help` and `unit` and Ctrl+K searches `keywords`: those, and every value, on the fake machine, as in golden/."""
     got = {s["key"]: s for s in client.get("/api/settings").get_json()}
     with open(os.path.join(GOLDEN, "settings_text.json")) as f:
         want = json.load(f)
@@ -94,7 +95,7 @@ def _plain(v):
 
 @pytest.mark.parametrize("name", sorted(EXACT))
 def test_the_answer_on_a_fresh_machine_is_the_same(client, name):
-    """Everything the page shows, on the fake machine in its first state: the words, ranges and values, as the Python service answered."""
+    """Everything the page shows, on the fake machine in its first state: the words, ranges and values, as in golden/."""
     got = _plain(client.get(EXACT[name]).get_json())
     file = os.path.join(GOLDEN, name + "_exact.json")
     if os.environ.get("COOLPILOT_CONTRACT_WRITE_GOLDEN"):

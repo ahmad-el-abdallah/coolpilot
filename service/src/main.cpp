@@ -1,34 +1,41 @@
-// coolpilotd: the CoolPilot service. Phase 2b: the socket, the caller check, settings, sensors, fans, keyboard and GPU readings.
-// The Python service stays in charge of the hardware until phase 3. This one is not installed and has no unit files.
-#include "blackbox.h"
-#include "config.h"
-#include "crashdiag.h"
-#include "monitors.h"
-#include "tuning.h"
-#include <QJsonDocument>
+// coolpilotd: the CoolPilot service. Without arguments it answers on its socket until it is stopped; with --apply it
+// puts the saved settings on the hardware once and ends (the boot, resume and mode-change units).
+
+#include "base/config.h"
+#include "desktop/session.h"
+#include "displays/monitors.h"
+#include "hardware/sysfs.h"
+#include "records/blackbox.h"
+#include "records/crashdiag.h"
 #include "server.h"
-#include "session.h"
-#include "sysfs.h"
+#include "tuning/chargelimit.h"
+#include "tuning/profiles.h"
 
 #include <QCoreApplication>
+#include <QJsonDocument>
 #include <QSocketNotifier>
+
+#include <csignal>
 #include <cstdio>
 #include <pwd.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#include <csignal>
 
-static int g_pipe[2] = {-1, -1};
+namespace {
 
-static void onSignal(int) {
+int g_pipe[2] = {-1, -1};
+
+void onSignal(int) {
     const char c = 1;
     [[maybe_unused]] const ssize_t n = ::write(g_pipe[1], &c, 1);
 }
 
-static QString env(const char *name, const QString &fallback = {}) {
+QString env(const char *name, const QString &fallback = {}) {
     const QByteArray v = qgetenv(name);
     return v.isEmpty() ? fallback : QString::fromLocal8Bit(v);
 }
+
+} // namespace
 
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
@@ -37,10 +44,12 @@ int main(int argc, char **argv) {
     session::setRunUser(env("COOLPILOT_RUN_USER", QStringLiteral("/run/user")));
     config::setDir(env("COOLPILOT_CONFIG_DIR", QStringLiteral("/etc/coolpilot")));
 
-    // `--apply [--reapply]`: what the boot and resume units run. It puts the saved choices back and exits; it never touches the socket.
+    // `--apply [--reapply]`: what the boot and resume units run. It puts the saved choices back and exits; it never
+    // touches the socket.
     if (app.arguments().contains(QStringLiteral("--apply"))) {
         const QJsonObject results = profiles::applyBoot(app.arguments().contains(QStringLiteral("--reapply")));
-        std::puts(results.isEmpty() ? "no profile to apply" : QJsonDocument(results).toJson(QJsonDocument::Indented).constData());
+        std::puts(results.isEmpty() ? "no profile to apply"
+                                    : QJsonDocument(results).toJson(QJsonDocument::Indented).constData());
         for (auto it = results.begin(); it != results.end(); ++it)
             if (!profiles::isOk(it.value().toString())) return 1;
         return 0;
@@ -54,13 +63,14 @@ int main(int argc, char **argv) {
     } else if (const passwd *pw = ::getpwnam(user.toLocal8Bit().constData())) {
         allowed = pw->pw_uid;
     } else {
-        allowed = static_cast<uint>(-1);  // a name that doesn't exist: only root
+        allowed = static_cast<uint>(-1); // a name that doesn't exist: only root
     }
 
     // ~/crashdiag belongs to that user (COOLPILOT_DIAG_DIR moves it)
     QString home;
     if (const passwd *pw = ::getpwuid(allowed)) home = QString::fromLocal8Bit(pw->pw_dir);
-    crashdiag::configure(env("COOLPILOT_DIAG_DIR", home.isEmpty() ? QString() : home + QStringLiteral("/crashdiag")), user, allowed, home);
+    crashdiag::configure(env("COOLPILOT_DIAG_DIR", home.isEmpty() ? QString() : home + QStringLiteral("/crashdiag")),
+                         user, allowed, home);
 
     Server server(env("COOLPILOT_SOCKET", QStringLiteral("/run/coolpilot/socket")), allowed);
     QString why;
@@ -83,13 +93,16 @@ int main(int argc, char **argv) {
     chargeLimit::startWatcher(intervalOk && every > 0 ? every : 30);
     bool blackboxOk = false;
     const double blackboxEvery = env("COOLPILOT_BLACKBOX_INTERVAL", QStringLiteral("2")).toDouble(&blackboxOk);
-    blackbox::configure(env("COOLPILOT_DATA_DIR", QStringLiteral("/var/lib/coolpilot")), blackboxOk && blackboxEvery > 0 ? blackboxEvery : 2);
+    blackbox::configure(env("COOLPILOT_DATA_DIR", QStringLiteral("/var/lib/coolpilot")),
+                        blackboxOk && blackboxEvery > 0 ? blackboxEvery : 2);
     blackbox::start();
     bool watchOk = false;
     const double watchEvery = env("COOLPILOT_DISPLAY_WATCH_INTERVAL", QStringLiteral("3")).toDouble(&watchOk);
-    monitors::startWatcher(watchOk && watchEvery > 0 ? watchEvery : 3);   // puts the display arrangement back when a monitor is plugged in or out
+    monitors::startWatcher(watchOk && watchEvery > 0
+                               ? watchEvery
+                               : 3); // puts the display arrangement back when a monitor is plugged in or out
     std::fprintf(stderr, "coolpilotd %s listening\n", SERVICE_VERSION);
     const int code = app.exec();
-    blackbox::markCleanShutdown();  // stopped by the init system (or Ctrl+C): this boot ended cleanly
+    blackbox::markCleanShutdown(); // stopped by the init system (or Ctrl+C): this boot ended cleanly
     return code;
 }

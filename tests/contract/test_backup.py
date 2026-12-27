@@ -95,7 +95,7 @@ def test_charge_limit_keyboard_and_night_light_are_backed_up(client):
     cfg = config()
     assert cfg["charge_limit_boot"] == 70 and cfg["nightlight"]["mode"] == "permanent" and cfg["nightlight"]["permanent_temp"] == 3500
     assert cfg["keyboard_rgb"] == {"mode": "breathing", "rgb": [1, 2, 3], "speed": 1}
-    # switching the night light right away when a desktop session exists is tested with the sessions (phase 2e)
+    # switching the night light right away when a desktop session exists is tested in test_night_light.py
 
 
 def test_restored_charge_limit_survives_stability_mode(client):

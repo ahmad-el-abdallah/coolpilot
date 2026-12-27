@@ -5,7 +5,7 @@ import QtQuick.Shapes
 import "Chart.js" as C
 import "Format.js" as Fmt
 
-// A time series with a crosshair that follows the pointer (frontend/src/features/diagnostics/LineChart.tsx).
+// A time series with a crosshair that follows the pointer.
 // Drawn as one path per line: no canvas and nothing moving, so it costs nothing until the pointer does.
 // `series`: [{ key, label, color, values }]; `markers`: [{ t, label }] (crashes); `bands`: [{ from, to }].
 ColumnLayout {
@@ -139,7 +139,6 @@ ColumnLayout {
         Repeater {
             model: chart.series.length <= 4 ? chart.series.length : 0
             delegate: Words {
-                id: endName
                 required property int index
                 readonly property var s: chart.series[index]
                 readonly property int last: { for (let i = s.values.length - 1; i >= 0; --i) if (s.values[i] !== null && s.values[i] !== undefined) return i; return -1 }
@@ -172,7 +171,6 @@ ColumnLayout {
             onExited: chart.hover = -1
         }
         Rectangle {
-            id: tip
             visible: chart.hover >= 0
             readonly property real at: chart.hover >= 0 ? chart.atX(chart.times[chart.hover]) : 0
             x: at > plot.width * .6 ? at - width - 12 : at + 12

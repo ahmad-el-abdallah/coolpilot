@@ -17,22 +17,40 @@ QString Texts::reason(Reason reason, int error) {
     case Reason::None: return {};
     case Reason::OverwrittenInPlace: return tr("Overwritten in place on a hard disk, then deleted.");
     case Reason::SsdSpareArea: return tr("Overwritten, but an SSD's hidden spare area can't be reached.");
-    case Reason::FlashSpareArea: return tr("Overwritten, but flash memory has a hidden spare area that can't be reached.");
-    case Reason::DriveTypeUnknown: return tr("Overwritten, but this drive doesn't say whether it is a hard disk, so old copies can't be ruled out.");
+    case Reason::FlashSpareArea:
+        return tr("Overwritten, but flash memory has a hidden spare area that can't be reached.");
+    case Reason::DriveTypeUnknown:
+        return tr(
+            "Overwritten, but this drive doesn't say whether it is a hard disk, so old copies can't be ruled out.");
     case Reason::InMemory: return tr("Overwritten in memory, though swap may hold a copy.");
-    case Reason::ShingledDrive: return tr("Overwritten, but this hard disk moves data around internally and may keep old copies.");
-    case Reason::UsbHardDisk: return tr("Overwritten, but a hard disk behind a USB adapter may move data around internally, so old copies can't be ruled out.");
+    case Reason::ShingledDrive:
+        return tr("Overwritten, but this hard disk moves data around internally and may keep old copies.");
+    case Reason::UsbHardDisk:
+        return tr("Overwritten, but a hard disk behind a USB adapter may move data around internally, so old copies "
+                  "can't be ruled out.");
     case Reason::LayeredVolume: return tr("Overwritten, but the volume manager may keep old copies in a snapshot.");
-    case Reason::DriveInAFile: return tr("Overwritten, but this drive is a file on another drive, which may keep old copies.");
+    case Reason::DriveInAFile:
+        return tr("Overwritten, but this drive is a file on another drive, which may keep old copies.");
     case Reason::JournaledData: return tr("Overwritten, but this drive also writes contents to its journal.");
-    case Reason::SmallFile: return tr("Overwritten, but some files are small enough to live in the filesystem's own records, which may keep copies.");
-    case Reason::ExtraData: return tr("Overwritten, but it has extra data attached, such as where a download came from, which is only deleted.");
-    case Reason::CopyOnWrite: return tr("This filesystem never overwrites in place, so the old contents stay until the space is reused.");
-    case Reason::CopyOnWriteTrimmed: return tr("Can't be overwritten here, but the drive is told to discard the space. Snapshots may keep copies.");
-    case Reason::Compressed: return tr("Compressed files can't be overwritten in place, so the old contents stay until the space is reused.");
-    case Reason::SharedContents: return tr("A snapshot or another file shares these contents, so they stay on the drive.");
-    case Reason::NetworkDrive: return tr("On a network drive files can only be deleted. Nothing is promised about the contents.");
-    case Reason::UnknownFilesystem: return tr("On this filesystem files can only be deleted. Nothing is promised about the contents.");
+    case Reason::SmallFile:
+        return tr("Overwritten, but some files are small enough to live in the filesystem's own records, which may "
+                  "keep copies.");
+    case Reason::ExtraData:
+        return tr(
+            "Overwritten, but it has extra data attached, such as where a download came from, which is only deleted.");
+    case Reason::CopyOnWrite:
+        return tr("This filesystem never overwrites in place, so the old contents stay until the space is reused.");
+    case Reason::CopyOnWriteTrimmed:
+        return tr("Can't be overwritten here, but the drive is told to discard the space. Snapshots may keep copies.");
+    case Reason::Compressed:
+        return tr(
+            "Compressed files can't be overwritten in place, so the old contents stay until the space is reused.");
+    case Reason::SharedContents:
+        return tr("A snapshot or another file shares these contents, so they stay on the drive.");
+    case Reason::NetworkDrive:
+        return tr("On a network drive files can only be deleted. Nothing is promised about the contents.");
+    case Reason::UnknownFilesystem:
+        return tr("On this filesystem files can only be deleted. Nothing is promised about the contents.");
     case Reason::LinkOnly: return tr("Only the link is removed. What it points to isn't touched.");
     case Reason::NotFound: return tr("There is no such file.");
     case Reason::SystemFolder: return tr("This belongs to the system.");

@@ -5,7 +5,6 @@ import os
 import pwd
 import time
 
-import faketree
 from faketree import BIN, DIAG
 
 SCRIPT = """#!/bin/bash
