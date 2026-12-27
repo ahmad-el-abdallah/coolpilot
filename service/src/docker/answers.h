@@ -17,6 +17,8 @@ QJsonValue get(const QJsonObject &o, const char *key, const QJsonValue &fallback
 QJsonObject obj(const QJsonValue &v);
 // `value or fallback`
 QJsonValue orElse(const QJsonValue &v, const QJsonValue &fallback);
+// A yes/no in a query, as the SDK writes it
+QString flag(bool on);
 QByteArray compact(const QJsonObject &o);
 
 // "2026-12-20T10:11:12.123456789Z" -> "2026-12-20 10:11:12"

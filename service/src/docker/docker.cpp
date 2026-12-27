@@ -12,6 +12,7 @@
 #include "docker/networks.h"
 #include "docker/stats.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 
@@ -20,167 +21,202 @@ namespace docker {
 using api::Done;
 using engine::Response;
 
+namespace {
+
+struct Request {
+    QString method;
+    QStringList seg;   // "", "api", "docker", the resource, ...
+    QUrlQuery query;
+    QJsonValue body;
+    Done done;
+
+    bool is(const char *m) const { return method == QLatin1String(m); }
+    // /api/docker/<resource>
+    bool isResource() const { return seg.size() == 4; }
+    // /api/docker/<resource>/<name>
+    bool isSub(const char *name) const { return seg.size() == 5 && seg[4] == QLatin1String(name); }
+    // /api/docker/<resource>/<id>/<name>
+    bool isAction(const char *name) const { return seg.size() == 6 && seg[5] == QLatin1String(name); }
+    QString id() const { return seg.value(4); }
+    QString queryText(const char *name) const { return query.queryItemValue(QLatin1String(name), QUrl::FullyDecoded); }
+};
+
+// The body's value as text or as yes/no, or the fallback when the key isn't there
+QString textField(const QJsonObject &body, const char *key, const QString &fallback = QString()) { return py::str(get(body, key, fallback)); }
+bool flagField(const QJsonObject &body, const char *key, bool fallback) { return py::truthy(get(body, key, fallback)); }
+
+void notFound(const Request &r) { fail(r.done, QStringLiteral("not found"), 404); }
+void wrongMethod(const Request &r) { fail(r.done, QStringLiteral("method not allowed"), 405); }
+
 // The request's JSON object, {} when there is none; false (and a 400 answered) when it is something else
-static bool bodyObject(const QJsonValue &body, QJsonObject *out, const Done &done) {
-    if (body.isNull() || body.isUndefined()) {
+bool readBody(const Request &r, QJsonObject *out) {
+    if (r.body.isNull() || r.body.isUndefined()) {
         *out = {};
         return true;
     }
-    if (!body.isObject()) {
-        fail(done, QStringLiteral("the request must be a JSON object"));
+    if (!r.body.isObject()) {
+        fail(r.done, QStringLiteral("the request must be a JSON object"));
         return false;
     }
-    *out = body.toObject();
+    *out = r.body.toObject();
     return true;
 }
 
-static void available(const Done &done) {
-    engine::get(QStringLiteral("/_ping"), [done](const Response &r) { say(done, 200, QJsonObject{{"available", r.ok() && r.body.trimmed() == "OK"}}); });
+void logCall(const Request &r) {
+    if (!r.is("GET")) return wrongMethod(r);
+    qint64 tail = 100;
+    if (r.query.hasQueryItem(QStringLiteral("tail"))) {
+        QString why;
+        if (!py::intFromValue(QJsonValue(r.queryText("tail")), &tail, &why)) return fail(r.done, QStringLiteral("tail must be a whole number"));
+    }
+    if (tail < 0) return fail(r.done, QStringLiteral("tail must be 0 or more"));
+    containerLogs(r.id(), tail, r.queryText("since"), r.queryText("until"), r.done);
 }
 
+void execCall(const Request &r) {
+    if (!r.is("POST")) return wrongMethod(r);
+    QJsonObject b;
+    if (!readBody(r, &b)) return;
+    const QJsonValue cmd = get(b, "cmd", QJsonArray());
+    if (!py::truthy(cmd)) return fail(r.done, QStringLiteral("cmd is required"));
+    if (!cmd.isString() && !cmd.isArray()) return fail(r.done, QStringLiteral("cmd must be a list of words, or text"));
+    execInContainer(r.id(), cmd, py::truthy(b["detach"]), py::truthy(b["tty"]), textField(b, "user"), r.done);
+}
+
+void stopCall(const Request &r, const QJsonObject &body) {
+    const QString fromQuery = r.query.hasQueryItem(QStringLiteral("timeout")) ? r.queryText("timeout") : QStringLiteral("10");
+    qint64 secs = 0;
+    QString why;
+    if (!py::intFromValue(get(body, "timeout", fromQuery), &secs, &why)) return fail(r.done, QStringLiteral("timeout must be a whole number"));
+    if (secs < 0 || secs > 600) return fail(r.done, QStringLiteral("timeout must be 0-600"));
+    simpleAction(r.id(), QStringLiteral("stop"), {{QStringLiteral("t"), QString::number(secs)}}, 15000 + static_cast<int>(secs) * 1000, r.done);
+}
+
+// POST /api/docker/containers/<id>/<action>
+void containerAction(const Request &r) {
+    const QString ref = r.id(), action = r.seg[5];
+    if (r.isAction("start") || r.isAction("pause") || r.isAction("unpause")) return simpleAction(ref, action, {}, 15000, r.done);
+    // the SDK asks for a ten second wait and gives the call that much longer
+    if (r.isAction("restart")) return simpleAction(ref, action, {{QStringLiteral("t"), QStringLiteral("10")}}, 25000, r.done);
+    if (r.isAction("enable")) return setRestartPolicy(ref, QStringLiteral("always"), r.done);
+    if (r.isAction("disable")) return setRestartPolicy(ref, QStringLiteral("no"), r.done);
+
+    static const QStringList withBody{QStringLiteral("stop"), QStringLiteral("kill"), QStringLiteral("remove"), QStringLiteral("restart-policy"), QStringLiteral("update")};
+    if (!withBody.contains(action)) return notFound(r);
+    QJsonObject b;
+    if (!readBody(r, &b)) return;
+    if (r.isAction("stop")) return stopCall(r, b);
+    if (r.isAction("kill")) return simpleAction(ref, action, {{QStringLiteral("signal"), textField(b, "signal", QStringLiteral("SIGKILL"))}}, 15000, r.done);
+    if (r.isAction("remove"))
+        return simpleAction(ref, action, {{QStringLiteral("v"), flag(py::truthy(b["volumes"]))}, {QStringLiteral("link"), flag(false)}, {QStringLiteral("force"), flag(py::truthy(b["force"]))}},
+                            15000, r.done);
+    if (r.isAction("restart-policy")) return setRestartPolicy(ref, textField(b, "policy", QStringLiteral("unless-stopped")), r.done);
+    updateContainer(ref, b, r.done);
+}
+
+void containerCalls(const Request &r) {
+    if (r.isResource()) {
+        if (!r.is("GET")) return wrongMethod(r);
+        return listContainers(!r.query.hasQueryItem(QStringLiteral("all")) || r.queryText("all").toLower() == QLatin1String("true"), r.done);
+    }
+    if (r.seg.size() == 5) return r.is("GET") ? inspectContainer(r.id(), r.done) : wrongMethod(r);
+    if (r.isAction("details")) return r.is("GET") ? containerDetails(r.id(), r.done) : wrongMethod(r);
+    if (r.isAction("logs")) return logCall(r);
+    if (r.isAction("exec")) return execCall(r);
+    if (r.seg.size() == 6 && r.is("POST")) return containerAction(r);
+    notFound(r);
+}
+
+void imageCalls(const Request &r) {
+    if (r.isResource()) return r.is("GET") ? listImages(r.done) : wrongMethod(r);
+    if (!r.isSub("pull") && !r.isSub("prune") && !r.isAction("remove")) return notFound(r);
+    if (!r.is("POST")) return wrongMethod(r);
+    QJsonObject b;
+    if (!readBody(r, &b)) return;
+    if (r.isSub("pull")) {
+        const QString image = textField(b, "image");
+        return image.isEmpty() ? fail(r.done, QStringLiteral("image is required")) : pullImage(image, r.done);
+    }
+    if (r.isSub("prune")) {
+        const QJsonValue filters = b["filters"];
+        if (!filters.isNull() && !filters.isUndefined() && !filters.isObject()) return fail(r.done, QStringLiteral("filters must be a JSON object"));
+        return pruneImages(obj(filters), r.done);
+    }
+    removeImage(r.id(), py::truthy(b["force"]), r.done);
+}
+
+void networkCalls(const Request &r) {
+    if (r.isResource() && r.is("GET")) return listNetworks(r.done);
+    if (r.isResource() && !r.is("POST")) return wrongMethod(r);
+    if (r.isAction("remove") && r.is("POST")) return removeNetwork(r.id(), r.done);
+    const bool connecting = r.isAction("connect");
+    if (!r.isResource() && !(r.is("POST") && (connecting || r.isAction("disconnect")))) return notFound(r);
+    QJsonObject b;
+    if (!readBody(r, &b)) return;
+    if (r.isResource()) {
+        const QString name = textField(b, "name");
+        if (name.isEmpty()) return fail(r.done, QStringLiteral("name is required"));
+        return createNetwork(name, textField(b, "driver", QStringLiteral("bridge")), get(b, "options", QJsonObject()), r.done);
+    }
+    const QString container = textField(b, "container_id");
+    if (container.isEmpty()) return fail(r.done, QStringLiteral("container_id is required"));
+    changeNetwork(r.id(), container, connecting, textField(b, "ip"), py::truthy(b["force"]), r.done);
+}
+
+void volumeCalls(const Request &r) {
+    if (r.isResource() && r.is("GET")) return listVolumes(r.done);
+    if (r.isResource() && !r.is("POST")) return wrongMethod(r);
+    if (!r.isResource() && !(r.is("POST") && r.isAction("remove"))) return notFound(r);
+    QJsonObject b;
+    if (!readBody(r, &b)) return;
+    if (!r.isResource()) return removeVolume(r.id(), r.done);
+    const QString name = textField(b, "name");
+    if (name.isEmpty()) return fail(r.done, QStringLiteral("name is required"));
+    createVolume(name, textField(b, "driver", QStringLiteral("local")), get(b, "options", QJsonObject()), r.done);
+}
+
+void systemCalls(const Request &r) {
+    if (r.isSub("df")) return r.is("GET") ? systemDf(r.done) : wrongMethod(r);
+    if (!r.isSub("prune")) return notFound(r);
+    if (!r.is("POST")) return wrongMethod(r);
+    QJsonObject b;
+    if (!readBody(r, &b)) return;
+    systemPrune(flagField(b, "containers", true), flagField(b, "images", true), flagField(b, "volumes", false), flagField(b, "networks", true), flagField(b, "builder", true), r.done);
+}
+
+void statsCalls(const Request &r) {
+    if (!r.isResource()) return notFound(r);
+    r.is("GET") ? containerStats(r.done) : wrongMethod(r);
+}
+
+void availableCalls(const Request &r) {
+    if (!r.isResource()) return notFound(r);
+    if (!r.is("GET")) return wrongMethod(r);
+    engine::get(QStringLiteral("/_ping"), [done = r.done](const Response &answer) { say(done, 200, QJsonObject{{"available", answer.ok() && answer.body.trimmed() == "OK"}}); });
+}
+
+void daemonCalls(const Request &r) {
+    if (r.seg.size() != 5) return notFound(r);
+    if (r.isSub("status")) return r.is("GET") ? say(r.done, 200, daemonState()) : wrongMethod(r);
+    if (!r.is("POST")) return wrongMethod(r);
+    static const QStringList actions{QStringLiteral("start"), QStringLiteral("stop"), QStringLiteral("enable"), QStringLiteral("disable")};
+    if (!actions.contains(r.seg[4])) return notFound(r);
+    const QString problem = daemonControl(r.seg[4]);
+    if (!problem.isEmpty()) return fail(r.done, problem);
+    QJsonObject out = daemonState();
+    out["ok"] = true;
+    say(r.done, 200, out);
+}
+
+}  // namespace
+
 void handle(const QString &method, const QStringList &seg, const QUrlQuery &query, const QJsonValue &body, Done done) {
-    auto is = [&](const char *m) { return method == QLatin1String(m); };
-    auto wrong = [&] { fail(done, QStringLiteral("method not allowed"), 405); };
-    const QString what = seg.value(3);
-    const int n = seg.size();
-    if (what == QLatin1String("containers") && n == 4) {
-        if (!is("GET")) return wrong();
-        const bool all = !query.hasQueryItem(QStringLiteral("all")) || query.queryItemValue(QStringLiteral("all"), QUrl::FullyDecoded).toLower() == QLatin1String("true");
-        return listContainers(all, done);
-    }
-    if (what == QLatin1String("containers") && n == 5) return is("GET") ? inspectContainer(seg[4], done) : wrong();
-    if (what == QLatin1String("containers") && n == 6 && seg[5] == QLatin1String("details")) return is("GET") ? containerDetails(seg[4], done) : wrong();
-    if (what == QLatin1String("containers") && n == 6 && seg[5] == QLatin1String("logs")) {
-        if (!is("GET")) return wrong();
-        qint64 tail = 100;
-        if (query.hasQueryItem(QStringLiteral("tail"))) {
-            QString why;
-            if (!py::intFromValue(QJsonValue(query.queryItemValue(QStringLiteral("tail"), QUrl::FullyDecoded)), &tail, &why)) return fail(done, QStringLiteral("tail must be a whole number"));
-        }
-        if (tail < 0) return fail(done, QStringLiteral("tail must be 0 or more"));
-        return containerLogs(seg[4], tail, query.queryItemValue(QStringLiteral("since"), QUrl::FullyDecoded), query.queryItemValue(QStringLiteral("until"), QUrl::FullyDecoded), done);
-    }
-    if (what == QLatin1String("containers") && n == 6 && seg[5] == QLatin1String("exec")) {
-        if (!is("POST")) return wrong();
-        QJsonObject b;
-        if (!bodyObject(body, &b, done)) return;
-        const QJsonValue cmd = b.contains(QStringLiteral("cmd")) ? b["cmd"] : QJsonValue(QJsonArray());
-        if (!py::truthy(cmd)) return fail(done, QStringLiteral("cmd is required"));
-        if (!cmd.isString() && !cmd.isArray()) return fail(done, QStringLiteral("cmd must be a list of words, or text"));
-        return execInContainer(seg[4], cmd, py::truthy(b["detach"]), py::truthy(b["tty"]), b.contains(QStringLiteral("user")) ? py::str(b["user"]) : QString(), done);
-    }
-    if (what == QLatin1String("containers") && n == 6 && is("POST")) {
-        const QString ref = seg[4], act = seg[5];
-        QJsonObject b;
-        if (act == QLatin1String("start") || act == QLatin1String("restart") || act == QLatin1String("pause") || act == QLatin1String("unpause")) {
-            const bool restart = act == QLatin1String("restart");   // the SDK asks for a ten second wait and gives the call that much longer
-            return simpleAction(ref, act, restart ? engine::Query{{QStringLiteral("t"), QStringLiteral("10")}} : engine::Query{}, restart ? 25000 : 15000, done);
-        }
-        if (act == QLatin1String("stop")) {
-            if (!bodyObject(body, &b, done)) return;
-            QJsonValue t = b.contains(QStringLiteral("timeout")) ? b["timeout"] : QJsonValue(query.hasQueryItem(QStringLiteral("timeout")) ? query.queryItemValue(QStringLiteral("timeout"), QUrl::FullyDecoded) : QStringLiteral("10"));
-            qint64 secs = 0;
-            QString why;
-            if (!py::intFromValue(t, &secs, &why)) return fail(done, QStringLiteral("timeout must be a whole number"));
-            if (secs < 0 || secs > 600) return fail(done, QStringLiteral("timeout must be 0-600"));
-            return simpleAction(ref, act, {{QStringLiteral("t"), QString::number(secs)}}, 15000 + static_cast<int>(secs) * 1000, done);
-        }
-        if (act == QLatin1String("kill")) {
-            if (!bodyObject(body, &b, done)) return;
-            return simpleAction(ref, act, {{QStringLiteral("signal"), b.contains(QStringLiteral("signal")) ? py::str(b["signal"]) : QStringLiteral("SIGKILL")}}, 15000, done);
-        }
-        if (act == QLatin1String("remove")) {
-            if (!bodyObject(body, &b, done)) return;
-            const QString yes = QStringLiteral("True"), no = QStringLiteral("False");
-            return simpleAction(ref, act, {{QStringLiteral("v"), py::truthy(b["volumes"]) ? yes : no}, {QStringLiteral("link"), no}, {QStringLiteral("force"), py::truthy(b["force"]) ? yes : no}}, 15000, done);
-        }
-        if (act == QLatin1String("restart-policy")) {
-            if (!bodyObject(body, &b, done)) return;
-            return setRestartPolicy(ref, b.contains(QStringLiteral("policy")) ? py::str(b["policy"]) : QStringLiteral("unless-stopped"), done);
-        }
-        if (act == QLatin1String("enable")) return setRestartPolicy(ref, QStringLiteral("always"), done);
-        if (act == QLatin1String("disable")) return setRestartPolicy(ref, QStringLiteral("no"), done);
-        if (act == QLatin1String("update")) {
-            if (!bodyObject(body, &b, done)) return;
-            return updateContainer(ref, b, done);
-        }
-    }
-    if (what == QLatin1String("images") && n == 5 && seg[4] == QLatin1String("pull")) {
-        if (!is("POST")) return wrong();
-        QJsonObject b;
-        if (!bodyObject(body, &b, done)) return;
-        const QString image = b.contains(QStringLiteral("image")) ? py::str(b["image"]) : QString();
-        if (image.isEmpty()) return fail(done, QStringLiteral("image is required"));
-        return pullImage(image, done);
-    }
-    if (what == QLatin1String("images") && n == 5 && seg[4] == QLatin1String("prune")) {
-        if (!is("POST")) return wrong();
-        QJsonObject b;
-        if (!bodyObject(body, &b, done)) return;
-        if (!b["filters"].isNull() && !b["filters"].isUndefined() && !b["filters"].isObject()) return fail(done, QStringLiteral("filters must be a JSON object"));
-        return pruneImages(obj(b["filters"]), done);
-    }
-    if (what == QLatin1String("images") && n == 6 && seg[5] == QLatin1String("remove")) {
-        if (!is("POST")) return wrong();
-        QJsonObject b;
-        if (!bodyObject(body, &b, done)) return;
-        return removeImage(seg[4], py::truthy(b["force"]), done);
-    }
-    if (what == QLatin1String("networks") && n == 4 && is("POST")) {
-        QJsonObject b;
-        if (!bodyObject(body, &b, done)) return;
-        const QString name = b.contains(QStringLiteral("name")) ? py::str(b["name"]) : QString();
-        if (name.isEmpty()) return fail(done, QStringLiteral("name is required"));
-        return createNetwork(name, b.contains(QStringLiteral("driver")) ? py::str(b["driver"]) : QStringLiteral("bridge"), b.contains(QStringLiteral("options")) ? b["options"] : QJsonValue(QJsonObject()), done);
-    }
-    if (what == QLatin1String("networks") && n == 6 && is("POST")) {
-        QJsonObject b;
-        if (seg[5] == QLatin1String("remove")) return removeNetwork(seg[4], done);
-        if (seg[5] == QLatin1String("connect") || seg[5] == QLatin1String("disconnect")) {
-            if (!bodyObject(body, &b, done)) return;
-            const QString container = b.contains(QStringLiteral("container_id")) ? py::str(b["container_id"]) : QString();
-            if (container.isEmpty()) return fail(done, QStringLiteral("container_id is required"));
-            return changeNetwork(seg[4], container, seg[5] == QLatin1String("connect"), b.contains(QStringLiteral("ip")) ? py::str(b["ip"]) : QString(), py::truthy(b["force"]), done);
-        }
-    }
-    if (what == QLatin1String("volumes") && n == 4 && is("POST")) {
-        QJsonObject b;
-        if (!bodyObject(body, &b, done)) return;
-        const QString name = b.contains(QStringLiteral("name")) ? py::str(b["name"]) : QString();
-        if (name.isEmpty()) return fail(done, QStringLiteral("name is required"));
-        return createVolume(name, b.contains(QStringLiteral("driver")) ? py::str(b["driver"]) : QStringLiteral("local"), b.contains(QStringLiteral("options")) ? b["options"] : QJsonValue(QJsonObject()), done);
-    }
-    if (what == QLatin1String("volumes") && n == 6 && seg[5] == QLatin1String("remove") && is("POST")) {
-        QJsonObject b;
-        if (!bodyObject(body, &b, done)) return;
-        return removeVolume(seg[4], done);
-    }
-    if (what == QLatin1String("system") && n == 5 && seg[4] == QLatin1String("prune")) {
-        if (!is("POST")) return wrong();
-        QJsonObject b;
-        if (!bodyObject(body, &b, done)) return;
-        auto flagOf = [&](const char *key, bool dflt) { return b.contains(QLatin1String(key)) ? py::truthy(b[QLatin1String(key)]) : dflt; };
-        return systemPrune(flagOf("containers", true), flagOf("images", true), flagOf("volumes", false), flagOf("networks", true), flagOf("builder", true), done);
-    }
-    if (what == QLatin1String("stats") && n == 4) return is("GET") ? containerStats(done) : wrong();
-    if (what == QLatin1String("images") && n == 4) return is("GET") ? listImages(done) : wrong();
-    if (what == QLatin1String("networks") && n == 4 && is("GET")) return listNetworks(done);
-    if (what == QLatin1String("volumes") && n == 4 && is("GET")) return listVolumes(done);
-    if ((what == QLatin1String("networks") || what == QLatin1String("volumes")) && n == 4) return wrong();
-    if (what == QLatin1String("system") && n == 5 && seg[4] == QLatin1String("df")) return is("GET") ? systemDf(done) : wrong();
-    if (what == QLatin1String("available") && n == 4) return is("GET") ? available(done) : wrong();
-    if (what == QLatin1String("daemon") && n == 5 && seg[4] == QLatin1String("status")) return is("GET") ? say(done, 200, daemonState()) : wrong();
-    if (what == QLatin1String("daemon") && n == 5) {
-        if (!is("POST")) return wrong();
-        static const QStringList actions{QStringLiteral("start"), QStringLiteral("stop"), QStringLiteral("enable"), QStringLiteral("disable")};
-        if (!actions.contains(seg[4])) return fail(done, QStringLiteral("not found"), 404);
-        const QString problem = daemonControl(seg[4]);
-        if (!problem.isEmpty()) return fail(done, problem);
-        QJsonObject out = daemonState();
-        out["ok"] = true;
-        return say(done, 200, out);
-    }
-    fail(done, QStringLiteral("not found"), 404);
+    using Calls = void (*)(const Request &);
+    static const QHash<QString, Calls> resources{{"containers", containerCalls}, {"images", imageCalls}, {"networks", networkCalls}, {"volumes", volumeCalls},
+                                                 {"system", systemCalls}, {"stats", statsCalls}, {"available", availableCalls}, {"daemon", daemonCalls}};
+    const Request r{method, seg, query, body, std::move(done)};
+    const Calls calls = resources.value(seg.value(3));
+    calls ? calls(r) : notFound(r);
 }
 
 }  // namespace docker

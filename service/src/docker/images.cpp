@@ -50,8 +50,6 @@ QByteArray convertFilters(const QJsonObject &filters) {
     return compact(out);
 }
 
-static QString flag(bool on) { return on ? QStringLiteral("True") : QStringLiteral("False"); }
-
 void pullImage(const QString &image, const Done &done) {
     auto problem = [done](const Response &r) { fail(done, QStringLiteral("Docker pull failed: ") + r.failure()); };
     // docker.utils.parse_repository_tag: name@digest, name:tag (a colon before a slash is a registry's port), or just a name

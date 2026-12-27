@@ -13,6 +13,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QTime>
+#include <QTimeZone>
 
 namespace docker {
 
@@ -94,11 +95,11 @@ static bool isoSeconds(QString text, double *out) {
     if (!m.captured(7).isEmpty()) fraction = (m.captured(7) + QString(6 - m.captured(7).size(), QLatin1Char('0'))).toInt() / 1e6;
     const QTime time(hour, minute, second);
     if (m.captured(8).isEmpty()) {
-        *out = static_cast<double>(QDateTime(date, time, Qt::LocalTime).toSecsSinceEpoch()) + fraction;
+        *out = static_cast<double>(QDateTime(date, time).toSecsSinceEpoch()) + fraction;
         return true;
     }
     const int offset = (m.captured(9).toInt() * 3600 + m.captured(10).toInt() * 60 + m.captured(11).toInt()) * (m.captured(8) == QLatin1String("-") ? -1 : 1);
-    *out = static_cast<double>(QDateTime(date, time, Qt::UTC).toSecsSinceEpoch() - offset) + fraction;
+    *out = static_cast<double>(QDateTime(date, time, QTimeZone::utc()).toSecsSinceEpoch() - offset) + fraction;
     return true;
 }
 
