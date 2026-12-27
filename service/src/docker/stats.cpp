@@ -12,10 +12,12 @@
 
 namespace docker {
 
+namespace {
+
 using api::Done;
 using engine::Response;
 
-static QJsonValue statsOf(const QJsonObject &s, const QString &id, const QString &name) {
+QJsonValue statsOf(const QJsonObject &s, const QString &id, const QString &name) {
     const QJsonObject cpu = obj(get(s, "cpu_stats", QJsonObject())), pre = obj(get(s, "precpu_stats", QJsonObject()));
     const double cpuDelta = obj(cpu["cpu_usage"])["total_usage"].toDouble() - obj(pre["cpu_usage"])["total_usage"].toDouble();
     const double systemDelta = cpu["system_cpu_usage"].toDouble() - pre["system_cpu_usage"].toDouble();
@@ -58,12 +60,12 @@ struct StatsCache {
     bool busy = false;
     QList<Done> waiting;
 };
-static StatsCache &statsCache() {
+StatsCache &statsCache() {
     static StatsCache c;
     return c;
 }
 
-static void finishStats(const QJsonArray &rows, const QString &err) {
+void finishStats(const QJsonArray &rows, const QString &err) {
     StatsCache &c = statsCache();
     if (err.isEmpty()) {
         c.at = timestamp::now();
@@ -74,6 +76,8 @@ static void finishStats(const QJsonArray &rows, const QString &err) {
     c.waiting.clear();
     for (const Done &d : waiting) err.isEmpty() ? say(d, 200, rows) : fail(d, err);
 }
+
+}  // namespace
 
 void containerStats(const Done &done) {
     StatsCache &c = statsCache();

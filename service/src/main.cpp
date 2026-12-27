@@ -21,17 +21,21 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-static int g_pipe[2] = {-1, -1};
+namespace {
 
-static void onSignal(int) {
+int g_pipe[2] = {-1, -1};
+
+void onSignal(int) {
     const char c = 1;
     [[maybe_unused]] const ssize_t n = ::write(g_pipe[1], &c, 1);
 }
 
-static QString env(const char *name, const QString &fallback = {}) {
+QString env(const char *name, const QString &fallback = {}) {
     const QByteArray v = qgetenv(name);
     return v.isEmpty() ? fallback : QString::fromLocal8Bit(v);
 }
+
+}  // namespace
 
 int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);

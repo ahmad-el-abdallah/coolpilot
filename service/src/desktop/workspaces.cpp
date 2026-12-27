@@ -10,10 +10,12 @@
 
 namespace workspaces {
 
-static const int SLOTS = 10;
+namespace {
+
+const int SLOTS = 10;
 
 // hyprctl -j <what>: the parsed answer, or an empty value when it failed
-static QJsonValue ask(uint uid, const QString &rundir, const QString &what) {
+QJsonValue ask(uint uid, const QString &rundir, const QString &what) {
     const auto r = session::hyprctl(uid, rundir, {QStringLiteral("-j"), what});
     if (!r || r->exitCode != 0) return {};
     QJsonParseError err;
@@ -21,6 +23,20 @@ static QJsonValue ask(uint uid, const QString &rundir, const QString &what) {
     if (err.error != QJsonParseError::NoError) return {};
     return doc.isArray() ? QJsonValue(doc.array()) : doc.isObject() ? QJsonValue(doc.object()) : QJsonValue();
 }
+
+QPair<uint, QString> needSession() {
+    const auto found = session::findHyprland();
+    if (!found) throw Failure{QStringLiteral("no Hyprland session found")};
+    return *found;
+}
+
+void dispatch(const QPair<uint, QString> &s, const QString &expr) {
+    // this Hyprland's `dispatch` takes a Lua expression, not the classic comma-separated form (docs/gotchas.md, 6)
+    const auto r = session::hyprctl(s.first, s.second, {QStringLiteral("dispatch"), expr});
+    if (!r || r->exitCode != 0) throw Failure{QStringLiteral("hyprctl dispatch failed")};
+}
+
+}  // namespace
 
 QJsonObject describe() {
     const auto found = session::findHyprland();
@@ -51,18 +67,6 @@ QJsonObject describe() {
         out.append(QJsonObject{{"id", n}, {"monitor", has ? known[n]["monitor"] : QJsonValue(QJsonValue::Null)}, {"active", n == activeId}, {"windows", windows}});
     }
     return {{"available", true}, {"workspaces", out}};
-}
-
-static QPair<uint, QString> needSession() {
-    const auto found = session::findHyprland();
-    if (!found) throw Failure{QStringLiteral("no Hyprland session found")};
-    return *found;
-}
-
-static void dispatch(const QPair<uint, QString> &s, const QString &expr) {
-    // this Hyprland's `dispatch` takes a Lua expression, not the classic comma-separated form (docs/gotchas.md, 6)
-    const auto r = session::hyprctl(s.first, s.second, {QStringLiteral("dispatch"), expr});
-    if (!r || r->exitCode != 0) throw Failure{QStringLiteral("hyprctl dispatch failed")};
 }
 
 QJsonObject switchTo(qint64 workspace) {

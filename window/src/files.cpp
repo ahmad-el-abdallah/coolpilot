@@ -12,7 +12,24 @@
 #include <QTextDocument>
 #include <QVariantMap>
 
-static constexpr qint64 MAX_BYTES = 256 * 1024;
+namespace {
+
+constexpr qint64 MAX_BYTES = 256 * 1024;
+
+// A free name for `name` in the Downloads folder.
+QString downloadPath(const QString &name, QString *folder) {
+    QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+    if (dir.isEmpty()) dir = QDir::homePath();
+    QDir().mkpath(dir);
+    *folder = dir;
+    const QFileInfo base(name);
+    QString path = dir + QLatin1Char('/') + base.fileName();
+    for (int n = 1; QFileInfo::exists(path); ++n)
+        path = dir + QLatin1Char('/') + base.completeBaseName() + QStringLiteral(" (%1).").arg(n) + base.suffix();
+    return path;
+}
+
+}  // namespace
 
 QVariantMap Files::read(const QString &path) const {
     QString p = path.trimmed();
@@ -24,19 +41,6 @@ QVariantMap Files::read(const QString &path) const {
     QFile f(p);
     if (!f.open(QIODevice::ReadOnly)) return {{QStringLiteral("error"), QStringLiteral("Couldn't open %1").arg(p)}};
     return {{QStringLiteral("text"), QString::fromUtf8(f.readAll())}, {QStringLiteral("path"), p}};
-}
-
-// A free name for `name` in the Downloads folder.
-static QString downloadPath(const QString &name, QString *folder) {
-    QString dir = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
-    if (dir.isEmpty()) dir = QDir::homePath();
-    QDir().mkpath(dir);
-    *folder = dir;
-    const QFileInfo base(name);
-    QString path = dir + QLatin1Char('/') + base.fileName();
-    for (int n = 1; QFileInfo::exists(path); ++n)
-        path = dir + QLatin1Char('/') + base.completeBaseName() + QStringLiteral(" (%1).").arg(n) + base.suffix();
-    return path;
 }
 
 QVariantMap Files::savePdf(const QString &name, const QString &html) const {

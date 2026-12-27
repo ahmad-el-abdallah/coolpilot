@@ -6,9 +6,11 @@
 
 namespace gpu {
 
-static const char *const FIELDS = "name,temperature.gpu,power.draw,clocks.gr,clocks.mem,utilization.gpu,memory.used,memory.total,pstate,driver_version";
+namespace {
 
-static std::optional<QString> pciDevice() {
+const char *const FIELDS = "name,temperature.gpu,power.draw,clocks.gr,clocks.mem,utilization.gpu,memory.used,memory.total,pstate,driver_version";
+
+std::optional<QString> pciDevice() {
     for (const QString &d : sysfs::glob(QStringLiteral("sys/bus/pci/devices/*"))) {
         const auto vendor = sysfs::read(d + QStringLiteral("/vendor"));
         const auto cls = sysfs::read(d + QStringLiteral("/class"));
@@ -17,15 +19,17 @@ static std::optional<QString> pciDevice() {
     return std::nullopt;
 }
 
-std::optional<QString> powerState() {
-    const auto d = pciDevice();
-    return d ? sysfs::read(*d + QStringLiteral("/power/runtime_status")) : std::nullopt;
-}
-
-static QJsonValue number(const QString &s) {
+QJsonValue number(const QString &s) {
     bool ok = false;
     const double d = s.toDouble(&ok);
     return ok ? QJsonValue(d) : QJsonValue(QJsonValue::Null);
+}
+
+}  // namespace
+
+std::optional<QString> powerState() {
+    const auto d = pciDevice();
+    return d ? sysfs::read(*d + QStringLiteral("/power/runtime_status")) : std::nullopt;
 }
 
 // Skips nvidia-smi while the GPU is runtime-suspended: asking it would wake the card up.

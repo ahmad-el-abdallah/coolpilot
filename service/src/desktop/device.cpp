@@ -6,16 +6,20 @@
 
 namespace device {
 
-static const QHash<QString, QString> &vendors() {
+namespace {
+
+const QHash<QString, QString> &vendors() {
     static const QHash<QString, QString> v{{"asustek", "ASUS"}, {"lenovo", "Lenovo"}, {"hewlett", "HP"}, {"hp", "HP"}, {"dell", "Dell"}, {"micro-star", "MSI"},
                                            {"acer", "Acer"}, {"gigabyte", "Gigabyte"}, {"razer", "Razer"}, {"samsung", "Samsung"}, {"microsoft", "Microsoft"},
                                            {"framework", "Framework"}, {"tuxedo", "TUXEDO"}, {"system76", "System76"}, {"huawei", "Huawei"}, {"xiaomi", "Xiaomi"}};
     return v;
 }
-static bool placeholder(const QString &s) {
+bool placeholder(const QString &s) {
     static const QStringList p{"", "to be filled by o.e.m.", "system product name", "system manufacturer", "default string", "not applicable", "none", "system version", "0123456789"};
     return p.contains(s.toLower());
 }
+
+}  // namespace
 
 QString cpuModel() {
     for (const QString &ln : sysfs::read(QStringLiteral("proc/cpuinfo")).value_or(QString()).split(QLatin1Char('\n')))

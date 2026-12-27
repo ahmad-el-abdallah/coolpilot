@@ -46,6 +46,60 @@ QList<QPair<int, int>> beside(const Box &box, const Box &other) {
 
 bool isShowing(const Item &m) { return m.enabled && m.mirrorOf.isEmpty(); }
 
+// Against one of the placed boxes and on top of none
+bool fits(const Box &box, const Boxes &placed) {
+    bool touching = false;
+    for (const auto &p : placed) {
+        if (collide(box, p.second)) return false;
+        if (touch(box, p.second)) touching = true;
+    }
+    return touching;
+}
+
+int distanceTo(const Boxes &placed, const Box &box) {
+    int best = std::numeric_limits<int>::max();
+    for (const auto &p : placed) {
+        const auto o = overlap(box, p.second);
+        best = std::min(best, std::max(0, -o.first) + std::max(0, -o.second));
+    }
+    return best;
+}
+
+// Which box to place next: one that already fits, else the nearest (the first of equals)
+int nextToPlace(const Boxes &rest, const Boxes &placed) {
+    for (int i = 0; i < rest.size(); ++i)
+        if (fits(rest[i].second, placed)) return i;
+    int pick = -1, bestDistance = std::numeric_limits<int>::max();
+    for (int i = 0; i < rest.size(); ++i) {
+        const int d = distanceTo(placed, rest[i].second);
+        if (d < bestDistance) {
+            bestDistance = d;
+            pick = i;
+        }
+    }
+    return pick;
+}
+
+// Moves the box to the nearest place beside the placed ones where it is on top of none
+void moveBeside(Box &box, const Boxes &placed) {
+    std::optional<QPair<int, int>> bestSpot;
+    long long bestDistance = std::numeric_limits<long long>::max();
+    for (const auto &p : placed)
+        for (const auto &s : beside(box, p.second)) {
+            const bool taken = std::any_of(placed.begin(), placed.end(), [&](const auto &q) { return collide({s.first, s.second, box[2], box[3]}, q.second); });
+            if (taken) continue;
+            const long long dx = s.first - box[0], dy = s.second - box[1];
+            const long long d = dx * dx + dy * dy;
+            if (!bestSpot || d < bestDistance) {
+                bestDistance = d;
+                bestSpot = s;
+            }
+        }
+    if (!bestSpot) throw LayoutError{QStringLiteral("min() iterable argument is empty")};
+    box[0] = bestSpot->first;
+    box[1] = bestSpot->second;
+}
+
 }  // namespace
 
 bool isInternal(const QString &name) {
@@ -108,60 +162,6 @@ QPair<int, int> logicalSize(const Item &item, bool scaled) {
     if (item.transform % 2 != 0) std::swap(w, h);
     const double s = item.scale != 0.0 ? item.scale : 1.0;
     return scaled ? QPair<int, int>{roundHalfEven(w / s), roundHalfEven(h / s)} : QPair<int, int>{w, h};
-}
-
-// Against one of the placed boxes and on top of none
-static bool fits(const Box &box, const Boxes &placed) {
-    bool touching = false;
-    for (const auto &p : placed) {
-        if (collide(box, p.second)) return false;
-        if (touch(box, p.second)) touching = true;
-    }
-    return touching;
-}
-
-static int distanceTo(const Boxes &placed, const Box &box) {
-    int best = std::numeric_limits<int>::max();
-    for (const auto &p : placed) {
-        const auto o = overlap(box, p.second);
-        best = std::min(best, std::max(0, -o.first) + std::max(0, -o.second));
-    }
-    return best;
-}
-
-// Which box to place next: one that already fits, else the nearest (the first of equals)
-static int nextToPlace(const Boxes &rest, const Boxes &placed) {
-    for (int i = 0; i < rest.size(); ++i)
-        if (fits(rest[i].second, placed)) return i;
-    int pick = -1, bestDistance = std::numeric_limits<int>::max();
-    for (int i = 0; i < rest.size(); ++i) {
-        const int d = distanceTo(placed, rest[i].second);
-        if (d < bestDistance) {
-            bestDistance = d;
-            pick = i;
-        }
-    }
-    return pick;
-}
-
-// Moves the box to the nearest place beside the placed ones where it is on top of none
-static void moveBeside(Box &box, const Boxes &placed) {
-    std::optional<QPair<int, int>> bestSpot;
-    long long bestDistance = std::numeric_limits<long long>::max();
-    for (const auto &p : placed)
-        for (const auto &s : beside(box, p.second)) {
-            const bool taken = std::any_of(placed.begin(), placed.end(), [&](const auto &q) { return collide({s.first, s.second, box[2], box[3]}, q.second); });
-            if (taken) continue;
-            const long long dx = s.first - box[0], dy = s.second - box[1];
-            const long long d = dx * dx + dy * dy;
-            if (!bestSpot || d < bestDistance) {
-                bestDistance = d;
-                bestSpot = s;
-            }
-        }
-    if (!bestSpot) throw LayoutError{QStringLiteral("min() iterable argument is empty")};
-    box[0] = bestSpot->first;
-    box[1] = bestSpot->second;
 }
 
 Boxes settle(const Boxes &boxes, const QString &anchor) {

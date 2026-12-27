@@ -13,17 +13,12 @@
 // mode changes, so enforce() is called after each of those. Stability mode's own fan option wins while Stability mode is on.
 namespace fanMode {
 
-static const QStringList MODES{"default", "stability", "performance", "custom"};
+namespace {
 
-bool isMode(const QJsonValue &v) { return v.isString() && MODES.contains(v.toString()); }
-
-QString mode() {
-    const QJsonValue m = config::get().value(QStringLiteral("fan_mode"));
-    return isMode(m) ? m.toString() : QStringLiteral("default");
-}
+const QStringList MODES{"default", "stability", "performance", "custom"};
 
 // (fan spec to apply, who decides it)
-static std::pair<QJsonValue, QString> desired() {
+std::pair<QJsonValue, QString> desired() {
     const QJsonObject presets = fans::presets();
     if (stability::isOn()) {
         const QJsonObject fan = stability::settingsConfig()["fans"].toObject();
@@ -37,6 +32,15 @@ static std::pair<QJsonValue, QString> desired() {
         if (!custom.isEmpty()) return {custom, QStringLiteral("custom")};
     }
     return {QJsonObject{{"1", QJsonObject{{"custom", false}}}, {"2", QJsonObject{{"custom", false}}}}, QStringLiteral("default")};
+}
+
+}  // namespace
+
+bool isMode(const QJsonValue &v) { return v.isString() && MODES.contains(v.toString()); }
+
+QString mode() {
+    const QJsonValue m = config::get().value(QStringLiteral("fan_mode"));
+    return isMode(m) ? m.toString() : QStringLiteral("default");
 }
 
 QJsonObject enforce() {

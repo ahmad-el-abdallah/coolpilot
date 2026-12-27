@@ -16,12 +16,9 @@
 
 namespace usertools {
 
-QString home() {
-    const QString given = qEnvironmentVariable("COOLPILOT_VIBE_HOME");
-    return given.isEmpty() ? QDir::homePath() : given;
-}
+namespace {
 
-static QString findProgram(const QString &name, const QStringList &folders) {
+QString findProgram(const QString &name, const QStringList &folders) {
     for (const QString &dir : folders) {
         const QFileInfo f(dir + QLatin1Char('/') + name);
         if (f.isFile() && f.isExecutable()) return f.absoluteFilePath();
@@ -29,7 +26,23 @@ static QString findProgram(const QString &name, const QStringList &folders) {
     return {};
 }
 
-static const QStringList SYSTEM_FOLDERS{QStringLiteral("/usr/local/bin"), QStringLiteral("/usr/bin"), QStringLiteral("/bin")};
+const QStringList SYSTEM_FOLDERS{QStringLiteral("/usr/local/bin"), QStringLiteral("/usr/bin"), QStringLiteral("/bin")};
+
+struct Known {
+    QString stamp, text;
+};
+
+QHash<QString, Known> &answers() {
+    static QHash<QString, Known> a;
+    return a;
+}
+
+}  // namespace
+
+QString home() {
+    const QString given = qEnvironmentVariable("COOLPILOT_VIBE_HOME");
+    return given.isEmpty() ? QDir::homePath() : given;
+}
 
 QString which(const QString &name) { return findProgram(name, QStringList{home() + QStringLiteral("/.local/bin")} + SYSTEM_FOLDERS); }
 QString systemTool(const QString &name) { return findProgram(name, SYSTEM_FOLDERS); }
@@ -123,19 +136,6 @@ bool writeText(const QString &path, const QString &text) {
     f.write(text.toUtf8());
     return f.commit();
 }
-
-namespace {
-
-struct Known {
-    QString stamp, text;
-};
-
-QHash<QString, Known> &answers() {
-    static QHash<QString, Known> a;
-    return a;
-}
-
-}  // namespace
 
 void answer(const QString &key, const QString &dependsOn, const QString &program, const QStringList &args, const std::function<void(const QString &)> &then) {
     const QFileInfo info(dependsOn);

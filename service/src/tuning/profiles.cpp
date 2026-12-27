@@ -26,16 +26,16 @@ const QString MIN = QStringLiteral("__min__");
 const QString MAX = QStringLiteral("__max__");
 const QString BEFORE_STABILITY = QStringLiteral("_before_stability");
 
+namespace {
+
 // order matters: the platform profile makes firmware reload power limits, fan curves and (via power-profiles-daemon) EPP, so it goes first
-static const QStringList APPLY_ORDER{"platform_profile", "cpu_boost", "cpu_max_mhz", "cpu_min_mhz", "epp", "ppt_pl1", "ppt_pl2", "ppt_pl3",
+const QStringList APPLY_ORDER{"platform_profile", "cpu_boost", "cpu_max_mhz", "cpu_min_mhz", "epp", "ppt_pl1", "ppt_pl2", "ppt_pl3",
                                      "gpu_dynamic_boost", "gpu_temp_target", "charge_limit", "panel_overdrive", "kbd_backlight", "screen_brightness"};
 
-static const QStringList BUILTIN_ORDER{"Stability", "Quiet", "Balanced", "Performance", "Gaming", "Factory defaults"};
-
-bool isBuiltin(const QString &name) { return BUILTIN_ORDER.contains(name); }
+const QStringList BUILTIN_ORDER{"Stability", "Quiet", "Balanced", "Performance", "Gaming", "Factory defaults"};
 
 // The built-in profiles except Stability, which depends on its own page: stability::profile()
-static QJsonObject builtin(const QString &name) {
+QJsonObject builtin(const QString &name) {
     if (name == QLatin1String("Quiet"))
         return {{"description", "Silent fans, power-saving CPU, boost still allowed."},
                 {"settings", QJsonObject{{"platform_profile", "quiet"}, {"epp", "power"}, {"cpu_boost", true}, {"cpu_max_mhz", DEFAULT}}}};
@@ -63,14 +63,18 @@ static QJsonObject builtin(const QString &name) {
     return {};
 }
 
-QJsonObject builtinSettings(const QString &name) { return builtin(name)["settings"].toObject(); }
-
 // models name the modes differently (e.g. "low-power" instead of "quiet")
-static QStringList aliases(const QString &mode) {
+QStringList aliases(const QString &mode) {
     static const QHash<QString, QStringList> a{{"quiet", {"low-power", "cool"}}, {"low-power", {"quiet", "cool"}}, {"cool", {"quiet", "low-power"}},
                                                 {"performance", {"balanced-performance"}}};
     return a.value(mode);
 }
+
+}  // namespace
+
+bool isBuiltin(const QString &name) { return BUILTIN_ORDER.contains(name); }
+
+QJsonObject builtinSettings(const QString &name) { return builtin(name)["settings"].toObject(); }
 
 QJsonObject userProfiles() { return config::load(QStringLiteral("profiles.json"), QJsonObject()).toObject(); }
 

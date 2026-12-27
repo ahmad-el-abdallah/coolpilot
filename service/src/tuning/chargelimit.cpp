@@ -18,27 +18,31 @@
 // after 24 hours at the latest.
 namespace chargeLimit {
 
-static constexpr int MAX_HOURS = 24;
+namespace {
 
-std::optional<QJsonObject> fullOnceActive() {
-    const QJsonValue o = config::get().value(QStringLiteral("charge_full_once"));
-    return o.isObject() ? std::optional<QJsonObject>(o.toObject()) : std::nullopt;
-}
+constexpr int MAX_HOURS = 24;
 
-static const Setting &limitSetting() {
+const Setting &limitSetting() {
     const Setting *s = settings::find(QStringLiteral("charge_limit"));
     if (!s->available()) throw Failure{QStringLiteral("this laptop doesn't support a battery charge limit")};
     return *s;
 }
 
 // The limit to go back to: Stability mode's, if it manages the charge limit.
-static qint64 normalLimit(const std::optional<QJsonObject> &o) {
+qint64 normalLimit(const std::optional<QJsonObject> &o) {
     if (stability::isOn()) {
         const QJsonObject item = stability::settingsConfig()["items"].toObject()["charge_limit"].toObject();
         if (item["enabled"].toBool()) return static_cast<qint64>(item["value"].toDouble());
     }
     const double restore = o ? (*o)["restore"].toDouble() : 0;
     return restore != 0 ? static_cast<qint64>(restore) : 100;
+}
+
+}  // namespace
+
+std::optional<QJsonObject> fullOnceActive() {
+    const QJsonValue o = config::get().value(QStringLiteral("charge_full_once"));
+    return o.isObject() ? std::optional<QJsonObject>(o.toObject()) : std::nullopt;
 }
 
 QJsonObject fullOnceState() {

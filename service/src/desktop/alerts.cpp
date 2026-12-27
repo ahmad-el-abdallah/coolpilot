@@ -18,13 +18,15 @@
 
 namespace alerts {
 
+namespace {
+
 struct Kind {
     QString id, label, help, unit;
     int threshold = 0, min = 0, max = 0;
     bool hasThreshold = false;
 };
 
-static const QList<Kind> &kinds() {
+const QList<Kind> &kinds() {
     static const QList<Kind> k{
         {"cpu_hot", "CPU too hot", "When the CPU stays at or above this temperature for a few seconds.", "°C", 90, 70, 105, true},
         {"battery_low", "Battery low", "When the battery drops to this level while the charger is unplugged.", "%", 20, 5, 50, true},
@@ -33,14 +35,8 @@ static const QList<Kind> &kinds() {
     return k;
 }
 
-bool isKind(const QString &kind) {
-    for (const Kind &k : kinds())
-        if (k.id == kind) return true;
-    return false;
-}
-
 // Effective settings: defaults overlaid with what the user changed
-static QJsonObject settings() {
+QJsonObject settings() {
     const QJsonObject stored = config::get()["alerts"].toObject();
     const QJsonObject userItems = stored["items"].toObject();
     QJsonObject items;
@@ -55,6 +51,136 @@ static QJsonObject settings() {
         items[k.id] = item;
     }
     return {{"enabled", !(stored.contains(QStringLiteral("enabled")) && stored["enabled"].isBool() && !stored["enabled"].toBool())}, {"items", items}};
+}
+
+// ---- showing an alert on the desktop
+
+const int SHOW_MS = 15000;           // how long a normal pop-up stays
+const int RECENT_MAX = 30;
+const double PENDING_MAX_AGE = 3600;  // an alert that found no desktop is retried for an hour
+
+// The notification tools to try, in order. Omarchy hides notifications in quiet mode, except critical ones from a sender named exactly
+// "notify-send": a low battery must not be swallowed by that. (COOLPILOT_OMARCHY_SHELL replaces the folder that says it is Omarchy, for tests.)
+QList<QStringList> commands(const QString &title, const QString &body, bool critical, bool bypassQuiet) {
+    QString app = QStringLiteral("CoolPilot");
+    const QByteArray omarchy = qgetenv("COOLPILOT_OMARCHY_SHELL");
+    if (bypassQuiet && critical && QFileInfo(omarchy.isNull() ? QStringLiteral("/usr/share/omarchy/shell") : QString::fromUtf8(omarchy)).isDir())
+        app = QStringLiteral("notify-send");
+    const QString urgency = critical ? QStringLiteral("critical") : QStringLiteral("normal");
+    const QString timeout = critical ? QStringLiteral("0") : QString::number(SHOW_MS);   // 0 = stays until dismissed (freedesktop spec)
+    const QString level = critical ? QStringLiteral("2") : QStringLiteral("1");
+    QList<QStringList> cmds;
+    if (tools::onPath(QStringLiteral("notify-send")))
+        cmds.append({"notify-send", "-a", app, "-i", "coolpilot", "-u", urgency, "-t", timeout, title, body});
+    if (tools::onPath(QStringLiteral("gdbus")))
+        cmds.append({"gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications",
+                     "--method", "org.freedesktop.Notifications.Notify", app, "0", "coolpilot", title, body, "[]",
+                     QStringLiteral("{'urgency': <byte %1>}").arg(level), timeout});
+    if (tools::onPath(QStringLiteral("busctl")))
+        cmds.append({"busctl", "--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
+                     "Notify", "susssasa{sv}i", app, "0", "coolpilot", title, body, "0", "1", "urgency", "y", level, timeout});
+    return cmds;
+}
+
+// Show one notification on one user's desktop: the tool that worked, or empty
+QString sendOne(uint uid, const QString &rundir, const QString &title, const QString &body, bool critical, bool bypassQuiet) {
+    for (const QStringList &cmd : commands(title, body, critical, bypassQuiet)) {
+        const auto r = session::runAsUser(uid, rundir, cmd);
+        if (r && r->exitCode == 0) return cmd.first();
+    }
+    return {};
+}
+
+QJsonObject deliver(const QString &title, const QString &body, bool critical = false, bool bypassQuiet = false) {
+    int sent = 0;
+    QStringList tools;
+    for (const auto &s : session::sessions()) {
+        const QString tool = sendOne(s.first, s.second, title, body, critical, bypassQuiet);
+        if (tool.isEmpty()) continue;
+        ++sent;
+        if (!tools.contains(tool)) tools.append(tool);
+    }
+    tools.sort();
+    return {{"sent", sent}, {"via", QJsonArray::fromStringList(tools)}};
+}
+
+// ---- the recent list, and trying again for alerts nobody saw
+
+QList<QJsonObject> &pending() {
+    static QList<QJsonObject> p;
+    return p;
+}
+
+void remember(const QJsonObject &alert) {
+    QJsonArray recent{alert};
+    for (const QJsonValue &v : config::get()["alerts_recent"].toArray())
+        if (v.toObject()["id"].toString() != alert["id"].toString() && recent.size() < RECENT_MAX) recent.append(v);
+    config::update({{"alerts_recent", recent}});
+}
+
+// Try the tools one after another on one desktop without holding the service up
+void sendOneAsync(uint uid, const QString &rundir, QList<QStringList> cmds, std::function<void(QString tool)> done) {
+    if (cmds.isEmpty()) {
+        done({});
+        return;
+    }
+    const QStringList cmd = cmds.takeFirst();
+    session::runAsUserAsync(uid, rundir, cmd, 5000, [=](bool ok) {
+        if (ok) done(cmd.first());
+        else sendOneAsync(uid, rundir, cmds, done);
+    });
+}
+
+// Every desktop in turn; `done(sent)` when the last one answered
+void deliverAsync(QList<QPair<uint, QString>> sessionsLeft, QJsonObject alert, int sent, std::function<void(int)> done) {
+    if (sessionsLeft.isEmpty()) {
+        done(sent);
+        return;
+    }
+    const auto s = sessionsLeft.takeFirst();
+    sendOneAsync(s.first, s.second, commands(alert["title"].toString(), alert["body"].toString(), alert["critical"].toBool(), alert["kind"].toString() == QLatin1String("battery_low")),
+                 [=](QString tool) { deliverAsync(sessionsLeft, alert, sent + (tool.isEmpty() ? 0 : 1), done); });
+}
+
+void deliverLater(QJsonObject alert) {
+    QTimer::singleShot(0, [alert]() mutable {
+        deliverAsync(session::sessions(), alert, 0, [alert](int sent) mutable {
+            if (sent > 0) {
+                alert["sent"] = timestamp::now();
+                remember(alert);
+            } else if (timestamp::now() - alert["ts"].toDouble() < PENDING_MAX_AGE) {
+                pending().append(alert);
+            }
+        });
+    });
+}
+
+void retryPending() {
+    QList<QJsonObject> todo;
+    for (const QJsonObject &a : pending())
+        if (timestamp::now() - a["ts"].toDouble() < PENDING_MAX_AGE) todo.append(a);
+    pending().clear();
+    if (!todo.isEmpty() && !session::sessions().isEmpty()) {
+        for (const QJsonObject &a : todo) deliverLater(a);
+    } else {
+        pending() = todo;
+    }
+}
+
+// Record an alert in the short list the window shows, and show it on the desktop
+void fire(const watch::Alert &a) {
+    const QString id = QStringLiteral("%1-%2").arg(a.kind).arg(static_cast<qint64>(a.ts * 1000));
+    const QJsonObject alert{{"id", id}, {"kind", a.kind}, {"ts", a.ts}, {"title", a.title}, {"body", a.body}, {"critical", a.critical}, {"sent", QJsonValue::Null}};
+    remember(alert);
+    deliverLater(alert);
+}
+
+}  // namespace
+
+bool isKind(const QString &kind) {
+    for (const Kind &k : kinds())
+        if (k.id == kind) return true;
+    return false;
 }
 
 QJsonObject normalize(const QJsonObject &body) {
@@ -118,133 +244,11 @@ bool isOn(const QString &kind) {
     return s["enabled"].toBool() && s["items"].toObject()[kind].toObject()["enabled"].toBool();
 }
 
-// ---- showing an alert on the desktop
-
-static const int SHOW_MS = 15000;           // how long a normal pop-up stays
-static const int RECENT_MAX = 30;
-static const double PENDING_MAX_AGE = 3600;  // an alert that found no desktop is retried for an hour
-
-// The notification tools to try, in order. Omarchy hides notifications in quiet mode, except critical ones from a sender named exactly
-// "notify-send": a low battery must not be swallowed by that. (COOLPILOT_OMARCHY_SHELL replaces the folder that says it is Omarchy, for tests.)
-static QList<QStringList> commands(const QString &title, const QString &body, bool critical, bool bypassQuiet) {
-    QString app = QStringLiteral("CoolPilot");
-    const QByteArray omarchy = qgetenv("COOLPILOT_OMARCHY_SHELL");
-    if (bypassQuiet && critical && QFileInfo(omarchy.isNull() ? QStringLiteral("/usr/share/omarchy/shell") : QString::fromUtf8(omarchy)).isDir())
-        app = QStringLiteral("notify-send");
-    const QString urgency = critical ? QStringLiteral("critical") : QStringLiteral("normal");
-    const QString timeout = critical ? QStringLiteral("0") : QString::number(SHOW_MS);   // 0 = stays until dismissed (freedesktop spec)
-    const QString level = critical ? QStringLiteral("2") : QStringLiteral("1");
-    QList<QStringList> cmds;
-    if (tools::onPath(QStringLiteral("notify-send")))
-        cmds.append({"notify-send", "-a", app, "-i", "coolpilot", "-u", urgency, "-t", timeout, title, body});
-    if (tools::onPath(QStringLiteral("gdbus")))
-        cmds.append({"gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications",
-                     "--method", "org.freedesktop.Notifications.Notify", app, "0", "coolpilot", title, body, "[]",
-                     QStringLiteral("{'urgency': <byte %1>}").arg(level), timeout});
-    if (tools::onPath(QStringLiteral("busctl")))
-        cmds.append({"busctl", "--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
-                     "Notify", "susssasa{sv}i", app, "0", "coolpilot", title, body, "0", "1", "urgency", "y", level, timeout});
-    return cmds;
-}
-
-// Show one notification on one user's desktop: the tool that worked, or empty
-static QString sendOne(uint uid, const QString &rundir, const QString &title, const QString &body, bool critical, bool bypassQuiet) {
-    for (const QStringList &cmd : commands(title, body, critical, bypassQuiet)) {
-        const auto r = session::runAsUser(uid, rundir, cmd);
-        if (r && r->exitCode == 0) return cmd.first();
-    }
-    return {};
-}
-
-static QJsonObject deliver(const QString &title, const QString &body, bool critical = false, bool bypassQuiet = false) {
-    int sent = 0;
-    QStringList tools;
-    for (const auto &s : session::sessions()) {
-        const QString tool = sendOne(s.first, s.second, title, body, critical, bypassQuiet);
-        if (tool.isEmpty()) continue;
-        ++sent;
-        if (!tools.contains(tool)) tools.append(tool);
-    }
-    tools.sort();
-    return {{"sent", sent}, {"via", QJsonArray::fromStringList(tools)}};
-}
-
 QJsonObject test() {
     QJsonObject r = deliver(QStringLiteral("CoolPilot test alert"), QStringLiteral("Desktop alerts work. You can change them on the Alerts page."));
     if (r["sent"].toInt() == 0)
         r["error"] = session::sessions().isEmpty() ? QStringLiteral("no logged-in desktop session found") : QStringLiteral("no desktop session could show it");
     return r;
-}
-
-// ---- the recent list, and trying again for alerts nobody saw
-
-static QList<QJsonObject> &pending() {
-    static QList<QJsonObject> p;
-    return p;
-}
-
-static void remember(const QJsonObject &alert) {
-    QJsonArray recent{alert};
-    for (const QJsonValue &v : config::get()["alerts_recent"].toArray())
-        if (v.toObject()["id"].toString() != alert["id"].toString() && recent.size() < RECENT_MAX) recent.append(v);
-    config::update({{"alerts_recent", recent}});
-}
-
-// Try the tools one after another on one desktop without holding the service up
-static void sendOneAsync(uint uid, const QString &rundir, QList<QStringList> cmds, std::function<void(QString tool)> done) {
-    if (cmds.isEmpty()) {
-        done({});
-        return;
-    }
-    const QStringList cmd = cmds.takeFirst();
-    session::runAsUserAsync(uid, rundir, cmd, 5000, [=](bool ok) {
-        if (ok) done(cmd.first());
-        else sendOneAsync(uid, rundir, cmds, done);
-    });
-}
-
-// Every desktop in turn; `done(sent)` when the last one answered
-static void deliverAsync(QList<QPair<uint, QString>> sessionsLeft, QJsonObject alert, int sent, std::function<void(int)> done) {
-    if (sessionsLeft.isEmpty()) {
-        done(sent);
-        return;
-    }
-    const auto s = sessionsLeft.takeFirst();
-    sendOneAsync(s.first, s.second, commands(alert["title"].toString(), alert["body"].toString(), alert["critical"].toBool(), alert["kind"].toString() == QLatin1String("battery_low")),
-                 [=](QString tool) { deliverAsync(sessionsLeft, alert, sent + (tool.isEmpty() ? 0 : 1), done); });
-}
-
-static void deliverLater(QJsonObject alert) {
-    QTimer::singleShot(0, [alert]() mutable {
-        deliverAsync(session::sessions(), alert, 0, [alert](int sent) mutable {
-            if (sent > 0) {
-                alert["sent"] = timestamp::now();
-                remember(alert);
-            } else if (timestamp::now() - alert["ts"].toDouble() < PENDING_MAX_AGE) {
-                pending().append(alert);
-            }
-        });
-    });
-}
-
-static void retryPending() {
-    QList<QJsonObject> todo;
-    for (const QJsonObject &a : pending())
-        if (timestamp::now() - a["ts"].toDouble() < PENDING_MAX_AGE) todo.append(a);
-    pending().clear();
-    if (!todo.isEmpty() && !session::sessions().isEmpty()) {
-        for (const QJsonObject &a : todo) deliverLater(a);
-    } else {
-        pending() = todo;
-    }
-}
-
-// Record an alert in the short list the window shows, and show it on the desktop
-static void fire(const watch::Alert &a) {
-    const QString id = QStringLiteral("%1-%2").arg(a.kind).arg(static_cast<qint64>(a.ts * 1000));
-    const QJsonObject alert{{"id", id}, {"kind", a.kind}, {"ts", a.ts}, {"title", a.title}, {"body", a.body}, {"critical", a.critical}, {"sent", QJsonValue::Null}};
-    remember(alert);
-    deliverLater(alert);
 }
 
 void watchReading(const QJsonObject &s) {

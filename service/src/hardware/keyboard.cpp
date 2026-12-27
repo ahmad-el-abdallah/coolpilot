@@ -12,23 +12,17 @@
 
 namespace keyboard {
 
-static std::optional<QString> rgbFile() {
+namespace {
+
+std::optional<QString> rgbFile() {
     const auto d = sysfs::kbdBacklightDir();
     if (d && sysfs::exists(*d + QStringLiteral("/kbd_rgb_mode"))) return *d + QStringLiteral("/kbd_rgb_mode");
     return std::nullopt;
 }
 
-bool available() { return rgbFile().has_value(); }
+const QStringList MODES{"static", "breathing", "color_cycle", "strobe"};   // the position is the number the driver wants
 
-QJsonObject state() {
-    QJsonObject saved = config::get().value(QStringLiteral("keyboard_rgb")).toObject();
-    if (saved.isEmpty()) saved = {{"mode", "static"}, {"rgb", QJsonArray{255, 255, 255}}, {"speed", 0}};
-    return json::merged({{"available", available()}}, saved);
-}
-
-static const QStringList MODES{"static", "breathing", "color_cycle", "strobe"};   // the position is the number the driver wants
-
-static void check(const QString &mode, const QJsonArray &rgb, const QJsonValue &speed) {
+void check(const QString &mode, const QJsonArray &rgb, const QJsonValue &speed) {
     if (!MODES.contains(mode)) {
         QStringList sorted = MODES;
         sorted.sort();
@@ -41,6 +35,16 @@ static void check(const QString &mode, const QJsonArray &rgb, const QJsonValue &
     if (rgb.size() != 3 || !std::all_of(rgb.begin(), rgb.end(), [&](const QJsonValue &v) { return inRange(v, 255); }))
         throw HardwareError{QStringLiteral("rgb must be three integers 0-255")};
     if (!inRange(speed, 2)) throw HardwareError{QStringLiteral("speed must be 0, 1 or 2")};
+}
+
+}  // namespace
+
+bool available() { return rgbFile().has_value(); }
+
+QJsonObject state() {
+    QJsonObject saved = config::get().value(QStringLiteral("keyboard_rgb")).toObject();
+    if (saved.isEmpty()) saved = {{"mode", "static"}, {"rgb", QJsonArray{255, 255, 255}}, {"speed", 0}};
+    return json::merged({{"available", available()}}, saved);
 }
 
 void set(const QString &mode, const QJsonArray &rgb, const QJsonValue &speed) {

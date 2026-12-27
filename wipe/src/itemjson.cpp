@@ -2,6 +2,20 @@
 
 #include <QJsonArray>
 
+namespace {
+
+QString typeId(Node::Type type) {
+    switch (type) {
+    case Node::Type::File: return "file";
+    case Node::Type::Folder: return "folder";
+    case Node::Type::Link: return "link";
+    case Node::Type::Special: break;
+    }
+    return "special";
+}
+
+}  // namespace
+
 QString mediaId(Media media) {
     switch (media) {
     case Media::Hdd: return "hdd";
@@ -11,16 +25,6 @@ QString mediaId(Media media) {
     case Media::Unknown: break;
     }
     return "unknown";
-}
-
-static QString typeId(Node::Type type) {
-    switch (type) {
-    case Node::Type::File: return "file";
-    case Node::Type::Folder: return "folder";
-    case Node::Type::Link: return "link";
-    case Node::Type::Special: break;
-    }
-    return "special";
 }
 
 void addContents(QJsonObject &object, const ScanItem &item) {

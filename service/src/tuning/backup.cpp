@@ -21,23 +21,16 @@
 // sense on the machine that made them (crash ids, the charge-once timer, the token) are never exported.
 namespace backup {
 
-static const QString FORMAT = QStringLiteral("coolpilot-backup");
-static constexpr int VERSION = 1;
-static const QStringList PARTS{"profiles", "stability", "preferences"};
-static const QStringList PREFERENCE_KEYS{"boot_profile", "active_profile", "stability_on", "fan_mode", "fan_custom", "charge_limit_boot",
+namespace {
+
+const QString FORMAT = QStringLiteral("coolpilot-backup");
+constexpr int VERSION = 1;
+const QStringList PARTS{"profiles", "stability", "preferences"};
+const QStringList PREFERENCE_KEYS{"boot_profile", "active_profile", "stability_on", "fan_mode", "fan_custom", "charge_limit_boot",
                                          "keyboard_rgb", "nightlight", "blackbox", "alerts", "warranty", "report_symptoms"};
 
-QJsonObject exportAll() {
-    const QJsonObject cfg = config::get();
-    QJsonObject prefs;
-    for (const QString &k : PREFERENCE_KEYS)
-        if (cfg.contains(k)) prefs.insert(k, cfg[k]);
-    return {{"format", FORMAT}, {"version", VERSION}, {"exported", timestamp::now()}, {"device", device::name()}, {"profiles", profiles::visibleProfiles()},
-            {"stability", stability::storedConfig()}, {"preferences", prefs}};
-}
-
 // a setting value that's the right type for its setting (the range is fitted when applied)
-static QJsonValue checkedValue(const QString &key, const QJsonValue &value) {
+QJsonValue checkedValue(const QString &key, const QJsonValue &value) {
     const Setting *s = settings::find(key);
     if (!s) throw Failure{QStringLiteral("unknown setting")};
     if (value.isString() && (value.toString() == profiles::DEFAULT || value.toString() == profiles::MIN || value.toString() == profiles::MAX)) return value;
@@ -55,7 +48,7 @@ static QJsonValue checkedValue(const QString &key, const QJsonValue &value) {
     throw Failure{QStringLiteral("'%1' isn't a valid value").arg(py::str(value))};
 }
 
-static QJsonValue checkedFanSpec(const QJsonValue &spec, const QString &where, QStringList &warn) {
+QJsonValue checkedFanSpec(const QJsonValue &spec, const QString &where, QStringList &warn) {
     if (spec.isString() && spec.toString() == QLatin1String("reset")) return spec;
     if (!spec.isObject()) throw Failure{where + QStringLiteral(": fan curves are malformed")};
     QJsonObject out;
@@ -79,7 +72,7 @@ static QJsonValue checkedFanSpec(const QJsonValue &spec, const QString &where, Q
     return json::nullIfEmpty(out);
 }
 
-static QJsonObject checkedProfiles(const QJsonValue &data, QStringList &warn) {
+QJsonObject checkedProfiles(const QJsonValue &data, QStringList &warn) {
     if (!data.isObject()) throw Failure{QStringLiteral("profiles are malformed")};
     QJsonObject out;
     const QJsonObject all = data.toObject();
@@ -120,7 +113,7 @@ static QJsonObject checkedProfiles(const QJsonValue &data, QStringList &warn) {
     return out;
 }
 
-static QJsonObject checkedStability(const QJsonValue &data, QStringList &warn) {
+QJsonObject checkedStability(const QJsonValue &data, QStringList &warn) {
     if (!data.isObject()) throw Failure{QStringLiteral("the Stability setup is malformed")};
     const QJsonObject in = data.toObject();
     QJsonObject items;
@@ -153,7 +146,7 @@ static QJsonObject checkedStability(const QJsonValue &data, QStringList &warn) {
     return out;
 }
 
-static QJsonObject checkedPreferences(const QJsonValue &data, QStringList &warn) {
+QJsonObject checkedPreferences(const QJsonValue &data, QStringList &warn) {
     if (!data.isObject()) throw Failure{QStringLiteral("preferences are malformed")};
     const QJsonObject in = data.toObject();
     QJsonObject out;
@@ -210,7 +203,7 @@ struct Checked {
 };
 
 // Validate a backup into cleaned parts and warnings. Throws Failure if it isn't one.
-static Checked check(const QJsonValue &data) {
+Checked check(const QJsonValue &data) {
     if (!data.isObject() || data.toObject()["format"].toString() != FORMAT || !data.toObject()["format"].isString())
         throw Failure{QStringLiteral("this isn't a CoolPilot backup file")};
     const QJsonObject o = data.toObject();
@@ -226,6 +219,17 @@ static Checked check(const QJsonValue &data) {
     c.device = json::nullIfEmpty(dev);
     c.exported = o["exported"].isDouble() ? o["exported"] : QJsonValue(QJsonValue::Null);
     return c;
+}
+
+}  // namespace
+
+QJsonObject exportAll() {
+    const QJsonObject cfg = config::get();
+    QJsonObject prefs;
+    for (const QString &k : PREFERENCE_KEYS)
+        if (cfg.contains(k)) prefs.insert(k, cfg[k]);
+    return {{"format", FORMAT}, {"version", VERSION}, {"exported", timestamp::now()}, {"device", device::name()}, {"profiles", profiles::visibleProfiles()},
+            {"stability", stability::storedConfig()}, {"preferences", prefs}};
 }
 
 QJsonObject inspect(const QJsonValue &data) {

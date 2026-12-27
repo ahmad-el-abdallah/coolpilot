@@ -60,34 +60,6 @@ QList<QJsonObject> listBoots() {
     return out;
 }
 
-}  // namespace
-
-QJsonArray crashHistory(int limit) {
-    if (!tools::onPath(QStringLiteral("journalctl"))) return blackbox::bootsFromSamples(limit);
-    const QList<QJsonObject> boots = listBoots();
-    QJsonArray out;
-    for (int i = std::max(0, static_cast<int>(boots.size()) - limit); i < boots.size(); ++i) {
-        const QJsonObject &b = boots[i];
-        const QString id = b["boot_id"].toString();
-        const double start = b["first_entry"].toDouble(0) / 1e6, end = b["last_entry"].toDouble(0) / 1e6;
-        QString ending;
-        if (b["index"].isDouble() && b["index"].toInt() == 0) {
-            ending = QStringLiteral("running");
-        } else if (g_bootCache.contains(id)) {
-            ending = g_bootCache[id];
-        } else {
-            const auto t = tools::run(QStringLiteral("journalctl"), {QStringLiteral("-b"), id, QStringLiteral("-n"), QStringLiteral("80"), QStringLiteral("-o"), QStringLiteral("cat"), QStringLiteral("--no-pager")}, 15000);
-            ending = !t ? QStringLiteral("unknown") : CLEAN_END.match(*t).hasMatch() ? QStringLiteral("clean") : QStringLiteral("crash");
-            g_bootCache[id] = ending;
-        }
-        out.prepend(QJsonObject{{"index", json::orNull(b["index"])}, {"boot_id", json::orNull(b["boot_id"])},
-                                {"start", start}, {"end", end}, {"ending", ending}, {"minutes", py::round((end - start) / 60, 1)}});
-    }
-    return out;
-}
-
-namespace {
-
 const QStringList TESTS{"idle", "cpu", "ram", "gpu", "disk", "all"};
 const QList<QPair<QString, QString>> AREAS{{"1", "top-left"}, {"2", "top-middle"}, {"3", "top-right"}, {"4", "palm-left"}, {"5", "touchpad"},
                                            {"6", "palm-right"}, {"7", "hinge-left"}, {"8", "hinge-right"}, {"9", "lift/tilt"}, {"0", "not-touching"}};
@@ -140,6 +112,30 @@ QString findIn(const QString &program, const QString &dirs) {
 }
 
 }  // namespace
+
+QJsonArray crashHistory(int limit) {
+    if (!tools::onPath(QStringLiteral("journalctl"))) return blackbox::bootsFromSamples(limit);
+    const QList<QJsonObject> boots = listBoots();
+    QJsonArray out;
+    for (int i = std::max(0, static_cast<int>(boots.size()) - limit); i < boots.size(); ++i) {
+        const QJsonObject &b = boots[i];
+        const QString id = b["boot_id"].toString();
+        const double start = b["first_entry"].toDouble(0) / 1e6, end = b["last_entry"].toDouble(0) / 1e6;
+        QString ending;
+        if (b["index"].isDouble() && b["index"].toInt() == 0) {
+            ending = QStringLiteral("running");
+        } else if (g_bootCache.contains(id)) {
+            ending = g_bootCache[id];
+        } else {
+            const auto t = tools::run(QStringLiteral("journalctl"), {QStringLiteral("-b"), id, QStringLiteral("-n"), QStringLiteral("80"), QStringLiteral("-o"), QStringLiteral("cat"), QStringLiteral("--no-pager")}, 15000);
+            ending = !t ? QStringLiteral("unknown") : CLEAN_END.match(*t).hasMatch() ? QStringLiteral("clean") : QStringLiteral("crash");
+            g_bootCache[id] = ending;
+        }
+        out.prepend(QJsonObject{{"index", json::orNull(b["index"])}, {"boot_id", json::orNull(b["boot_id"])},
+                                {"start", start}, {"end", end}, {"ending", ending}, {"minutes", py::round((end - start) / 60, 1)}});
+    }
+    return out;
+}
 
 void configure(const QString &diagDir, const QString &user, uint uid, const QString &home) {
     g_diagDir = diagDir;

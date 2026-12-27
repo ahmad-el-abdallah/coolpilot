@@ -10,15 +10,19 @@
 
 namespace docker {
 
-static QString hostOf(QString url) {
+namespace {
+
+QString hostOf(QString url) {
     url.replace(QLatin1String("http://"), QString()).replace(QLatin1String("https://"), QString());
     return url.section(QLatin1Char('/'), 0, 0);
 }
 
-static QString indexName(const QString &name) {   // docker.utils: "https://index.docker.io/v1/" and "index.docker.io" are "docker.io"
+QString indexName(const QString &name) {   // docker.utils: "https://index.docker.io/v1/" and "index.docker.io" are "docker.io"
     const QString host = hostOf(name);
     return host == QLatin1String("index.docker.io") ? QStringLiteral("docker.io") : host;
 }
+
+}  // namespace
 
 bool registryOf(const QString &repository, QString *registry, QString *error) {
     if (repository.contains(QLatin1String("://"))) {

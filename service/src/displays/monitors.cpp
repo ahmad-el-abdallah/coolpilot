@@ -234,21 +234,6 @@ QJsonArray layoutJson(const Layout &layout) {
     return out;
 }
 
-}  // namespace
-
-QJsonObject describe() {
-    const auto f = displays::find();
-    if (!f) return {{"available", false}, {"monitors", QJsonArray()}};
-    const Mons monitors = readMonitors(*f->backend, f->desktop);
-    QJsonArray list;
-    for (const Mon &m : monitors) list.append(m);
-    QJsonValue confirm = QJsonValue::Null;
-    if (g_pending) confirm = static_cast<qint64>(std::max(0.0, std::nearbyint(g_pending->deadline - now())));
-    return {{"available", true}, {"desktop", f->backend->traits.label}, {"scaled", isScaled(*f->backend, monitors)}, {"monitors", list}, {"confirm_seconds", confirm}};
-}
-
-namespace {
-
 // ---- changing it
 // A full layout from what the page sent: every field valid, whatever is missing taken from how it is now
 Layout checked(const QJsonValue &itemsValue, const Mons &monitors) {
@@ -540,7 +525,37 @@ auto guarded(F f) -> decltype(f()) {
     }
 }
 
+// Which connectors have a monitor, and which desktops are running. Cheap: a few small files, no programs.
+QStringList connected() {
+    QStringList plugged;
+    for (const QString &rel : sysfs::glob(QStringLiteral("sys/class/drm/card*-*/status"))) {
+        QFile f(sysfs::abs(rel));
+        if (f.open(QIODevice::ReadOnly) && QString::fromUtf8(f.readAll()).trimmed() == QLatin1String("connected")) plugged.append(rel);
+    }
+    QStringList desktops;
+    for (const auto &s : session::sessions()) {
+        QStringList hypr = QDir(s.second + QStringLiteral("/hypr")).entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
+        for (const QString &n : hypr) desktops.append(s.second + QStringLiteral("/hypr/") + n);
+        QStringList sway = QDir(s.second).entryList({QStringLiteral("sway-ipc.*.sock")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
+        for (const QString &n : sway) desktops.append(s.second + QLatin1Char('/') + n);
+    }
+    QStringList x11 = QDir(QStringLiteral("/tmp/.X11-unix")).entryList({QStringLiteral("X*")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
+    for (const QString &n : x11) desktops.append(QStringLiteral("/tmp/.X11-unix/") + n);
+    return QStringList{plugged.join(QLatin1Char('\n')), QStringLiteral("--"), desktops.join(QLatin1Char('\n'))};
+}
+
 }  // namespace
+
+QJsonObject describe() {
+    const auto f = displays::find();
+    if (!f) return {{"available", false}, {"monitors", QJsonArray()}};
+    const Mons monitors = readMonitors(*f->backend, f->desktop);
+    QJsonArray list;
+    for (const Mon &m : monitors) list.append(m);
+    QJsonValue confirm = QJsonValue::Null;
+    if (g_pending) confirm = static_cast<qint64>(std::max(0.0, std::nearbyint(g_pending->deadline - now())));
+    return {{"available", true}, {"desktop", f->backend->traits.label}, {"scaled", isScaled(*f->backend, monitors)}, {"monitors", list}, {"confirm_seconds", confirm}};
+}
 
 QJsonObject arrange(const QJsonValue &layout, bool confirm) {
     return guarded([&] { return change([&](const Mons &monitors) { return checked(layout, monitors); }, confirm); });
@@ -620,29 +635,6 @@ bool restore(bool rescueOnly) {
         return false;
     });
 }
-
-namespace {
-
-// Which connectors have a monitor, and which desktops are running. Cheap: a few small files, no programs.
-QStringList connected() {
-    QStringList plugged;
-    for (const QString &rel : sysfs::glob(QStringLiteral("sys/class/drm/card*-*/status"))) {
-        QFile f(sysfs::abs(rel));
-        if (f.open(QIODevice::ReadOnly) && QString::fromUtf8(f.readAll()).trimmed() == QLatin1String("connected")) plugged.append(rel);
-    }
-    QStringList desktops;
-    for (const auto &s : session::sessions()) {
-        QStringList hypr = QDir(s.second + QStringLiteral("/hypr")).entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
-        for (const QString &n : hypr) desktops.append(s.second + QStringLiteral("/hypr/") + n);
-        QStringList sway = QDir(s.second).entryList({QStringLiteral("sway-ipc.*.sock")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
-        for (const QString &n : sway) desktops.append(s.second + QLatin1Char('/') + n);
-    }
-    QStringList x11 = QDir(QStringLiteral("/tmp/.X11-unix")).entryList({QStringLiteral("X*")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
-    for (const QString &n : x11) desktops.append(QStringLiteral("/tmp/.X11-unix/") + n);
-    return QStringList{plugged.join(QLatin1Char('\n')), QStringLiteral("--"), desktops.join(QLatin1Char('\n'))};
-}
-
-}  // namespace
 
 void startWatcher(double everySeconds) {
     struct State {

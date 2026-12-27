@@ -12,20 +12,9 @@
 
 namespace engine {
 
-QJsonValue Response::json() const {
-    QJsonParseError err;
-    const QJsonDocument doc = QJsonDocument::fromJson(body, &err);
-    if (err.error != QJsonParseError::NoError) return QJsonValue(QJsonValue::Undefined);
-    return doc.isArray() ? QJsonValue(doc.array()) : doc.isObject() ? QJsonValue(doc.object()) : QJsonValue(QJsonValue::Undefined);
-}
+namespace {
 
-QString Response::reason() const {
-    const QJsonValue j = json();
-    if (j.isObject() && j.toObject().contains(QStringLiteral("message"))) return j.toObject()["message"].toString();
-    return QString::fromUtf8(body).trimmed();
-}
-
-static QString statusWords(int status) {
+QString statusWords(int status) {
     switch (status) {
     case 400: return QStringLiteral("Bad Request");
     case 401: return QStringLiteral("Unauthorized");
@@ -38,21 +27,6 @@ static QString statusWords(int status) {
     default: return QString();
     }
 }
-
-QString Response::failure() const {
-    if (status == 0) return error;
-    return QStringLiteral("%1 %2 Error: %3 (\"%4\")").arg(status).arg(status >= 500 ? QStringLiteral("Server") : QStringLiteral("Client"), statusWords(status), reason());
-}
-
-QString socketPath() {
-    const QString host = qEnvironmentVariable("DOCKER_HOST");
-    if (host.startsWith(QLatin1String("unix://"))) return host.mid(7);
-    return QStringLiteral("/var/run/docker.sock");
-}
-
-QString quote(const QString &s) { return QString::fromLatin1(QUrl::toPercentEncoding(s, "/:")); }
-
-namespace {
 
 // One call: connects, writes the request, reads until the answer is whole, then tells `done` once and goes away.
 class Call : public QObject {
@@ -166,6 +140,32 @@ private:
 };
 
 }  // namespace
+
+QJsonValue Response::json() const {
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(body, &err);
+    if (err.error != QJsonParseError::NoError) return QJsonValue(QJsonValue::Undefined);
+    return doc.isArray() ? QJsonValue(doc.array()) : doc.isObject() ? QJsonValue(doc.object()) : QJsonValue(QJsonValue::Undefined);
+}
+
+QString Response::reason() const {
+    const QJsonValue j = json();
+    if (j.isObject() && j.toObject().contains(QStringLiteral("message"))) return j.toObject()["message"].toString();
+    return QString::fromUtf8(body).trimmed();
+}
+
+QString Response::failure() const {
+    if (status == 0) return error;
+    return QStringLiteral("%1 %2 Error: %3 (\"%4\")").arg(status).arg(status >= 500 ? QStringLiteral("Server") : QStringLiteral("Client"), statusWords(status), reason());
+}
+
+QString socketPath() {
+    const QString host = qEnvironmentVariable("DOCKER_HOST");
+    if (host.startsWith(QLatin1String("unix://"))) return host.mid(7);
+    return QStringLiteral("/var/run/docker.sock");
+}
+
+QString quote(const QString &s) { return QString::fromLatin1(QUrl::toPercentEncoding(s, "/:")); }
 
 void request(const QString &method, const QString &path, const Query &query, const QByteArray &body, int idleMs, Done done, const Headers &headers) {
     new Call(method, path, query, body, idleMs, std::move(done), headers);

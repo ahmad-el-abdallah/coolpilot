@@ -12,24 +12,10 @@
 
 namespace docker {
 
+namespace {
+
 using api::Done;
 using engine::Response;
-
-void systemDf(const Done &done) {
-    engine::get(QStringLiteral("/system/df"), [done](const Response &r) {
-        if (!r.ok()) return fail(done, QStringLiteral("Docker system df failed: ") + r.failure());
-        const QJsonObject df = obj(r.json());
-        const QJsonArray images = df["Images"].toArray(), containers = df["Containers"].toArray(), volumes = df["Volumes"].toArray(), cache = df["BuildCache"].toArray();
-        double imageSum = 0, containerSum = 0, volumeSum = 0, cacheSum = 0;
-        for (const QJsonValue &i : images) imageSum += i.toObject()["Size"].toDouble();
-        for (const QJsonValue &c : containers) containerSum += c.toObject()["SizeRw"].toDouble();
-        for (const QJsonValue &v : volumes) volumeSum += v.toObject()["UsageData"].toObject()["Size"].toDouble();
-        for (const QJsonValue &b : cache) cacheSum += b.toObject()["Size"].toDouble();
-        say(done, 200, QJsonObject{{"images_size", df["LayersSize"].toDouble() != 0 ? df["LayersSize"].toDouble() : imageSum},
-                                   {"containers_size", containerSum}, {"volumes_size", volumeSum}, {"build_cache_size", cacheSum},
-                                   {"images", images.size()}, {"containers", containers.size()}, {"volumes", volumes.size()}, {"build_cache", cache.size()}});
-    });
-}
 
 struct Prune {
     QJsonObject out{{"ok", true}, {"containers_deleted", QJsonArray()}, {"images_deleted", QJsonArray()}};
@@ -38,7 +24,7 @@ struct Prune {
     int next = 0;
 };
 
-static void pruneStep(std::shared_ptr<Prune> p, const Done &done) {
+void pruneStep(std::shared_ptr<Prune> p, const Done &done) {
     if (p->next >= p->steps.size()) {
         p->out["space_reclaimed"] = p->reclaimed;
         return say(done, 200, p->out);
@@ -53,6 +39,24 @@ static void pruneStep(std::shared_ptr<Prune> p, const Done &done) {
         if (step == QLatin1String("images")) p->out["images_deleted"] = orElse(get(o, "ImagesDeleted"), QJsonArray());
         if (step != QLatin1String("networks")) p->reclaimed += orElse(get(o, "SpaceReclaimed", 0), 0).toDouble();
         pruneStep(p, done);
+    });
+}
+
+}  // namespace
+
+void systemDf(const Done &done) {
+    engine::get(QStringLiteral("/system/df"), [done](const Response &r) {
+        if (!r.ok()) return fail(done, QStringLiteral("Docker system df failed: ") + r.failure());
+        const QJsonObject df = obj(r.json());
+        const QJsonArray images = df["Images"].toArray(), containers = df["Containers"].toArray(), volumes = df["Volumes"].toArray(), cache = df["BuildCache"].toArray();
+        double imageSum = 0, containerSum = 0, volumeSum = 0, cacheSum = 0;
+        for (const QJsonValue &i : images) imageSum += i.toObject()["Size"].toDouble();
+        for (const QJsonValue &c : containers) containerSum += c.toObject()["SizeRw"].toDouble();
+        for (const QJsonValue &v : volumes) volumeSum += v.toObject()["UsageData"].toObject()["Size"].toDouble();
+        for (const QJsonValue &b : cache) cacheSum += b.toObject()["Size"].toDouble();
+        say(done, 200, QJsonObject{{"images_size", df["LayersSize"].toDouble() != 0 ? df["LayersSize"].toDouble() : imageSum},
+                                   {"containers_size", containerSum}, {"volumes_size", volumeSum}, {"build_cache_size", cacheSum},
+                                   {"images", images.size()}, {"containers", containers.size()}, {"volumes", volumes.size()}, {"build_cache", cache.size()}});
     });
 }
 

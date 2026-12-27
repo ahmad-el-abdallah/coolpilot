@@ -10,7 +10,11 @@
 
 namespace config {
 
-static QString g_dir = QStringLiteral("/etc/coolpilot");
+namespace {
+
+QString g_dir = QStringLiteral("/etc/coolpilot");
+
+}  // namespace
 
 void setDir(const QString &dir) { g_dir = dir; }
 

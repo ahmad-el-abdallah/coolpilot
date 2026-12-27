@@ -175,6 +175,19 @@ std::optional<qint64> activeTarget(const QJsonObject &cfg) {
     return active;
 }
 
+// setMode() for a saved setup, with what came of it as a result line
+QJsonObject apply(const QJsonObject &cfg, bool save) {
+    if (!session::findHyprland()) return {{"nightlight", "skipped: no Hyprland session"}};
+    try {
+        setMode(cfg["mode"].toString(QStringLiteral("off")), cfg, save);
+        return {{"nightlight", "ok"}};
+    } catch (const Failure &e) {
+        return {{"nightlight", QStringLiteral("error: %1").arg(e.message)}};
+    }
+}
+
+bool isOff(const QJsonObject &cfg) { return cfg["mode"].toString(QStringLiteral("off")) == QLatin1String("off"); }
+
 }  // namespace
 
 QJsonObject checkSaved(const QJsonValue &savedValue) {
@@ -228,19 +241,6 @@ QJsonObject setMode(const QString &mode, const QJsonObject &over, bool save) {
     result["restarted"] = restarted;
     return result;
 }
-
-// setMode() for a saved setup, with what came of it as a result line
-static QJsonObject apply(const QJsonObject &cfg, bool save) {
-    if (!session::findHyprland()) return {{"nightlight", "skipped: no Hyprland session"}};
-    try {
-        setMode(cfg["mode"].toString(QStringLiteral("off")), cfg, save);
-        return {{"nightlight", "ok"}};
-    } catch (const Failure &e) {
-        return {{"nightlight", QStringLiteral("error: %1").arg(e.message)}};
-    }
-}
-
-static bool isOff(const QJsonObject &cfg) { return cfg["mode"].toString(QStringLiteral("off")) == QLatin1String("off"); }
 
 QJsonObject enforce() {
     const QJsonObject cfg = saved();

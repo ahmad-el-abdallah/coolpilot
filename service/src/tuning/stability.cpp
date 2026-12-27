@@ -16,20 +16,22 @@ namespace stability {
 
 const QString FILE = QStringLiteral("stability.json");
 
+namespace {
+
 struct Item {
     QString key;
     QJsonValue recommended;
 };
 // the order is the order of the page
-static const QList<Item> &recommended() {
+const QList<Item> &recommended() {
     static const QList<Item> r{{"platform_profile", "quiet"}, {"cpu_boost", false}, {"cpu_max_mhz", 3000}, {"epp", "power"}, {"ppt_pl1", 35},
                                {"ppt_pl2", 45}, {"ppt_pl3", 45}, {"gpu_dynamic_boost", profiles::MIN}, {"gpu_temp_target", profiles::MIN}, {"charge_limit", 80}};
     return r;
 }
 // settings whose allowed range changes between charger and battery: stored values may be outside today's range (clamped when applied) or MIN
-static const QStringList POWER_DEPENDENT{"ppt_pl1", "ppt_pl2", "ppt_pl3", "gpu_dynamic_boost", "gpu_temp_target"};
-static const QStringList SECTION_ORDER{"heat", "cpu", "limits", "gpu", "battery"};
-static QStringList sectionKeys(const QString &id) {
+const QStringList POWER_DEPENDENT{"ppt_pl1", "ppt_pl2", "ppt_pl3", "gpu_dynamic_boost", "gpu_temp_target"};
+const QStringList SECTION_ORDER{"heat", "cpu", "limits", "gpu", "battery"};
+QStringList sectionKeys(const QString &id) {
     if (id == QLatin1String("heat")) return {"platform_profile"};
     if (id == QLatin1String("cpu")) return {"cpu_boost", "cpu_max_mhz", "epp"};
     if (id == QLatin1String("limits")) return {"ppt_pl1", "ppt_pl2", "ppt_pl3"};
@@ -37,12 +39,78 @@ static QStringList sectionKeys(const QString &id) {
     if (id == QLatin1String("battery")) return {"charge_limit"};
     return {};
 }
+QJsonObject fansRecommended() { return {{"enabled", true}, {"preset", "stability"}}; }
+
+// ---- switching it on and off
+
+void snapshotBefore() {
+    QJsonObject snap{{"settings", settings::snapshot()}};
+    if (fans::available()) snap["fans"] = fans::currentSpec();
+    QJsonObject profs = profiles::userProfiles();
+    profs[profiles::BEFORE_STABILITY] = snap;
+    config::save(QStringLiteral("profiles.json"), profs);
+}
+
+std::optional<QJsonObject> before() {
+    const QJsonObject profs = profiles::userProfiles();
+    return profs.contains(profiles::BEFORE_STABILITY) ? std::optional<QJsonObject>(profs[profiles::BEFORE_STABILITY].toObject()) : std::nullopt;
+}
+
+QJsonObject restore(const QStringList &keys) {
+    const auto prev = before();
+    if (!prev) return {};
+    QJsonObject want;
+    const QJsonObject was = (*prev)["settings"].toObject();
+    for (const QString &k : keys)
+        if (was.contains(k)) want.insert(k, was[k]);
+    return profiles::applySettings(want);
+}
+
+// ---- changing what it does
+
+QJsonValue validateValue(const QString &key, const QJsonValue &value) {
+    const Setting *s = settings::find(key);
+    if (POWER_DEPENDENT.contains(key)) {
+        if (value.isString() && value.toString() == profiles::MIN) return profiles::MIN;
+        qint64 n = 0;
+        if (py::wholeNumber(value, &n) && n >= 0 && n <= 250) return value;  // fitted into the live firmware range when applied
+        throw Failure{QStringLiteral("%1: expected watts/°C or 'lowest allowed'").arg(s->label)};
+    }
+    try {
+        return s->validate(value);
+    } catch (const SettingError &e) {
+        throw Failure{e.message};
+    }
+}
+
+// While on: restore items that were just switched off, then re-apply.
+QJsonObject afterChange(const QJsonObject &was) {
+    if (!isOn()) return {};
+    const QJsonObject after = settingsConfig();
+    QStringList off;
+    for (const Item &i : recommended())
+        if (was["items"].toObject()[i.key].toObject()["enabled"].toBool() && !after["items"].toObject()[i.key].toObject()["enabled"].toBool()) off << i.key;
+    QJsonObject results = restore(off);
+    json::merge(results, turnOn());  // also puts the right fans back
+    return results;
+}
+
+QString sectionMode(const QStringList &keys, const QJsonObject &cfg) {
+    QList<bool> enabled;
+    for (const QString &k : keys)
+        if (settings::find(k)->available()) enabled << cfg["items"].toObject()[k].toObject()["enabled"].toBool();
+    if (enabled.isEmpty()) return QStringLiteral("unsupported");
+    const bool all = !enabled.contains(false), none = !enabled.contains(true);
+    return all ? QStringLiteral("stability") : none ? QStringLiteral("default") : QStringLiteral("mixed");
+}
+
+}  // namespace
+
 bool isKey(const QString &key) {
     for (const Item &i : recommended())
         if (i.key == key) return true;
     return false;
 }
-static QJsonObject fansRecommended() { return {{"enabled", true}, {"preset", "stability"}}; }
 
 QJsonObject storedConfig() { return config::load(FILE, QJsonObject()).toObject(); }
 
@@ -79,21 +147,6 @@ QJsonObject profile() {
     return prof;
 }
 
-// ---- switching it on and off
-
-static void snapshotBefore() {
-    QJsonObject snap{{"settings", settings::snapshot()}};
-    if (fans::available()) snap["fans"] = fans::currentSpec();
-    QJsonObject profs = profiles::userProfiles();
-    profs[profiles::BEFORE_STABILITY] = snap;
-    config::save(QStringLiteral("profiles.json"), profs);
-}
-
-static std::optional<QJsonObject> before() {
-    const QJsonObject profs = profiles::userProfiles();
-    return profs.contains(profiles::BEFORE_STABILITY) ? std::optional<QJsonObject>(profs[profiles::BEFORE_STABILITY].toObject()) : std::nullopt;
-}
-
 QJsonObject turnOn() {
     if (!isOn()) snapshotBefore();  // remember what to restore when it's turned off
     const QJsonObject prof = profile();
@@ -101,16 +154,6 @@ QJsonObject turnOn() {
     config::update({{"stability_on", true}, {"active_profile", "Stability"}});
     json::merge(results, fanMode::enforce());  // Stability's fan option, or the Fans page mode
     return results;
-}
-
-static QJsonObject restore(const QStringList &keys) {
-    const auto prev = before();
-    if (!prev) return {};
-    QJsonObject want;
-    const QJsonObject was = (*prev)["settings"].toObject();
-    for (const QString &k : keys)
-        if (was.contains(k)) want.insert(k, was[k]);
-    return profiles::applySettings(want);
 }
 
 QJsonObject turnOff() {
@@ -130,35 +173,6 @@ QJsonObject turnOff() {
     }
     config::update({{"stability_on", false}, {"active_profile", QJsonValue::Null}});
     json::merge(results, fanMode::enforce());  // back to the Fans page mode
-    return results;
-}
-
-// ---- changing what it does
-
-static QJsonValue validateValue(const QString &key, const QJsonValue &value) {
-    const Setting *s = settings::find(key);
-    if (POWER_DEPENDENT.contains(key)) {
-        if (value.isString() && value.toString() == profiles::MIN) return profiles::MIN;
-        qint64 n = 0;
-        if (py::wholeNumber(value, &n) && n >= 0 && n <= 250) return value;  // fitted into the live firmware range when applied
-        throw Failure{QStringLiteral("%1: expected watts/°C or 'lowest allowed'").arg(s->label)};
-    }
-    try {
-        return s->validate(value);
-    } catch (const SettingError &e) {
-        throw Failure{e.message};
-    }
-}
-
-// While on: restore items that were just switched off, then re-apply.
-static QJsonObject afterChange(const QJsonObject &was) {
-    if (!isOn()) return {};
-    const QJsonObject after = settingsConfig();
-    QStringList off;
-    for (const Item &i : recommended())
-        if (was["items"].toObject()[i.key].toObject()["enabled"].toBool() && !after["items"].toObject()[i.key].toObject()["enabled"].toBool()) off << i.key;
-    QJsonObject results = restore(off);
-    json::merge(results, turnOn());  // also puts the right fans back
     return results;
 }
 
@@ -258,15 +272,6 @@ QJsonObject setSection(const QString &section, const QString &mode) {
 void setBoot(bool enabled) {
     if (enabled) profiles::setBoot(QStringLiteral("Stability"));
     else if (config::get()["boot_profile"].toString() == QLatin1String("Stability")) profiles::setBoot(std::nullopt);
-}
-
-static QString sectionMode(const QStringList &keys, const QJsonObject &cfg) {
-    QList<bool> enabled;
-    for (const QString &k : keys)
-        if (settings::find(k)->available()) enabled << cfg["items"].toObject()[k].toObject()["enabled"].toBool();
-    if (enabled.isEmpty()) return QStringLiteral("unsupported");
-    const bool all = !enabled.contains(false), none = !enabled.contains(true);
-    return all ? QStringLiteral("stability") : none ? QStringLiteral("default") : QStringLiteral("mixed");
 }
 
 // status for the page

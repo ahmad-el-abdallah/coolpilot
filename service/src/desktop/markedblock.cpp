@@ -4,10 +4,14 @@
 
 namespace markedBlock {
 
-static QRegularExpression pattern(const Markers &m) {
+namespace {
+
+QRegularExpression pattern(const Markers &m) {
     return QRegularExpression(QRegularExpression::escape(m.begin) + QStringLiteral("(.*?)") + QRegularExpression::escape(m.end) + QStringLiteral("\\n?"),
                               QRegularExpression::DotMatchesEverythingOption);
 }
+
+}  // namespace
 
 QString make(const Markers &markers, const QString &body) { return markers.begin + QLatin1Char('\n') + body + markers.end + QLatin1Char('\n'); }
 

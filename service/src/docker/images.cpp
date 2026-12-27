@@ -11,10 +11,14 @@
 
 namespace docker {
 
+namespace {
+
 using api::Done;
 using engine::Response;
 
-static QString imageShortId(const QString &id) { return id.startsWith(QLatin1String("sha256:")) ? id.left(19) : id.left(12); }
+QString imageShortId(const QString &id) { return id.startsWith(QLatin1String("sha256:")) ? id.left(19) : id.left(12); }
+
+}  // namespace
 
 void listImages(const Done &done) {
     engine::get(QStringLiteral("/images/json"), [done](const Response &list) {

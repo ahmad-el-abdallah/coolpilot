@@ -219,6 +219,48 @@ struct Loop : QObject {
     }
 };
 
+// What the laptop was doing in the recorded window before a crash
+QJsonObject summary(const QJsonArray &samples, double end) {
+    if (samples.isEmpty()) return {};
+    const auto peak = [&](const char *k) -> QJsonValue {
+        bool any = false;
+        double best = 0;
+        for (const QJsonValue &v : samples) {
+            const QJsonValue x = v.toObject()[QLatin1String(k)];
+            if (x.isNull() || x.isUndefined()) continue;
+            best = any ? std::max(best, x.toDouble()) : x.toDouble();
+            any = true;
+        }
+        return any ? QJsonValue(best) : QJsonValue(QJsonValue::Null);
+    };
+    const auto mean = [&](const char *k) -> QJsonValue {
+        double sum = 0;
+        int n = 0;
+        for (const QJsonValue &v : samples) {
+            const QJsonValue x = v.toObject()[QLatin1String(k)];
+            if (x.isNull() || x.isUndefined()) continue;
+            sum += x.toDouble();
+            ++n;
+        }
+        return n ? QJsonValue(py::round(sum / n, 1)) : QJsonValue(QJsonValue::Null);
+    };
+    const QJsonObject first = samples.first().toObject(), last = samples.last().toObject();
+    const double lastTs = last["ts"].toDouble();
+    return {{"seconds", std::nearbyint(lastTs - first["ts"].toDouble())}, {"last_ts", lastTs},
+            {"gap_to_end", end != 0 ? QJsonValue(py::round(end - lastTs, 1)) : QJsonValue(QJsonValue::Null)},
+            {"cpu_temp_last", json::orNull(last["cpu_temp"])}, {"cpu_temp_max", peak("cpu_temp")},
+            {"cpu_usage_avg", mean("cpu_usage")}, {"cpu_mhz_last", json::orNull(last["cpu_mhz"])},
+            {"gpu_temp_max", peak("gpu_temp")}, {"gpu_state", json::orNull(last["gpu_state"])},
+            {"ssd_temp_max", peak("ssd_temp")}, {"ram_temp_max", peak("ram_temp")},
+            {"bat_w_last", json::orNull(last["bat_w"])}, {"ac", py::truthy(last["ac"])},
+            {"profile", json::orNull(last["profile"])}, {"stability", py::truthy(last["stability"])}};
+}
+
+QJsonArray parseSamples(const QJsonValue &text) {
+    if (!text.isString()) return {};
+    return QJsonDocument::fromJson(text.toString().toUtf8()).array();
+}
+
 }  // namespace
 
 void configure(const QString &dataDir, double intervalSeconds) {
@@ -309,52 +351,6 @@ QJsonArray bootsFromSamples(int limit) {
     }
     return out;
 }
-
-namespace {
-
-// What the laptop was doing in the recorded window before a crash
-QJsonObject summary(const QJsonArray &samples, double end) {
-    if (samples.isEmpty()) return {};
-    const auto peak = [&](const char *k) -> QJsonValue {
-        bool any = false;
-        double best = 0;
-        for (const QJsonValue &v : samples) {
-            const QJsonValue x = v.toObject()[QLatin1String(k)];
-            if (x.isNull() || x.isUndefined()) continue;
-            best = any ? std::max(best, x.toDouble()) : x.toDouble();
-            any = true;
-        }
-        return any ? QJsonValue(best) : QJsonValue(QJsonValue::Null);
-    };
-    const auto mean = [&](const char *k) -> QJsonValue {
-        double sum = 0;
-        int n = 0;
-        for (const QJsonValue &v : samples) {
-            const QJsonValue x = v.toObject()[QLatin1String(k)];
-            if (x.isNull() || x.isUndefined()) continue;
-            sum += x.toDouble();
-            ++n;
-        }
-        return n ? QJsonValue(py::round(sum / n, 1)) : QJsonValue(QJsonValue::Null);
-    };
-    const QJsonObject first = samples.first().toObject(), last = samples.last().toObject();
-    const double lastTs = last["ts"].toDouble();
-    return {{"seconds", std::nearbyint(lastTs - first["ts"].toDouble())}, {"last_ts", lastTs},
-            {"gap_to_end", end != 0 ? QJsonValue(py::round(end - lastTs, 1)) : QJsonValue(QJsonValue::Null)},
-            {"cpu_temp_last", json::orNull(last["cpu_temp"])}, {"cpu_temp_max", peak("cpu_temp")},
-            {"cpu_usage_avg", mean("cpu_usage")}, {"cpu_mhz_last", json::orNull(last["cpu_mhz"])},
-            {"gpu_temp_max", peak("gpu_temp")}, {"gpu_state", json::orNull(last["gpu_state"])},
-            {"ssd_temp_max", peak("ssd_temp")}, {"ram_temp_max", peak("ram_temp")},
-            {"bat_w_last", json::orNull(last["bat_w"])}, {"ac", py::truthy(last["ac"])},
-            {"profile", json::orNull(last["profile"])}, {"stability", py::truthy(last["stability"])}};
-}
-
-QJsonArray parseSamples(const QJsonValue &text) {
-    if (!text.isString()) return {};
-    return QJsonDocument::fromJson(text.toString().toUtf8()).array();
-}
-
-}  // namespace
 
 QJsonArray crashEvents(int limit) {
     QHash<QString, QJsonArray> kept;

@@ -14,10 +14,12 @@
 
 namespace docker {
 
+namespace {
+
 using api::Done;
 using engine::Response;
 
-static QJsonArray parsePorts(const QJsonValue &portsValue) {
+QJsonArray parsePorts(const QJsonValue &portsValue) {
     QJsonArray out;
     const QJsonObject ports = portsValue.toObject();
     for (auto it = ports.begin(); it != ports.end(); ++it) {
@@ -36,17 +38,75 @@ static QJsonArray parsePorts(const QJsonValue &portsValue) {
     return out;
 }
 
-static QJsonObject composeMeta(const QJsonValue &labelsValue) {
+QJsonObject composeMeta(const QJsonValue &labelsValue) {
     const QJsonObject labels = labelsValue.toObject();
     return {{"project", get(labels, "com.docker.compose.project", QString())},
             {"service", get(labels, "com.docker.compose.service", QString())},
             {"working_dir", get(labels, "com.docker.compose.project.working_dir", QString())},
             {"oneoff", py::str(get(labels, "com.docker.compose.oneoff", QString())).toLower() == QLatin1String("true")}};
 }
+QString containerStatus(const QJsonObject &attrs) { return obj(attrs["State"])["Status"].toString(); }
+
+// Look the container up, then ask the Engine to do `method path` on its full id (what the SDK does); `after(response)` gets the answer
+void onContainer(const QString &ref, const QString &method, const QString &verb, const engine::Query &query, const QByteArray &payload, int idleMs, const Done &done,
+                        std::function<void(const QJsonObject &c)> success) {
+    oneContainer(ref, [=](QJsonObject c, QString err) {
+        if (!err.isEmpty()) return fail(done, err);
+        const QString id = c["Id"].toString();
+        const QString path = QStringLiteral("/containers/%1").arg(engine::quote(id)) + (verb.isEmpty() ? QString() : QStringLiteral("/") + verb);
+        engine::request(method, path, query, payload, idleMs, [=](const Response &r) {
+            if (!r.ok()) return fail(done, apiError(r, QStringLiteral("Container %1").arg(ref)));
+            success(c);
+        });
+    });
+}
+
+// docker.utils.parse_bytes: "512m", "1g", "100", "64mb", 2048; the words of its errors are the SDK's
+bool parseBytes(const QJsonValue &v, QJsonValue *out, QString *error) {
+    if (v.isDouble() || v.isBool()) {
+        *out = v;
+        return true;
+    }
+    if (!v.isString()) {
+        *error = QStringLiteral("unsupported value for memory");
+        return false;
+    }
+    QString s = v.toString();
+    if (s.isEmpty()) {
+        *out = 0;
+        return true;
+    }
+    if (s.size() >= 2 && s[s.size() - 2].isLetter() && s[s.size() - 1].isLetter() && (s.endsWith(QLatin1Char('b')) || s.endsWith(QLatin1Char('B')))) s.chop(1);
+    QString suffix = s.right(1).toLower();
+    QString digits;
+    if (suffix.at(0).isDigit()) {
+        digits = s;
+        suffix = QStringLiteral("b");
+    } else {
+        digits = s.left(s.size() - 1);
+    }
+    static const QHash<QString, double> units{{"b", 1.0}, {"k", 1024.0}, {"m", 1024.0 * 1024}, {"g", 1024.0 * 1024 * 1024}};
+    if (!units.contains(suffix)) {
+        *error = QStringLiteral("The specified value for memory (%1) should specify the units. The postfix should be one of the `b` `k` `m` `g` characters").arg(v.toString());
+        return false;
+    }
+    double d = 0;
+    QString why;
+    if (!py::floatFromValue(QJsonValue(digits), &d, &why)) {
+        *error = QStringLiteral("Failed converting the string value for memory (%1) to an integer.").arg(digits);
+        return false;
+    }
+    d *= units[suffix];
+    if (std::isinf(d)) { *error = QStringLiteral("cannot convert float infinity to integer"); return false; }
+    if (std::isnan(d)) { *error = QStringLiteral("cannot convert float NaN to integer"); return false; }
+    *out = static_cast<qint64>(d);   // int(), which cuts toward zero
+    return true;
+}
+
+}  // namespace
 
 QString shortId(const QJsonObject &attrs) { return attrs["Id"].toString().left(12); }
 QString containerName(const QJsonObject &attrs) { QString n = attrs["Name"].toString(); while (n.startsWith(QLatin1Char('/'))) n.remove(0, 1); return n; }
-static QString containerStatus(const QJsonObject &attrs) { return obj(attrs["State"])["Status"].toString(); }
 
 void inspectAll(bool all, std::function<void(QList<QJsonObject>, QString)> done) {
     engine::get(QStringLiteral("/containers/json"), [done](const Response &list) {
@@ -134,20 +194,6 @@ void containerDetails(const QString &ref, const Done &done) {
     });
 }
 
-// Look the container up, then ask the Engine to do `method path` on its full id (what the SDK does); `after(response)` gets the answer
-static void onContainer(const QString &ref, const QString &method, const QString &verb, const engine::Query &query, const QByteArray &payload, int idleMs, const Done &done,
-                        std::function<void(const QJsonObject &c)> success) {
-    oneContainer(ref, [=](QJsonObject c, QString err) {
-        if (!err.isEmpty()) return fail(done, err);
-        const QString id = c["Id"].toString();
-        const QString path = QStringLiteral("/containers/%1").arg(engine::quote(id)) + (verb.isEmpty() ? QString() : QStringLiteral("/") + verb);
-        engine::request(method, path, query, payload, idleMs, [=](const Response &r) {
-            if (!r.ok()) return fail(done, apiError(r, QStringLiteral("Container %1").arg(ref)));
-            success(c);
-        });
-    });
-}
-
 void simpleAction(const QString &ref, const QString &action, const engine::Query &query, int idleMs, const Done &done) {
     const QString verb = action == QLatin1String("remove") ? QString() : action;
     onContainer(ref, action == QLatin1String("remove") ? QStringLiteral("DELETE") : QStringLiteral("POST"), verb, query, {}, idleMs, done, [=](const QJsonObject &c) {
@@ -163,48 +209,6 @@ void setRestartPolicy(const QString &ref, const QString &policy, const Done &don
     onContainer(ref, QStringLiteral("POST"), QStringLiteral("update"), {}, payload, 15000, done, [=](const QJsonObject &c) {
         say(done, 200, QJsonObject{{"ok", true}, {"container", shortId(c)}, {"restart_policy", policy}});
     });
-}
-
-// docker.utils.parse_bytes: "512m", "1g", "100", "64mb", 2048; the words of its errors are the SDK's
-static bool parseBytes(const QJsonValue &v, QJsonValue *out, QString *error) {
-    if (v.isDouble() || v.isBool()) {
-        *out = v;
-        return true;
-    }
-    if (!v.isString()) {
-        *error = QStringLiteral("unsupported value for memory");
-        return false;
-    }
-    QString s = v.toString();
-    if (s.isEmpty()) {
-        *out = 0;
-        return true;
-    }
-    if (s.size() >= 2 && s[s.size() - 2].isLetter() && s[s.size() - 1].isLetter() && (s.endsWith(QLatin1Char('b')) || s.endsWith(QLatin1Char('B')))) s.chop(1);
-    QString suffix = s.right(1).toLower();
-    QString digits;
-    if (suffix.at(0).isDigit()) {
-        digits = s;
-        suffix = QStringLiteral("b");
-    } else {
-        digits = s.left(s.size() - 1);
-    }
-    static const QHash<QString, double> units{{"b", 1.0}, {"k", 1024.0}, {"m", 1024.0 * 1024}, {"g", 1024.0 * 1024 * 1024}};
-    if (!units.contains(suffix)) {
-        *error = QStringLiteral("The specified value for memory (%1) should specify the units. The postfix should be one of the `b` `k` `m` `g` characters").arg(v.toString());
-        return false;
-    }
-    double d = 0;
-    QString why;
-    if (!py::floatFromValue(QJsonValue(digits), &d, &why)) {
-        *error = QStringLiteral("Failed converting the string value for memory (%1) to an integer.").arg(digits);
-        return false;
-    }
-    d *= units[suffix];
-    if (std::isinf(d)) { *error = QStringLiteral("cannot convert float infinity to integer"); return false; }
-    if (std::isnan(d)) { *error = QStringLiteral("cannot convert float NaN to integer"); return false; }
-    *out = static_cast<qint64>(d);   // int(), which cuts toward zero
-    return true;
 }
 
 void updateContainer(const QString &ref, const QJsonObject &changes, const Done &done) {

@@ -7,16 +7,20 @@
 
 namespace docker {
 
-static QString initSystem() {
+namespace {
+
+QString initSystem() {
     if (tools::onPath(QStringLiteral("systemctl"))) return QStringLiteral("systemd");
     if (tools::onPath(QStringLiteral("rc-service"))) return QStringLiteral("openrc");
     return {};
 }
 
-static QString runOut(const QString &program, const QStringList &args, int timeoutMs) {
+QString runOut(const QString &program, const QStringList &args, int timeoutMs) {
     const auto o = tools::runSeparate(program, args, timeoutMs);
     return o ? o->out : QString();
 }
+
+}  // namespace
 
 QJsonObject daemonState() {
     const QString init = initSystem();

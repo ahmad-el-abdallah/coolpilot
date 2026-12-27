@@ -26,7 +26,43 @@
 
 namespace session {
 
-static QString g_runUser = QStringLiteral("/run/user");
+namespace {
+
+QString g_runUser = QStringLiteral("/run/user");
+
+bool hyprRunning(const QString &folder) {
+    QFile f(folder + QStringLiteral("/hyprland.lock"));
+    if (!f.open(QIODevice::ReadOnly)) return false;
+    bool ok = false;
+    const qint64 pid = f.readLine().trimmed().toLongLong(&ok);
+    return ok && QFileInfo(QStringLiteral("/proc/%1").arg(pid)).isDir();
+}
+
+// The environment a program of uid's session gets: built, not inherited (the service's own, a unit's or root's, isn't the user's)
+QProcessEnvironment sessionEnvironment(const QString &homeDir, const QString &rundir, const QStringList &extraEnv) {
+    QProcessEnvironment env;
+    env.insert(QStringLiteral("PATH"), qEnvironmentVariable("PATH", QStringLiteral("/usr/local/bin:/usr/bin:/bin")));
+    env.insert(QStringLiteral("HOME"), homeDir);
+    env.insert(QStringLiteral("XDG_RUNTIME_DIR"), rundir);
+    env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"), QStringLiteral("unix:path=%1/bus").arg(rundir));
+    for (const QString &kv : extraEnv) env.insert(kv.section(QLatin1Char('='), 0, 0), kv.section(QLatin1Char('='), 1));
+    return env;
+}
+
+bool mustDropRights(uint uid) { return ::geteuid() == 0 && uid != 0; }
+
+// In the child, before exec: leave root's groups first, then the group, then the user (after setuid there is no right to change either)
+bool becomeUser(uint uid, gid_t gid) { return ::setgroups(0, nullptr) == 0 && ::setgid(gid) == 0 && ::setuid(uid) == 0; }
+
+std::function<void()> dropToUser(uint uid, gid_t gid) {
+    if (!mustDropRights(uid)) return {};
+    return [uid, gid]() {
+        if (!becomeUser(uid, gid)) ::_exit(126);
+    };
+}
+
+}  // namespace
+
 void setRunUser(const QString &dir) { g_runUser = dir; }
 
 QList<QPair<uint, QString>> sessions() {
@@ -43,14 +79,6 @@ QList<QPair<uint, QString>> sessions() {
             out.append({uid, g_runUser + QLatin1Char('/') + name});
     }
     return out;
-}
-
-static bool hyprRunning(const QString &folder) {
-    QFile f(folder + QStringLiteral("/hyprland.lock"));
-    if (!f.open(QIODevice::ReadOnly)) return false;
-    bool ok = false;
-    const qint64 pid = f.readLine().trimmed().toLongLong(&ok);
-    return ok && QFileInfo(QStringLiteral("/proc/%1").arg(pid)).isDir();
 }
 
 std::optional<QString> hyprSignature(const QString &rundir) {
@@ -97,29 +125,6 @@ QString home(uint uid) {
     if (!over.isEmpty()) return QString::fromLocal8Bit(over);
     const passwd *pw = ::getpwuid(uid);
     return pw ? QString::fromLocal8Bit(pw->pw_dir) : QString();
-}
-
-// The environment a program of uid's session gets: built, not inherited (the service's own, a unit's or root's, isn't the user's)
-static QProcessEnvironment sessionEnvironment(const QString &homeDir, const QString &rundir, const QStringList &extraEnv) {
-    QProcessEnvironment env;
-    env.insert(QStringLiteral("PATH"), qEnvironmentVariable("PATH", QStringLiteral("/usr/local/bin:/usr/bin:/bin")));
-    env.insert(QStringLiteral("HOME"), homeDir);
-    env.insert(QStringLiteral("XDG_RUNTIME_DIR"), rundir);
-    env.insert(QStringLiteral("DBUS_SESSION_BUS_ADDRESS"), QStringLiteral("unix:path=%1/bus").arg(rundir));
-    for (const QString &kv : extraEnv) env.insert(kv.section(QLatin1Char('='), 0, 0), kv.section(QLatin1Char('='), 1));
-    return env;
-}
-
-static bool mustDropRights(uint uid) { return ::geteuid() == 0 && uid != 0; }
-
-// In the child, before exec: leave root's groups first, then the group, then the user (after setuid there is no right to change either)
-static bool becomeUser(uint uid, gid_t gid) { return ::setgroups(0, nullptr) == 0 && ::setgid(gid) == 0 && ::setuid(uid) == 0; }
-
-static std::function<void()> dropToUser(uint uid, gid_t gid) {
-    if (!mustDropRights(uid)) return {};
-    return [uid, gid]() {
-        if (!becomeUser(uid, gid)) ::_exit(126);
-    };
 }
 
 bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv) {

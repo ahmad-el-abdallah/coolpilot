@@ -147,7 +147,24 @@ void list(const Place &place, TrashListing &out, int limit) {
     closedir(files);
 }
 
-} // namespace
+// The trash folder a path is in, when it is one of the user's.
+bool ownTrash(const QByteArray &folder, const QByteArray &homeTrash, uid_t uid, bool *windows) {
+    const QByteArray me = QByteArray::number(qulonglong(uid));
+    *windows = false;
+    if (!homeTrash.isEmpty() && folder == homeTrash)
+        return true;
+    if (baseName(folder) == ".Trash-" + me)
+        return true;
+    if (baseName(folder) == me && baseName(folderName(folder)) == ".Trash")
+        return true;
+    if (baseName(folder).startsWith("S-") && baseName(folderName(folder)).toUpper() == "$RECYCLE.BIN") {
+        *windows = true;
+        return true;
+    }
+    return false;
+}
+
+}  // namespace
 
 TrashListing findTrash(const QByteArray &homeTrash, const QByteArrayList &tops, uid_t uid, int limit) {
     QVector<Place> places;
@@ -191,27 +208,6 @@ TrashListing findTrash(const QByteArray &homeTrash, const QByteArrayList &tops, 
     std::stable_sort(out.items.begin(), out.items.end(), [](const TrashItem &a, const TrashItem &b) { return a.deleted > b.deleted; });
     return out;
 }
-
-namespace {
-
-// The trash folder a path is in, when it is one of the user's.
-bool ownTrash(const QByteArray &folder, const QByteArray &homeTrash, uid_t uid, bool *windows) {
-    const QByteArray me = QByteArray::number(qulonglong(uid));
-    *windows = false;
-    if (!homeTrash.isEmpty() && folder == homeTrash)
-        return true;
-    if (baseName(folder) == ".Trash-" + me)
-        return true;
-    if (baseName(folder) == me && baseName(folderName(folder)) == ".Trash")
-        return true;
-    if (baseName(folder).startsWith("S-") && baseName(folderName(folder)).toUpper() == "$RECYCLE.BIN") {
-        *windows = true;
-        return true;
-    }
-    return false;
-}
-
-} // namespace
 
 QByteArray trashInfoFor(const QByteArray &path, const QByteArray &homeTrash, uid_t uid) {
     const QByteArray name = baseName(path), parent = folderName(path);

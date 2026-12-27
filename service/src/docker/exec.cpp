@@ -17,11 +17,13 @@
 
 namespace docker {
 
+namespace {
+
 using api::Done;
 using engine::Response;
 
 // shlex.split(text) in Python's POSIX mode: words by spaces, 'single' and "double" quotes, backslash. False with Python's words when it can't be split.
-static bool shlexSplit(const QString &text, QStringList *words, QString *error) {
+bool shlexSplit(const QString &text, QStringList *words, QString *error) {
     enum { Space, Word, Single, Double, EscapeWord, EscapeDouble } state = Space;
     QString token;
     bool quoted = false;   // the word has had quotes, so even an empty one counts
@@ -81,7 +83,7 @@ static bool shlexSplit(const QString &text, QStringList *words, QString *error) 
 }
 
 // datetime.fromisoformat(text).timestamp(): "2030-12-31", "2030-12-31T18:00", "2030-12-31 18:00:00.5", with "Z" or "+02:00"; a time with no zone is the machine's own
-static bool isoSeconds(QString text, double *out) {
+bool isoSeconds(QString text, double *out) {
     text.replace(QLatin1Char('Z'), QStringLiteral("+00:00"));
     static const QRegularExpression re(QStringLiteral(
         "^(\\d{4})-(\\d{2})-(\\d{2})(?:.(\\d{2})(?::(\\d{2})(?::(\\d{2})(?:[.,](\\d{1,6}))?)?)?(?:([+-])(\\d{2}):(\\d{2})(?::(\\d{2}))?)?)?$"),
@@ -104,7 +106,7 @@ static bool isoSeconds(QString text, double *out) {
 }
 
 // The time of a `since` or `until`: a number of seconds, or a date. False when it is neither (`error` is the sentence for the person).
-static bool logTime(const QString &value, double *out, QString *error) {
+bool logTime(const QString &value, double *out, QString *error) {
     QString why;
     if (py::floatFromValue(QJsonValue(value), out, &why)) return true;
     if (isoSeconds(value, out)) return true;
@@ -113,7 +115,7 @@ static bool logTime(const QString &value, double *out, QString *error) {
 }
 
 // bytes.decode("utf-8", "replace"): a damaged sequence is one U+FFFD for the part that was right (Qt writes one for each byte)
-static QString decodeUtf8(const QByteArray &data) {
+QString decodeUtf8(const QByteArray &data) {
     QList<char32_t> out;
     out.reserve(data.size());
     const int size = data.size();
@@ -150,7 +152,7 @@ static QString decodeUtf8(const QByteArray &data) {
 
 // What a stream of frames says, in order, stdout and stderr together: 8 bytes (which stream, three zeros, the length) then that many bytes.
 // A container with a terminal sends no frames, only the bytes.
-static QString streamText(const QByteArray &data, bool tty) {
+QString streamText(const QByteArray &data, bool tty) {
     if (tty) return decodeUtf8(data);
     QByteArray text;
     int at = 0;
@@ -162,6 +164,8 @@ static QString streamText(const QByteArray &data, bool tty) {
     }
     return decodeUtf8(text);
 }
+
+}  // namespace
 
 void containerLogs(const QString &ref, qint64 tail, const QString &since, const QString &until, const Done &done) {
     double start = 0, end = 0;

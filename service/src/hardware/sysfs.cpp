@@ -11,7 +11,11 @@
 
 namespace sysfs {
 
-static QString g_root = QStringLiteral("/");
+namespace {
+
+QString g_root = QStringLiteral("/");
+
+}  // namespace
 
 void setRoot(const QString &root) {
     g_root = root.isEmpty() ? QStringLiteral("/") : root;

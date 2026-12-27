@@ -10,8 +10,16 @@
 
 namespace docker {
 
+namespace {
+
 using api::Done;
 using engine::Response;
+
+void oneNetwork(const QString &ref, std::function<void(QJsonObject, const Response &)> done) {
+    engine::get(QStringLiteral("/networks/%1").arg(engine::quote(ref)), [done](const Response &r) { done(r.ok() ? obj(r.json()) : QJsonObject(), r); });
+}
+
+}  // namespace
 
 void listNetworks(const Done &done) {
     engine::get(QStringLiteral("/networks"), [done](const Response &r) {
@@ -63,10 +71,6 @@ void createNetwork(const QString &name, const QString &driver, const QJsonValue 
             say(done, 200, QJsonObject{{"ok", true}, {"id", obj(r.json())["Id"].toString().left(12)}, {"name", name}});
         });
     });
-}
-
-static void oneNetwork(const QString &ref, std::function<void(QJsonObject, const Response &)> done) {
-    engine::get(QStringLiteral("/networks/%1").arg(engine::quote(ref)), [done](const Response &r) { done(r.ok() ? obj(r.json()) : QJsonObject(), r); });
 }
 
 void removeNetwork(const QString &ref, const Done &done) {
