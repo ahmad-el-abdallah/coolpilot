@@ -1,5 +1,7 @@
 #include "scanner.h"
 
+#include "filetraits.h"
+
 #include <QDir>
 #include <QFile>
 #include <QHash>
@@ -12,8 +14,6 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
-
-#include "filetraits.h"
 
 namespace {
 

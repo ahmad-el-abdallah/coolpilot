@@ -1,13 +1,12 @@
 // Sway: applied live with swaymsg, and kept in a marked block of ~/.config/sway/config.
 // Sway can't duplicate a display by itself. wl-mirror does it, if it's installed: a full-screen window on the second display that shows the first one.
-#include "displays/displaybackends.h"
-
 #include "base/jsonutil.h"
 #include "base/pyformat.h"
 #include "base/tools.h"
 #include "desktop/markedblock.h"
 #include "desktop/session.h"
 #include "desktop/userfiles.h"
+#include "displays/displaybackends.h"
 #include "displays/displaylayout.h"
 
 #include <QDir>

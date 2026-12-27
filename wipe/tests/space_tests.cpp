@@ -2,6 +2,8 @@
 // namespace. Nothing here can reach a real drive: the namespace has its own
 // mounts, and goes away with the process.
 
+#include "freespace.h"
+
 #include <QDir>
 #include <QFile>
 #include <QSet>
@@ -14,8 +16,6 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
-
-#include "freespace.h"
 
 namespace {
 

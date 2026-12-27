@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QUrl>
+
 #include <cmath>
 
 namespace {

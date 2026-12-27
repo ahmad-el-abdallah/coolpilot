@@ -1,8 +1,7 @@
 // KDE Plasma, Wayland and X11, through its own kscreen-doctor. Plasma saves the arrangement itself.
-#include "displays/displaybackends.h"
-
 #include "base/jsonutil.h"
 #include "base/pyformat.h"
+#include "displays/displaybackends.h"
 #include "displays/displaylayout.h"
 
 #include <QJsonArray>

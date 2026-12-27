@@ -1,12 +1,12 @@
 #include "cli.h"
 
+#include "itemjson.h"
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocale>
 
 #include <cstdio>
-
-#include "itemjson.h"
 
 const char *usage() {
     return "Usage: coolpilot-wipe check <paths> [--json]\n"

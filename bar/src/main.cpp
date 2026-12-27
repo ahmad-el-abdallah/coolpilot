@@ -5,14 +5,14 @@
 // /run/coolpilot/socket), with POSIX sockets and no event loop, so a run takes a few milliseconds.
 // Always prints one JSON line and exits 0, also when the service is down, because a bar shows
 // whatever the command prints.
+#include "statustext.h"
+
 #include <QByteArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QJsonValue>
 #include <QString>
-
-#include "statustext.h"
 
 #include <algorithm>
 #include <cerrno>

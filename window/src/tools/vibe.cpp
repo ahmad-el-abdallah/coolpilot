@@ -7,12 +7,12 @@
 #include "terminalsetup.h"
 #include "usertools.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QCoreApplication>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QTimer>

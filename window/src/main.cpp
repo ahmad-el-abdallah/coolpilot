@@ -13,12 +13,14 @@
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
-#include <QtQml>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTextStream>
 #include <QTimer>
+#include <QtQml>
+
 #include <optional>
+
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif

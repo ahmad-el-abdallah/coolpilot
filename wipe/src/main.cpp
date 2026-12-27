@@ -2,14 +2,14 @@
 // files, wipes them, and says how sure it is that they are gone. It runs as
 // the desktop user, never as root.
 
+#include "cli.h"
+#include "worker.h"
+
 #include <QCoreApplication>
 
 #include <cstdio>
 #include <sys/resource.h>
 #include <unistd.h>
-
-#include "cli.h"
-#include "worker.h"
 
 int main(int argc, char *argv[]) {
     // The arguments are kept as bytes: a file name doesn't have to be valid text.

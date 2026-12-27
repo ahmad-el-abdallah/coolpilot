@@ -1,3 +1,9 @@
+#include "cli.h"
+#include "driveinfo.h"
+#include "filetraits.h"
+#include "scanner.h"
+#include "wiper.h"
+
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -11,15 +17,9 @@
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
-#include <sys/xattr.h>
 #include <sys/un.h>
+#include <sys/xattr.h>
 #include <unistd.h>
-
-#include "cli.h"
-#include "driveinfo.h"
-#include "filetraits.h"
-#include "scanner.h"
-#include "wiper.h"
 
 namespace {
 

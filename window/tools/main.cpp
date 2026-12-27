@@ -8,6 +8,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QPointer>
+
 #include <cstdio>
 
 int main(int argc, char **argv) {

@@ -1,8 +1,7 @@
 // GNOME, Wayland and X11, through the D-Bus interface that GNOME Settings uses.
 // GNOME saves the arrangement per set of monitors, and asks "Keep these display settings?" by itself.
-#include "displays/displaybackends.h"
-
 #include "base/pyformat.h"
+#include "displays/displaybackends.h"
 #include "displays/displaylayout.h"
 #include "displays/gvariant.h"
 

@@ -2,13 +2,12 @@
 // The arrangement is written as a marked block in the user's config and Hyprland is told to reload; if it then reports a new error, the old file
 // comes back. Only the block is ever touched. Omarchy has a display panel and shortcuts of its own, which load after monitors.lua and win:
 // after applying here their saved choice for these monitors is dropped, so whichever of the two was used last counts.
-#include "displays/displaybackends.h"
-
 #include "base/jsonutil.h"
 #include "base/pyformat.h"
 #include "desktop/markedblock.h"
 #include "desktop/session.h"
 #include "desktop/userfiles.h"
+#include "displays/displaybackends.h"
 #include "displays/displaylayout.h"
 
 #include <QDir>

@@ -1,5 +1,8 @@
 #include "freespace.h"
 
+#include "filetraits.h"
+#include "noise.h"
+
 #include <QRandomGenerator>
 #include <QSet>
 
@@ -11,9 +14,6 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
-
-#include "filetraits.h"
-#include "noise.h"
 
 namespace {
 

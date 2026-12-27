@@ -1,3 +1,6 @@
+#include "deletedscan.h"
+#include "noise.h"
+
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -5,9 +8,6 @@
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QtTest>
-
-#include "deletedscan.h"
-#include "noise.h"
 
 namespace {
 

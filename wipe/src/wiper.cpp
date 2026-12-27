@@ -1,5 +1,8 @@
 #include "wiper.h"
 
+#include "filetraits.h"
+#include "noise.h"
+
 #include <QElapsedTimer>
 #include <QRandomGenerator>
 
@@ -14,9 +17,6 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
-
-#include "filetraits.h"
-#include "noise.h"
 
 namespace {
 

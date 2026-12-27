@@ -1,5 +1,14 @@
 #include "worker.h"
 
+#include "deletedscan.h"
+#include "driveinfo.h"
+#include "freespace.h"
+#include "inhibitor.h"
+#include "itemjson.h"
+#include "scanner.h"
+#include "trash.h"
+#include "wiper.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -15,24 +24,15 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <cstdio>
 #include <csignal>
+#include <cstdio>
 #include <cstring>
-#include <thread>
 #include <iostream>
 #include <memory>
 #include <string>
 #include <sys/statvfs.h>
+#include <thread>
 #include <unistd.h>
-
-#include "deletedscan.h"
-#include "driveinfo.h"
-#include "freespace.h"
-#include "inhibitor.h"
-#include "itemjson.h"
-#include "scanner.h"
-#include "trash.h"
-#include "wiper.h"
 
 namespace {
 

@@ -3,17 +3,17 @@
 // against running it by hand on something real, it refuses any path that isn't
 // inside the machine's own /proof folder.
 
+#include "cli.h"
+#include "deletedscan.h"
+#include "freespace.h"
+#include "wiper.h"
+
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 
 #include <cstdio>
 #include <cstring>
-
-#include "cli.h"
-#include "deletedscan.h"
-#include "freespace.h"
-#include "wiper.h"
 
 int main(int argc, char *argv[]) {
     QCoreApplication app(argc, argv);

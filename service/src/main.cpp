@@ -1,13 +1,13 @@
 // coolpilotd: the CoolPilot service. Without arguments it answers on its socket until it is stopped; with --apply it puts the saved
 // settings on the hardware once and ends (the boot, resume and mode-change units).
 
-#include "server.h"
 #include "base/config.h"
 #include "desktop/session.h"
 #include "displays/monitors.h"
 #include "hardware/sysfs.h"
 #include "records/blackbox.h"
 #include "records/crashdiag.h"
+#include "server.h"
 #include "tuning/chargelimit.h"
 #include "tuning/profiles.h"
 

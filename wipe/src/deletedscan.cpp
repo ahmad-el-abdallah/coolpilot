@@ -1,14 +1,14 @@
 #include "deletedscan.h"
 
+#include "freespace.h"
+#include "noise.h"
+
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QProcess>
 #include <QRegularExpression>
 
 #include <sys/stat.h>
-
-#include "freespace.h"
-#include "noise.h"
 
 namespace {
 

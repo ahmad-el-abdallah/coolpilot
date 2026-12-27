@@ -2,6 +2,7 @@
 
 #include <QLocalSocket>
 #include <QProcess>
+
 #include <unistd.h>
 
 QString Instance::name() {

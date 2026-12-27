@@ -1,12 +1,14 @@
 #include "client.h"
+
 #include "usertools.h"
 
 #include <QJsonArray>
-#include <QLocalSocket>
-#include <QTimer>
-#include <memory>
 #include <QJsonDocument>
+#include <QLocalSocket>
 #include <QProcess>
+#include <QTimer>
+
+#include <memory>
 
 Client::Client(const QString &socket, QObject *parent) : QObject(parent), m_socket(socket) {}
 

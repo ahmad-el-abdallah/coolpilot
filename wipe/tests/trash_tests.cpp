@@ -1,3 +1,5 @@
+#include "trash.h"
+
 #include <QDir>
 #include <QFile>
 #include <QJsonArray>
@@ -9,8 +11,6 @@
 
 #include <sys/stat.h>
 #include <unistd.h>
-
-#include "trash.h"
 
 namespace {
 
