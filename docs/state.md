@@ -87,7 +87,7 @@ CREATE TABLE shutdowns (
 
 ### Shutdown Handler
 
-`service/src/blackbox.cpp` installs a SIGTERM/SIGINT handler that writes the boot into the `shutdowns` table and ends the program.
+`service/src/records/blackbox.cpp` installs a SIGTERM/SIGINT handler that writes the boot into the `shutdowns` table and ends the program.
 
 Every init system sends SIGTERM before a real shutdown/reboot. Restarting the service sends it too, so
 the start of the service first removes the marker of the running boot: a freeze after a restart still counts.

@@ -119,5 +119,5 @@ desktop (e.g. over SSH) it says so and exits 1; run it as your own user, not wit
 talks to the socket with plain `AF_UNIX` and no event loop, about 4–5 ms of CPU a run, because it runs every few seconds in a status
 bar), everything else runs `coolpilot-cli`. Both ask the service on its Unix socket (`COOLPILOT_SOCKET`, default
 `/run/coolpilot/socket`), so they work as your own user without a token. They share the words of `status` and `bar`
-(`bar/src/statustext.*`); `bar/tests/compare.py` checks `bar` against `bar/tests/golden.json`, and `tests/contract/test_cli_command.py`
+(`common/statustext.*`); `bar/tests/compare.py` checks `bar` against `bar/tests/golden.json`, and `tests/contract/test_cli_command.py`
 runs the command as a program.

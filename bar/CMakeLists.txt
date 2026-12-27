@@ -13,7 +13,8 @@ endif()
 
 find_package(Qt6 REQUIRED COMPONENTS Core)
 
-add_executable(coolpilot-bar src/main.cpp src/statustext.cpp)
+add_executable(coolpilot-bar src/main.cpp ../common/statustext.cpp)
+target_include_directories(coolpilot-bar PRIVATE ../common)
 target_link_libraries(coolpilot-bar PRIVATE Qt6::Core)
 target_compile_options(coolpilot-bar PRIVATE -Wall -Wextra)
 if(CMAKE_BUILD_TYPE STREQUAL "Release")

@@ -83,14 +83,14 @@ saves and the fake machine around it. By default they start `service/build/coolp
 | `COOLPILOT_WINDOW_CMD` | `coolpilot-window` beside the command | what `coolpilot open` starts (tests) |
 | `COOLPILOT_NVCC`, `COOLPILOT_OMEGA_HOME`, `COOLPILOT_VIBE_HOME`, `COOLPILOT_WIPE_HELPER`, `COOLPILOT_WIPE_TRASH_TOPS` | | Omo Agent, Vibe and Wipe files (read by the window) |
 
-**Continuous integration** (`.github/workflows/ci.yml`) — every push runs: shellcheck; the C++ programs on Arch twice (`ci/wipe-test.sh`: as
+**Continuous integration** (`.github/workflows/ci.yml`) — every push runs: shellcheck; the C++ programs on Arch twice (`ci/build-test.sh`: as
 released, and with `SANITIZE=1`, which builds every program with AddressSanitizer and UBSan and runs ctest, the bar check, the window
 smoke and e2e tests, the QtQuick tests and the whole contract suite against those builds, as a normal user in a `--privileged --tmpfs /tmp:exec`
 container because the free-space tests need an unprivileged user namespace); Release builds on x86_64 and aarch64 against Ubuntu 24.04's
 Qt 6.4 (the oldest Qt supported), with a tarball of `libexec/` as artifact; and an install, use and uninstall of CoolPilot in systemd
 containers of Ubuntu, Debian, Fedora, openSUSE and Arch, and in an Alpine/OpenRC container (`ci/distro-test.sh`, against
 `ci/Dockerfile` and `ci/Dockerfile.openrc`). Locally:
-`podman run --rm --tmpfs /tmp:exec -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/wipe-test.sh`.
+`podman run --rm --tmpfs /tmp:exec -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/build-test.sh`.
 **Never run the install tests in a `--privileged` container on a real laptop**: it shares the host's `/sys`; mount it read-only
 (`-v /sys:/sys:ro`) as `ci/downgrade-test.sh` requires.
 
@@ -119,16 +119,16 @@ already re-apply synchronously) - the kernel only emits the event when the value
 so a same-value re-apply doesn't loop.
 
 The one exception: touchpad/mouse sensitivity isn't sysfs at all — it's owned by whichever desktop
-session is logged in, so `service/src/session.cpp` reaches into that user's own D-Bus bus / compositor
+session is logged in, so `service/src/desktop/session.cpp` reaches into that user's own D-Bus bus / compositor
 socket (the same way alert delivery shows a desktop notification) to read and set it. See
-`service/src/pointer.cpp`.
+`service/src/desktop/pointer.cpp`.
 
-Monitor arrangement works on five kinds of desktop: `service/src/monitors.cpp` does what is the same everywhere (checks,
+Monitor arrangement works on five kinds of desktop: `service/src/displays/monitors.cpp` does what is the same everywhere (checks,
 keep or undo, the arrangement per set of monitors), `displaylayout.cpp` the arithmetic, and `hyprlanddisplays.cpp`, `swaydisplays.cpp`, `kdedisplays.cpp`, `x11displays.cpp` and `gnomedisplays.cpp` talk to each
 desktop. On Hyprland it persists into `~/.config/hypr/monitors.lua` (`hl.monitor({...})` calls - the same native-Lua mechanism
 `input.lua` already uses) and is rolled back if Hyprland reports a config error. The traps are in [gotchas](gotchas.md).
 
-The workspace switcher (the `workspaces` calls in `api.cpp` and `session.cpp`) is Hyprland only: pure live `hyprctl dispatch` with nothing to
+The workspace switcher (`service/src/desktop/workspaces.cpp`) is Hyprland only: pure live `hyprctl dispatch` with nothing to
 persist. This Hyprland's `dispatch` takes a Lua expression (`hl.dsp.focus({workspace="3"})`,
 `hl.dsp.window.move({workspace="3", follow=false, window="address:0x..."})`), not the classic comma-separated form.
 
@@ -137,7 +137,7 @@ WLR_HEADLESS_OUTPUTS=2`), `kwin_wayland --virtual --output-count 2`, `mutter --h
 `Xorg` with the `dummy` driver all run without a screen. Remove the file capabilities of `sway` and `kwin_wayland` first
 (`setcap -r`), or a rootless container refuses to start them.
 
-Night Light (`service/src/nightlight.cpp`) drives Hyprland's `hyprsunset` daemon, a separate
+Night Light (`service/src/desktop/nightlight.cpp`) drives Hyprland's `hyprsunset` daemon, a separate
 process from Hyprland itself with its own plain config format: `~/.config/hypr/hyprsunset.conf`
 holds one or more `profile { time = HH:MM; identity = true | temperature = N }` blocks, and
 `hyprctl hyprsunset <request>` is a live IPC path (`temperature <N>` sets it, bare `temperature`
@@ -187,16 +187,22 @@ The [README](../README.md#project-structure) has the short version and the namin
 
 ```
 service/            coolpilotd (C++, Qt Core + Network + SQLite), src/:
-                      main.cpp (environment, socket, signals, --apply), server.* (socket, caller check, JSON lines), api.* (the calls)
-                      sysfs.* + settings.* (the whitelist), config.* (config.json), hardware.h, sensors.cpp, gpu.cpp, fans.cpp, keyboard.cpp
-                      tuning.h with profiles.cpp, fanmode.cpp, stability.cpp, chargelimit.cpp, backup.cpp
-                      session.* (desktop sessions, alert settings and delivery, device name), userfiles.* (files in the user's home), system.*
-                      pointer.cpp, nightlight.cpp, gpumode.*, monitors.* + displaylayout.* + displaybackends.* with hyprlanddisplays.cpp,
-                      swaydisplays.cpp, kdedisplays.cpp, x11displays.cpp, gnomedisplays.cpp + gvariant.*
-                      blackbox.* + sqlite.* (recorder, history, crash events), crashdiag.*, report.cpp, watcher.* (alert rules), processes.*
-                      engine.* + docker.* (Docker Engine over its socket), tools.*, pyformat.* (number and date words as the old version wrote them)
+                      main.cpp (environment, socket, signals, --apply), server.* (socket, caller check, JSON lines), api.* (the calls),
+                      system.* (this laptop and its status), processes.* (memory by process)
+                      base/      what everything uses: config.* (config.json), failure.h, jsonutil.h, pyformat.* (number and date words as the
+                                 old version wrote them), sqlite.*, timestamp.*, tools.* (running other programs)
+                      hardware/  sysfs.* + settings.* (the whitelist), sensors, gpu, fans, keyboard
+                      tuning/    profiles, fanmode, stability, chargelimit, backup
+                      desktop/   session.* (finding the logged-in users, running programs as them), userfiles.* (files in their home), markedblock.*
+                                 (CoolPilot's part of a config file), alerts, device (its name), workspaces, pointer, nightlight, gpumode
+                      displays/  monitors.* + displaylayout.* + displaybackends.* with hyprlanddisplays.cpp, swaydisplays.cpp, kdedisplays.cpp,
+                                 x11displays.cpp, gnomedisplays.cpp + gvariant.*
+                      records/   blackbox (recorder, history, crash events), crashdiag, report, watcher (alert rules)
+                      docker/    docker.* (the calls), engine.* (the Docker Engine over its socket), answers, containers, exec, images, registrylogin,
+                                 networks, diskuse, stats, daemon
                     tests/ (ctest: watcher, layout, gvariant; golden/)
-cli/                coolpilot-cli: the `coolpilot` command on the socket (src/main.cpp, shares bar/src/statustext.*)
+common/             statustext.*: the words of `coolpilot status` and `coolpilot bar`, compiled into both programs
+cli/                coolpilot-cli: the `coolpilot` command on the socket (src/main.cpp)
 bar/                coolpilot-bar: `coolpilot bar` for status bars (AF_UNIX, no event loop); tests/compare.py + golden.json
 window/             coolpilot-window (Qt Quick): src/ (client.* asks the service, poller.* asks again and again, dashboard.*, theme.*, instance.*,
                     files.*, icons.*, tools/ = Vibe, Omo Agent and Wipe files in the window), src/qml/ (the pages and parts), icons/, tests/ (smoke, e2e, qml)
@@ -206,6 +212,6 @@ tests/contract/     the contract tests and the fake machine
 crashdiag/          standalone crash-test script
 systemd/            3 service units + udev rules (systemd distros)
 openrc/             3 init scripts + udev rules + elogind sleep hook (OpenRC distros)
-ci/                 wipe-test.sh (C++ programs on Arch), distro-test.sh (install on 6 distros), downgrade-test.sh (back to python-last), Dockerfiles
+ci/                 build-test.sh (C++ programs on Arch), distro-test.sh (install on 6 distros), downgrade-test.sh (back to python-last), Dockerfiles
 install.sh / uninstall.sh   build, install and remove; detect systemd vs OpenRC and install the matching one
 ```

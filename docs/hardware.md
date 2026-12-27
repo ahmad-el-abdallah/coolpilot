@@ -13,16 +13,16 @@
 
 ## Non-Sysfs Hardware Access
 
-These features reach into the user's desktop session via D-Bus / compositor socket (`service/src/session.cpp`):
+These features reach into the user's desktop session via D-Bus / compositor socket (`service/src/desktop/session.cpp`):
 
-- **Touchpad/mouse sensitivity** — `service/src/pointer.cpp` (Hyprland, Sway, GNOME, KDE, X11)
-- **Monitor arrangement** — `service/src/monitors.cpp` with one file per desktop (`hyprlanddisplays.cpp`, `swaydisplays.cpp`, `gnomedisplays.cpp`, `kdedisplays.cpp`, `x11displays.cpp`): Hyprland (`hyprctl` + config block), Sway (`swaymsg` + config block), GNOME (`org.gnome.Mutter.DisplayConfig` over D-Bus), KDE Plasma (`kscreen-doctor`), X11 (`xrandr`)
-- **Workspaces** — the workspaces calls in `service/src/api.cpp` (Hyprland only, live `hyprctl dispatch`)
-- **Night light** — `service/src/nightlight.cpp` (hyprsunset daemon + config)
+- **Touchpad/mouse sensitivity** — `service/src/desktop/pointer.cpp` (Hyprland, Sway, GNOME, KDE, X11)
+- **Monitor arrangement** — `service/src/displays/monitors.cpp` with one file per desktop (`hyprlanddisplays.cpp`, `swaydisplays.cpp`, `gnomedisplays.cpp`, `kdedisplays.cpp`, `x11displays.cpp`): Hyprland (`hyprctl` + config block), Sway (`swaymsg` + config block), GNOME (`org.gnome.Mutter.DisplayConfig` over D-Bus), KDE Plasma (`kscreen-doctor`), X11 (`xrandr`)
+- **Workspaces** — `service/src/desktop/workspaces.cpp` (Hyprland only, live `hyprctl dispatch`)
+- **Night light** — `service/src/desktop/nightlight.cpp` (hyprsunset daemon + config)
 
-Processes (`monitoring/processes.py`) need neither: they are read from `/proc/*/status`, and caches are dropped via `/proc/sys/vm/drop_caches`.
+Processes (`service/src/processes.cpp`) need neither: they are read from `/proc/*/status`, and caches are dropped via `/proc/sys/vm/drop_caches`.
 
-## Whitelisted Settings (`hw/sysfs.py::SETTINGS`)
+## Whitelisted Settings (`service/src/hardware/settings.cpp`)
 
 Every writable setting is defined once with:
 - `key`, `label`, `group` (power/cpu/gpu/battery/display)
@@ -34,7 +34,7 @@ Every writable setting is defined once with:
 - `to_raw`/`from_raw`: UI ↔ sysfs conversion (e.g., MHz ↔ kHz)
 - `inverted`: for Intel `no_turbo` (1 = off)
 
-Example (`service/src/settings.cpp`, shortened):
+Example (`service/src/hardware/settings.cpp`, shortened):
 ```cpp
 {"cpu_max_mhz", "Max CPU frequency", "cpu", Kind::Int, "MHz",
  /*paths*/ [] { return cpuPolicies("scaling_max_freq"); },
@@ -52,7 +52,7 @@ Ranges change dynamically:
 
 ## Desktop Session Access
 
-`service/src/session.cpp` finds the logged-in users under `/run/user` and starts the desktop's own programs as that user with
+`service/src/desktop/session.cpp` finds the logged-in users under `/run/user` and starts the desktop's own programs as that user with
 `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS` (`unix:path=<rundir>/bus`), `HOME` and a fixed `PATH`; the service's own environment is
 never passed on. Used by alert delivery (notifications) and by everything in `monitors.cpp`, `pointer.cpp`, `nightlight.cpp` and the
 workspaces calls. Files in the user's home are written with `userfiles.*` (the user's own file rights, so nothing ends up owned by root).

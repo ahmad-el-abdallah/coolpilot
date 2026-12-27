@@ -22,7 +22,7 @@ Four modes stored in `config.json`:
 Re-applied at: boot, resume, platform-profile change. Stability mode's fan option wins while active.
 
 ```python
-# the logic (as the Python version wrote it), now in service/src/fanmode.cpp
+# the logic (as the Python version wrote it), now in service/src/tuning/fanmode.cpp
 def enforce() -> dict:
     spec, _ = desired()  # considers stability mode, config, custom
     return profiles.apply_fans(spec)
@@ -35,7 +35,7 @@ def enforce() -> dict:
 **Solution**: CoolPilot remembers last value set and replays at boot/resume via `keyboard_rgb.enforce()`.
 
 ```python
-# the logic (as the Python version wrote it), now in service/src/keyboard.cpp
+# the logic (as the Python version wrote it), now in service/src/hardware/keyboard.cpp
 def set(mode, rgb, speed, _save=True):
     sysfs.write(_rgb_file(), f"1 {mode_n} {r} {g} {b} {speed}")
     if _save:
@@ -53,7 +53,7 @@ hyprsunset daemon reads `~/.config/hypr/hyprsunset.conf` **once at launch**. Cha
 **Solution**: CoolPilot kills + restarts daemon on **any** config change (even temperature tweak).
 
 ```python
-# set_mode() (as the Python version wrote it, shortened), now in service/src/nightlight.cpp
+# set_mode() (as the Python version wrote it, shortened), now in service/src/desktop/nightlight.cpp
 changed = _write_conf(uid, merged)
 if changed and was_running:
     _kill_daemon(uid)
@@ -109,7 +109,7 @@ Firmware reduces limits on battery:
 **Solution**: App clamps values to live range, shows 🔒 instead of failing.
 
 ```python
-# resolve() (as the Python version wrote it), now in service/src/profiles.cpp
+# resolve() (as the Python version wrote it), now in service/src/tuning/profiles.cpp
 if lo is not None and hi is not None and lo == hi:
     raise Skip(f"fixed at {lo}{s.unit} by firmware {power_source()}")
 ```
@@ -123,7 +123,7 @@ On OpenRC (no systemd-journald), crash history falls back to black box:
 - Boot with no `shutdowns` entry (and not current boot) = crash
 
 ```python
-# the logic (as the Python version wrote it), now in service/src/crashdiag.cpp
+# the logic (as the Python version wrote it), now in service/src/records/crashdiag.cpp
 if not shutil.which("journalctl"):
     from . import blackbox
     return blackbox.boots_from_samples(limit)

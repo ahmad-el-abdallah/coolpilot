@@ -29,7 +29,7 @@ python3 bar/tests/compare.py bar/build/coolpilot-bar service/build/coolpilotd
 python3 window/tests/smoke.py window/build/coolpilot-window && python3 window/tests/e2e.py window/build/coolpilot-window service/build/coolpilotd && window/tests/run-qml.sh
 
 # Everything on Arch in a container, as CI does (SANITIZE=1: ASan + UBSan on every program; rootless podman works, needs network)
-podman run --rm --tmpfs /tmp:exec -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/wipe-test.sh
+podman run --rm --tmpfs /tmp:exec -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/build-test.sh
 
 # Try the service by hand as a normal user (reads work, writes fail), and the window on it
 COOLPILOT_SOCKET=/tmp/cp.sock COOLPILOT_CONFIG_DIR=/tmp/cp-conf COOLPILOT_DATA_DIR=/tmp/cp-data service/build/coolpilotd &
@@ -63,8 +63,8 @@ All installed into `/opt/coolpilot/libexec/` (one folder: the cli finds the wind
 ## Security model (see `docs/security.md`)
 
 - No TCP port. The socket is mode 0777; the **caller's uid** (`SO_PEERCRED`) must be root or `COOLPILOT_USER` (the units set it: under systemd there is no `SUDO_USER`).
-- Sysfs writes whitelist-only (`service/src/settings.cpp`, `sysfs.cpp`), each validated against current firmware min/max.
-- Files in the user's home are written with the user's own rights (`service/src/userfiles.*`), never as root.
+- Sysfs writes whitelist-only (`service/src/hardware/settings.cpp`, `sysfs.cpp`), each validated against current firmware min/max.
+- Files in the user's home are written with the user's own rights (`service/src/desktop/userfiles.*`), never as root.
 - `/etc/coolpilot/token` is no longer used (kept for going back to the Python version).
 
 ---
@@ -72,13 +72,15 @@ All installed into `/opt/coolpilot/libexec/` (one folder: the cli finds the wind
 ## File layout
 
 ```
-service/src/    main.cpp, server.*, api.* (routes), sysfs.*, settings.*, config.*, sensors/gpu/fans/keyboard.cpp, profiles/fanmode/stability/chargelimit/backup.cpp,
-                session.*, userfiles.*, pointer/nightlight/gpumode, monitors.* + displaylayout.* + displaybackends.* + {hyprland,sway,kde,x11,gnome}displays.cpp,
-                blackbox.* + sqlite.*, crashdiag.*, report.cpp, watcher.* (alerts), processes.*, engine.* + docker.*, system.*
+service/src/    main.cpp, server.*, api.* (routes), system.*, processes.*, then one header and one .cpp per module in
+                base/ (config, tools, pyformat, sqlite, ...) hardware/ (sysfs, settings, sensors, gpu, fans, keyboard) tuning/ (profiles, fanmode, stability,
+                chargelimit, backup) desktop/ (session, userfiles, alerts, workspaces, pointer, nightlight, gpumode) displays/ (monitors + one file per
+                desktop) records/ (blackbox, crashdiag, report, watcher) docker/. Included as "hardware/sysfs.h"
 service/tests/  ctest (watcher, layout, gvariant), golden/ (frozen from the Python version)
 window/src/     client.* (the socket), poller.*, dashboard.*, theme.*, instance.* (one window), tools/ (vibe, omo, wipe), qml/ (pages)
 window/tests/   smoke.py, e2e.py, run-qml.sh, fixtures/
 tests/contract/ pytest harness + fake machine (faketree.py, fakeengine.py): the spec of the service and the command
+common/         statustext.* (compiled into cli and bar)
 bar/ cli/ wipe/ crashdiag/ systemd/ (3 units + udev) openrc/ (3 scripts + udev + sleep hook) ci/ docs/ install.sh uninstall.sh
 ```
 
@@ -98,7 +100,7 @@ Every file is listed in `docs/development.md`; naming rules are in `README.md`. 
 | Charge limit | `/sys/class/power_supply/BAT*/charge_control_end_threshold` |
 | Keyboard RGB | `/sys/class/leds/asus::kbd_backlight/kbd_rgb_mode` (write-only) |
 
-Touchpad/mouse sensitivity, monitor arrangement, workspaces and night light are NOT sysfs — they reach into the user's desktop session via D-Bus / compositor socket (`service/src/session.cpp`). Processes are read from `/proc`.
+Touchpad/mouse sensitivity, monitor arrangement, workspaces and night light are NOT sysfs — they reach into the user's desktop session via D-Bus / compositor socket (`service/src/desktop/session.cpp`). Processes are read from `/proc`.
 
 ---
 

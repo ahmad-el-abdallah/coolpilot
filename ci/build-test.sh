@@ -4,7 +4,7 @@
 # an archlinux container started with --privileged (the free-space tests use an
 # unprivileged user namespace, which the default container profile blocks; --tmpfs /tmp:exec
 # because the tests expect the plain filesystem a desktop has, not an overlay):
-#   docker run --rm --privileged --tmpfs /tmp:exec -v "$PWD:/src:ro" archlinux:latest bash /src/ci/wipe-test.sh
+#   docker run --rm --privileged --tmpfs /tmp:exec -v "$PWD:/src:ro" archlinux:latest bash /src/ci/build-test.sh
 # The helper refuses to run as root, so everything after the packages runs as a user.
 # SANITIZE=1 (the "sanitizers" job): every program is built in Debug with the address and undefined-behaviour checkers on
 # (service and cli always are), and all the tests run against those builds. A memory mistake or undefined behaviour then

@@ -14,8 +14,8 @@ endif()
 find_package(Qt6 REQUIRED COMPONENTS Core)
 
 # the words of `status` and `bar` are shared with coolpilot-bar
-add_executable(coolpilot-cli src/main.cpp ../bar/src/statustext.cpp)
-target_include_directories(coolpilot-cli PRIVATE ../bar/src)
+add_executable(coolpilot-cli src/main.cpp ../common/statustext.cpp)
+target_include_directories(coolpilot-cli PRIVATE ../common)
 target_link_libraries(coolpilot-cli PRIVATE Qt6::Core)
 target_compile_options(coolpilot-cli PRIVATE -Wall -Wextra)
 target_compile_definitions(coolpilot-cli PRIVATE QT_NO_CAST_FROM_BYTEARRAY)

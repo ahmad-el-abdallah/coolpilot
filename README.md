@@ -344,7 +344,7 @@ The service has to run as **root** to write to sysfs, so it is locked down:
   gets a 403;
 - **it trusts that account**: any program running as you can change settings (only the whitelisted ones), as the window itself can;
 - only a **whitelist of settings** can be written, each validated against its type and the firmware's live min/max
-  (`service/src/settings.cpp`, `sysfs.cpp`); nothing accepts raw file paths;
+  (`service/src/hardware/settings.cpp`, `sysfs.cpp`); nothing accepts raw file paths;
 - files in your home are written with **your own** file rights, never as root, so a link planted there can't trick the service;
 - the window, the command and Wipe files run as you, never root; the wipe helper refuses to run as root;
 - crash tests run as your normal user;
@@ -408,7 +408,7 @@ python3 window/tests/screenshots.py window/build/coolpilot-window               
 shellcheck install.sh uninstall.sh crashdiag/crashdiag.sh ci/*.sh
 
 # everything on Arch in a container, with the sanitizers on (as CI does)
-podman run --rm --tmpfs /tmp:exec -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/wipe-test.sh
+podman run --rm --tmpfs /tmp:exec -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/build-test.sh
 ```
 
 **Never run the install tests in a `--privileged` container on a real laptop without `-v /sys:/sys:ro`**: a container shares the host's
@@ -424,6 +424,7 @@ service/                 coolpilotd: the root service (C++, Qt Core + Network + 
 window/                  coolpilot-window: the Qt Quick window (all 21 pages); src/qml/ has the pages; icons/
 cli/                     coolpilot-cli: the `coolpilot` command
 bar/                     coolpilot-bar: `coolpilot bar` for status bars (a few ms per run)
+common/                  the words `coolpilot status` and `coolpilot bar` share
 wipe/                    coolpilot-wipe: the helper of the Wipe files page
 tests/contract/          the tests of the service and the command, on a fake machine
 crashdiag/               stand-alone crash-test script

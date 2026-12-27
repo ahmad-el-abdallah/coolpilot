@@ -87,7 +87,7 @@ service uses is time inside the kernel (reading sensors, writing the black box),
 ## Key Design Patterns
 
 ### 1. Whitelisted Sysfs Writes (Security Boundary)
-Only explicitly defined settings in `service/src/settings.cpp` (written through `sysfs.cpp`) can be written. Each write validates against live firmware min/max.
+Only explicitly defined settings in `service/src/hardware/settings.cpp` (written through `sysfs.cpp`) can be written. Each write validates against live firmware min/max.
 
 ### 2. Firmware Reload on Mode Change
 When `platform_profile` changes, ASUS firmware reloads its own fan curves and power limits. The `coolpilot-resume` service fires on every `SUBSYSTEM=="platform-profile"` udev event to re-apply. Kernel only emits when value actually changes → no loop.
@@ -99,13 +99,13 @@ Four modes: `default` (factory), `stability` (anti-freeze curve), `performance` 
 `kbd_rgb_mode` sysfs node is 0600 (-w-------), can't be read back. CoolPilot remembers last value set and replays at boot/resume via `enforce()`.
 
 ### 5. Desktop Session Access from Root
-The service runs as root but needs the user's D-Bus/compositor socket: `service/src/session.cpp` starts the desktop's own programs (`hyprctl`, `swaymsg`, `gdbus`, `kscreen-doctor`, `xrandr`, `notify-send`…) as the logged-in user with that user's `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`. Used by alert delivery and everything in `monitors.cpp`, `pointer.cpp`, `nightlight.cpp` and the workspaces calls.
+The service runs as root but needs the user's D-Bus/compositor socket: `service/src/desktop/session.cpp` starts the desktop's own programs (`hyprctl`, `swaymsg`, `gdbus`, `kscreen-doctor`, `xrandr`, `notify-send`…) as the logged-in user with that user's `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`. Used by alert delivery and everything in `monitors.cpp`, `pointer.cpp`, `nightlight.cpp` and the workspaces calls.
 
 ### 6. Crash Detection Without journald (OpenRC)
-`service/src/blackbox.cpp` records the `shutdowns` table from a SIGTERM handler (every init system sends SIGTERM on real shutdown). Boot with no clean-shutdown marker = crash. `crashdiag.cpp` falls back to this when there is no `journalctl`.
+`service/src/records/blackbox.cpp` records the `shutdowns` table from a SIGTERM handler (every init system sends SIGTERM on real shutdown). Boot with no clean-shutdown marker = crash. `crashdiag.cpp` falls back to this when there is no `journalctl`.
 
 ### 7. Changes to the Displays Undo Themselves
-`service/src/monitors.cpp` holds the timer for "Keep these display settings?", not the page: the page may be on the screen that went
+`service/src/displays/monitors.cpp` holds the timer for "Keep these display settings?", not the page: the page may be on the screen that went
 dark. A watcher thread in the service looks every 3 s at `/sys/class/drm/*/status` and the desktops' sockets (small files, no
 programs started) and puts back the arrangement remembered for that set of monitors.
 
