@@ -2,7 +2,6 @@
 // X11 has no scale per monitor, and forgets the arrangement at logout: CoolPilot puts it back (see monitors::restore).
 #include "displaybackends.h"
 
-#include "pyformat.h"
 
 #include <QJsonArray>
 #include <QRegularExpression>

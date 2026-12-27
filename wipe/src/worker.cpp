@@ -667,10 +667,8 @@ private:
 
     // Looked for again until it is found: the folder is made when the first file is trashed, which may be after the helper started
     const QByteArray &homeTrash() {
-        if (!m_homeTrashRead || m_homeTrash.isEmpty()) {
+        if (m_homeTrash.isEmpty())
             m_homeTrash = homeTrashPath();
-            m_homeTrashRead = true;
-        }
         return m_homeTrash;
     }
 
@@ -739,7 +737,6 @@ private:
     std::shared_ptr<FreeSpaceWiper> m_space;
     QVector<Leftover> m_found;
     QByteArray m_homeTrash;
-    bool m_homeTrashRead = false;
 };
 
 } // namespace

@@ -12,7 +12,6 @@ import time
 
 import pytest
 
-import faketree
 from conftest import free_port
 from faketree import BIN, SESSION_HOME, fake_script, fake_tool, tool_calls
 

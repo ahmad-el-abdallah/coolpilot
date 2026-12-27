@@ -1,7 +1,6 @@
 #include "tuning.h"
 
 #include "config.h"
-#include "pyformat.h"
 #include "settings.h"
 #include "sysfs.h"
 

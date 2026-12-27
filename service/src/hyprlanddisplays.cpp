@@ -15,8 +15,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
-#include <cstdio>
-#include <cstdlib>
 
 namespace displays {
 

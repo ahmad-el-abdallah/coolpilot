@@ -5,7 +5,6 @@
 #include <QUrl>
 
 #include <algorithm>
-#include <cerrno>
 #include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>

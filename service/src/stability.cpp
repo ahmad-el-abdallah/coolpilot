@@ -4,7 +4,6 @@
 #include "hardware.h"
 #include "pyformat.h"
 #include "settings.h"
-#include "sysfs.h"
 
 // Stability mode: a set of protections against the freeze/reset fault (less heat and current = less stress on weak solder joints).
 // The choices are kept in stability.json, which holds only what the user changed; the rest falls back to RECOMMENDED. While Stability is on,

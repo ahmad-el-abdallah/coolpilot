@@ -10,7 +10,6 @@
 #include <QLocalSocket>
 #include <QPointer>
 #include <QTimer>
-#include <cstdio>
 #include <sys/socket.h>
 
 namespace {

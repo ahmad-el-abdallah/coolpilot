@@ -7,7 +7,7 @@ import time
 import pytest
 
 import faketree
-from faketree import add_session, config, fake_hyprland, hypr_monitor, hypr_read, hypr_write, tool_calls
+from faketree import config, fake_hyprland, hypr_read, hypr_write, tool_calls
 
 SERVICE_ENV = {"COOLPILOT_DISPLAY_CONFIRM_SECONDS": "3", "COOLPILOT_DISPLAY_SETTLE_SECONDS": "0.5"}
 BEGIN = "-- BEGIN COOLPILOT MONITORS (managed by CoolPilot - edits only this block) --"

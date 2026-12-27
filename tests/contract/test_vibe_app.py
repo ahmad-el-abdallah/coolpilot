@@ -12,7 +12,6 @@ import time
 
 import pytest
 
-import faketree
 from faketree import BIN, SESSION_HOME, fake_script, fake_tool, tool_calls
 
 USES_TOOLS = True
@@ -173,7 +172,7 @@ def test_remove_waits_for_a_setup(client):
 # ---- what only the window can do without touching the real desktop ----
 
 def test_setup_opens_a_terminal_with_a_quoted_folder(client):
-    log = fake_tool("xdg-terminal-exec")
+    fake_tool("xdg-terminal-exec")
     folder = "~/My $(touch pwned)'; code"
     st = setup(client, folder=folder, folder_icon=False, source=False).get_json()
     assert st["setup"] == "running"

@@ -3,7 +3,7 @@ import json
 import os
 
 import faketree
-from faketree import SESSION_HOME, add_session, fake_script, tool_calls
+from faketree import add_session, fake_script, tool_calls
 
 SERVICE_ENV = {"COOLPILOT_X11_CONF": os.path.join(faketree.SESSION_HOME, "x11-pointer.conf")}
 

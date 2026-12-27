@@ -4,14 +4,11 @@ The service is a program, started from a command, and the tests only look at wha
 writes. By default it is the C++ service built in service/build (COOLPILOT_CONTRACT_CMD names another binary). The environment it gets is
 part of the contract, and documented in docs/development.md.
 """
-import http.client
 import json
-import urllib.parse
 import os
 import shlex
 import socket
 import subprocess
-import sys
 import time
 
 import pytest

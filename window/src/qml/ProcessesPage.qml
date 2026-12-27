@@ -48,7 +48,6 @@ ScrollPage {
                 Layout.fillWidth: true
                 spacing: 12
                 Field {
-                    id: filterField
                     objectName: "process-filter"
                     Layout.maximumWidth: 400
                     placeholderText: "Filter by name, PID, or command…"

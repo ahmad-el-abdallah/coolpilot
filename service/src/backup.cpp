@@ -247,10 +247,8 @@ static void merge(QJsonObject &into, const QJsonObject &from) {
 
 QJsonObject restore(const QJsonValue &data, const QJsonArray &requested) {
     QStringList parts;
-    QStringList ordered;
     for (const QJsonValue &r : requested)
-        if (r.isString() && PARTS.contains(r.toString())) ordered << r.toString();
-    parts = ordered;
+        if (r.isString() && PARTS.contains(r.toString())) parts << r.toString();
     if (parts.isEmpty()) throw Failure{QStringLiteral("choose what to restore")};
     Checked c = check(data);
     QJsonObject results;

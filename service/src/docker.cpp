@@ -43,8 +43,6 @@ QJsonValue orElse(const QJsonValue &v, const QJsonValue &fallback) { return py::
 // "2026-12-20T10:11:12.123456789Z" -> "2026-12-20 10:11:12"
 QString shortTime(const QJsonValue &v) { return v.toString().left(19).replace(QLatin1Char('T'), QLatin1Char(' ')); }
 
-QString whatItIs(const Response &r) { return r.failure(); }
-
 // What to tell the person when a call failed; `missing` names what was looked up
 QString apiError(const Response &r, const QString &missing) {
     if (r.status == 404 || r.failure().contains(QLatin1String("404"))) return QStringLiteral("%1 not found").arg(missing);
@@ -795,7 +793,6 @@ void removeVolume(const QString &name, const Done &done) {
 // ------------------------------------------------------------------ the big clean-up
 
 struct Prune {
-    bool containers, images, volumes, networks, builder;
     QJsonObject out{{"ok", true}, {"containers_deleted", QJsonArray()}, {"images_deleted", QJsonArray()}};
     double reclaimed = 0;
     QStringList steps;
@@ -809,10 +806,8 @@ void pruneStep(std::shared_ptr<Prune> p, const Done &done) {
     }
     const QString step = p->steps[p->next++];
     engine::Query q;
-    QString path = QStringLiteral("/%1/prune").arg(step);
     if (step == QLatin1String("images")) q.append({QStringLiteral("filters"), QString::fromUtf8(convertFilters({{"dangling", false}}))});
-    if (step == QLatin1String("build")) path = QStringLiteral("/build/prune");
-    engine::request(QStringLiteral("POST"), path, q, {}, 15000, [=](const Response &r) {
+    engine::request(QStringLiteral("POST"), QStringLiteral("/%1/prune").arg(step), q, {}, 15000, [=](const Response &r) {
         if (!r.ok()) return fail(done, QStringLiteral("Docker system prune failed: ") + r.failure());
         const QJsonObject o = obj(r.json());
         if (step == QLatin1String("containers")) p->out["containers_deleted"] = orElse(get(o, "ContainersDeleted"), QJsonArray());
@@ -951,7 +946,6 @@ QString daemonControl(const QString &action) {
     if (init.isEmpty()) return QStringLiteral("No supported init system found");
     QList<QStringList> cmds;
     if (init == QLatin1String("systemd")) {
-        const QStringList sc{QStringLiteral("systemctl")};
         auto c = [&](const char *verb, const char *unit) { return QStringList{QStringLiteral("systemctl"), QLatin1String(verb), QLatin1String(unit)}; };
         if (action == QLatin1String("start")) cmds = {c("start", "docker.socket"), c("start", "docker")};
         if (action == QLatin1String("stop")) cmds = {c("stop", "docker"), c("stop", "docker.socket")};

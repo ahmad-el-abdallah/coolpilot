@@ -1,7 +1,6 @@
 """The NVIDIA GPU in the readings: skipped while it sleeps (asking it would wake it), read through `nvidia-smi` otherwise."""
-import os
 
-from faketree import ROOT, fake_tool, tool_calls, w
+from faketree import fake_tool, tool_calls, w
 
 PCI = "sys/bus/pci/devices/0000:01:00.0"
 CSV = "NVIDIA GeForce RTX 4060 Laptop GPU, 48, 12.50, 210, 810, 7, 512, 8188, P8, 570.144"

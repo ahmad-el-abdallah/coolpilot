@@ -18,7 +18,6 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <functional>
-#include <QStandardPaths>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>

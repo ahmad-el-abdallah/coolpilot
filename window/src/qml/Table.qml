@@ -56,7 +56,6 @@ ColumnLayout {
                 }
                 // Built only for the cells that need them: a table of 250 plain cells holds 250 texts and nothing else.
                 Loader {
-                    id: oneLineLoader
                     active: !!cell.c.elide
                     anchors { left: parent.left; right: parent.right; top: parent.top; topMargin: 6 }
                     sourceComponent: Words {

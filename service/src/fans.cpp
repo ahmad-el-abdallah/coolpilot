@@ -1,6 +1,5 @@
 #include "hardware.h"
 
-#include "config.h"
 #include "pyformat.h"
 #include "sysfs.h"
 

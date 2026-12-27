@@ -11,7 +11,6 @@ function tempTone(t) { return t === null || t === undefined ? "" : t >= 90 ? "ba
 
 // Plain words for the modes (the web page uses emoji; this window doesn't).
 var MODE_LABELS = { quiet: "Silent", balanced: "Balanced", performance: "Turbo" }
-function modeLabel(v) { return MODE_LABELS[v] || String(v).replace(/_/g, " ") }
 // Fan temperatures are shown like "now 58°C" and speeds like "2100 rpm"; both fall back to a dash.
 
 // What an action did, from the service's {setting: "ok" | "ok: note" | "skipped: why" | error}, like summarizeResults().

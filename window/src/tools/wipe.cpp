@@ -32,8 +32,6 @@ constexpr int kRequestTimeoutMs = 20000;
 
 struct WipeError { QString message; };
 
-bool truthyError(const QJsonObject &r) { return !r["error"].toString().isEmpty(); }
-
 double now() { return double(QDateTime::currentMSecsSinceEpoch()) / 1000.0; }
 
 QString findHelper() {
@@ -132,7 +130,7 @@ public:
 
     // A read-only scan of a disk image (or a drive this user may read) for deleted files that may still be there. The page learns the answer from status()["find"].
     QJsonObject findDeleted(const QJsonValue &path) {
-        if (!validPath(path, true)) throw WipeError{QStringLiteral("path must be the full path of a disk image")};
+        if (!validPath(path)) throw WipeError{QStringLiteral("path must be the full path of a disk image")};
         if (find.toObject().value(QStringLiteral("state")).toString() == QLatin1String("running")) throw WipeError{QStringLiteral("A scan is already running")};
         send({{"cmd", "find"}, {"path", path}});
         return {{"ok", true}};
@@ -140,7 +138,6 @@ public:
 
     // What the helper answers to a question, later
     void ask(QJsonObject command, const std::function<void(const QJsonObject &reply, const QString &error)> &then) {
-        QString failure;
         try {
             ensure();
         } catch (const WipeError &e) {
@@ -176,10 +173,10 @@ private:
         QTimer *timer;
     };
 
-    static bool validPath(const QJsonValue &p, bool image) {
+    static bool validPath(const QJsonValue &p) {
         if (!p.isString()) return false;
         const QString s = p.toString();
-        return s.startsWith(QLatin1Char('/')) && !s.contains(QChar(0)) && s.size() <= 4096 && (image || true);
+        return s.startsWith(QLatin1Char('/')) && !s.contains(QChar(0)) && s.size() <= 4096;
     }
 
     static QStringList cleanPaths(const QJsonValue &paths) {
@@ -187,7 +184,7 @@ private:
         if (paths.toArray().size() > kMaxPaths) throw WipeError{QStringLiteral("at most %1 items at a time").arg(kMaxPaths)};
         QStringList out;
         for (const QJsonValue &p : paths.toArray()) {
-            if (!validPath(p, false)) throw WipeError{QStringLiteral("every path must be an absolute path")};
+            if (!validPath(p)) throw WipeError{QStringLiteral("every path must be an absolute path")};
             out << p.toString();
         }
         return out;
@@ -455,7 +452,7 @@ bool handle(const QString &method, const QStringList &seg, const QString &query,
                 }
             if (path.contains(QChar(0)) || path.size() > 4096 || (!path.isEmpty() && !path.startsWith(QLatin1Char('/')))) throw WipeError{QStringLiteral("path must be an absolute path")};
             return asked({{"cmd", "browse"}, {"path", path}}, [](const QJsonObject &r) {
-                if (r.contains(QStringLiteral("error")) && truthyError(r)) throw WipeError{r["error"].toString()};
+                if (!r["error"].toString().isEmpty()) throw WipeError{r["error"].toString()};
                 QJsonObject out = r;
                 out.remove(QStringLiteral("event"));
                 out.remove(QStringLiteral("req"));

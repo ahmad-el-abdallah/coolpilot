@@ -17,7 +17,6 @@
 #include <QRegularExpression>
 #include <QSysInfo>
 #include <cmath>
-#include <unistd.h>
 
 namespace {
 

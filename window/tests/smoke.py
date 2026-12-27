@@ -129,7 +129,6 @@ def main(binary):
              "wipe": set(),
              # no stats on the first tab: they are only asked for while the Resources tab or a drawer is open
              "docker": {"/api/docker/available", "/api/docker/daemon/status", "/api/docker/containers"}}
-    everything = set().union(*pages.values()) | {"/api/profiles", "/api/system", "/api/blackbox/crashes"}
     for page, wanted in pages.items():
         del seen[:]
         r, shot = run(binary, sock, "--page", page)

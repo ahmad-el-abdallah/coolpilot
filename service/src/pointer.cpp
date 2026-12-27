@@ -14,10 +14,6 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
-#include <cerrno>
-#include <cstring>
-#include <pwd.h>
-#include <unistd.h>
 
 namespace pointer {
 

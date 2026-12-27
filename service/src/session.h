@@ -72,13 +72,6 @@ QString name();      // "ASUS TUF Gaming A15 FA507NVR"
 QString cpuModel();
 }  // namespace device
 
-namespace userFiles {
-// Write a file in a user's home: folders made for it and the file are handed to the user (when this runs as root), never through a link. Throws Failure with the system's words.
-void write(const QString &path, const QString &text, uint uid);
-// Copy `path` next to itself with the time in the name; the path of the copy
-QString backUp(const QString &path, uint uid);
-}  // namespace userFiles
-
 namespace pointer {
 QJsonObject describe();
 QJsonObject set(const QString &kind, double value);   // throws Failure

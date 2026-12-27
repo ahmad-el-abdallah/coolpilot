@@ -139,7 +139,6 @@ ColumnLayout {
         Repeater {
             model: chart.series.length <= 4 ? chart.series.length : 0
             delegate: Words {
-                id: endName
                 required property int index
                 readonly property var s: chart.series[index]
                 readonly property int last: { for (let i = s.values.length - 1; i >= 0; --i) if (s.values[i] !== null && s.values[i] !== undefined) return i; return -1 }
@@ -172,7 +171,6 @@ ColumnLayout {
             onExited: chart.hover = -1
         }
         Rectangle {
-            id: tip
             visible: chart.hover >= 0
             readonly property real at: chart.hover >= 0 ? chart.atX(chart.times[chart.hover]) : 0
             x: at > plot.width * .6 ? at - width - 12 : at + 12

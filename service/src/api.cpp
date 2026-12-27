@@ -12,7 +12,6 @@
 #include "session.h"
 #include "system.h"
 #include "settings.h"
-#include "sysfs.h"
 #include "tuning.h"
 
 #include <QDateTime>

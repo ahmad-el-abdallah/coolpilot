@@ -3,7 +3,6 @@ import os
 import tempfile
 import time
 
-import faketree
 from faketree import BATTERY, add_session, fake_script, tool_calls, w
 
 OMARCHY = tempfile.mkdtemp(prefix="coolpilot-contract-omarchy-")   # stands for /usr/share/omarchy/shell

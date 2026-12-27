@@ -8,7 +8,6 @@ import time
 
 import pytest
 
-import faketree
 
 GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden", "blackbox_schema.json")
 NOW_BOOT = "11111111222233334444555555555555"

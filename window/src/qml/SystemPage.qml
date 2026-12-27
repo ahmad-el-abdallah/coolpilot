@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import CoolPilot
-import "Format.js" as Fmt
 
 // What this laptop is, and its warranty (frontend/src/features/system/SystemPage.tsx).
 ScrollPage {

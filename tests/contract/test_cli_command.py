@@ -6,7 +6,6 @@ import json
 import os
 import shlex
 import subprocess
-import sys
 import time
 
 import pytest
@@ -243,7 +242,7 @@ def test_import_of_a_file_that_is_not_there_or_not_json(cli, tmp_path):
 # ---- notification, open, help ----
 
 def test_a_change_made_without_a_terminal_also_shows_a_notification(cli):
-    log = fake_tool("notify-send")
+    fake_tool("notify-send")
     assert ok(cli("stability", "on", env={"DISPLAY": ":99"})) == "Stability mode on\n"
     for _ in range(50):
         if tool_calls("notify-send"):

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Layouts
 
 // A small reading with its name above: "CPU peak  84°C". `tone`: "warn" or "bad" for a value worth a look.
 Rectangle {

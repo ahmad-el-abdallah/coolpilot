@@ -3,7 +3,6 @@
 #include <QRandomGenerator>
 #include <QSet>
 
-#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cstdio>

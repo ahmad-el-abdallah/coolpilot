@@ -1,7 +1,6 @@
 #include "gpumode.h"
 
 #include "displaybackends.h"
-#include "pyformat.h"
 #include "session.h"
 #include "sysfs.h"
 #include "tuning.h"

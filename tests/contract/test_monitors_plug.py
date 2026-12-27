@@ -1,6 +1,5 @@
 """Plugging a monitor in or out: the arrangement remembered for the monitors that are connected now is put back, and if the only display that was on
 goes away the others are switched on. The service looks at /sys/class/drm and the desktops' sockets every COOLPILOT_DISPLAY_WATCH_INTERVAL seconds."""
-import os
 import time
 
 import pytest

@@ -2,7 +2,7 @@
 import os
 import shutil
 
-from faketree import ROOT, read, write_config
+from faketree import ROOT, read
 
 
 def test_keyboard_rgb_roundtrip(client):

@@ -9,7 +9,6 @@ import sqlite3
 import tempfile
 import time
 
-import faketree
 from faketree import CRASH_BOOT, BIN
 
 CLEAN_BOOT = "b" * 32

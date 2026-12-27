@@ -2,7 +2,6 @@
 #include "config.h"
 #include "crashdiag.h"
 #include "hardware.h"
-#include "pyformat.h"
 #include "session.h"
 #include "sysfs.h"
 #include "system.h"
