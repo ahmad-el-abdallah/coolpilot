@@ -40,31 +40,31 @@ else
   rc-update show default | grep -q coolpilot-boot
 fi
 
-step "the web app answers, and only with the token"
-python3 - <<'PY'
-import re, urllib.error, urllib.request
-page = urllib.request.urlopen("http://127.0.0.1:8787/", timeout=5).read().decode()
-token = re.search(r'name="coolpilot-token" content="([^"]+)"', page).group(1)
-try:
-    urllib.request.urlopen("http://127.0.0.1:8787/api/status", timeout=5)
-    raise SystemExit("API answered without a token")
-except urllib.error.HTTPError as e:
-    assert e.code == 403, e.code
-req = urllib.request.Request("http://127.0.0.1:8787/api/settings", headers={"X-CoolPilot-Token": token})
-print(len(urllib.request.urlopen(req, timeout=5).read()), "bytes of settings")
-PY
+step "the service answers on its socket, to the user it was installed for and to root, and to nobody else"
+[[ -S /run/coolpilot/socket ]]
+runuser -u tester -- coolpilot status
+coolpilot status
+if runuser -u nobody -- coolpilot status; then echo "the service answered a user it was not installed for"; exit 1; fi
+if (exec 3<>/dev/tcp/127.0.0.1/8787) 2>/dev/null; then echo "something still answers on the old web port"; exit 1; fi
 
-step "the CoolPilot window can be shown (install.sh added WebKitGTK)"
-/usr/bin/python3 -I /opt/coolpilot/backend/coolpilot/app_window.py --check
+step "the programs are in one folder, and no Python is left"
+# the wipe helper is optional: Alpine 3.20's musl headers lack STATX_MNT_ID, so it does not build there
+needed="coolpilotd coolpilot-cli coolpilot-bar coolpilot-window"; [[ -e /etc/alpine-release ]] || needed="$needed coolpilot-wipe"
+for f in $needed; do test -x "/opt/coolpilot/libexec/$f" || { echo "missing $f"; exit 1; }; done
+[[ ! -e /opt/coolpilot/venv && ! -e /opt/coolpilot/backend && ! -e /opt/coolpilot/frontend ]]
 grep -q '^Exec=/usr/local/bin/coolpilot open' /home/tester/.local/share/applications/coolpilot.desktop
-if coolpilot; then echo "a window can't open without a desktop"; exit 1; fi
+if runuser -u tester -- coolpilot; then echo "a window can't open without a desktop"; exit 1; fi
+# the window starts and draws without a display, through the same plugins the installed system has (no QML module may be missing)
+runuser -u tester -- env QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 timeout 10 /opt/coolpilot/libexec/coolpilot-window --socket /run/coolpilot/socket >/tmp/window.log 2>&1 || [[ $? -eq 124 ]]   # 124: still running after 10 s, as it should
+cat /tmp/window.log
+if grep -qi 'module .* is not installed\|qml.*error\|is not a type\|plugin cannot be loaded' /tmp/window.log; then echo "the window printed QML errors"; exit 1; fi
 
 step "coolpilot command"
 coolpilot help
 coolpilot status
 coolpilot alerts
 coolpilot export /tmp/settings.json
-python3 -c 'import json; d = json.load(open("/tmp/settings.json")); assert d["format"] == "coolpilot-backup", d'
+grep -q '"format": *"coolpilot-backup"' /tmp/settings.json
 coolpilot import /tmp/settings.json
 coolpilot alerts off && coolpilot alerts on
 if coolpilot alerts test; then echo "a test alert can't be shown without a desktop"; exit 1; fi
@@ -93,6 +93,6 @@ if [[ $INIT == systemd ]]; then
 else
   if rc-service coolpilot status 2>/dev/null | grep -q started; then echo "service still running"; exit 1; fi
 fi
-[[ ! -e /usr/local/bin/coolpilot && ! -d /opt/coolpilot ]]
+[[ ! -e /usr/local/bin/coolpilot && ! -d /opt/coolpilot && ! -e /run/coolpilot/socket ]]
 [[ -d /etc/coolpilot ]]    # kept: the user said N
 echo "OK"

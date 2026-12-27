@@ -98,35 +98,34 @@ with any desktop (GNOME, KDE, Hyprland, Sway, X11 or Wayland).
 | Needed | Why |
 |---|---|
 | **systemd or OpenRC** | runs the panel and re-applies settings after boot / sleep |
-| **Python 3.9+** with `venv` | the backend (tested on Python 3.9 to 3.14) |
+| **CMake, a C++20 compiler, Qt 6.4+ and SQLite headers** | `install.sh` builds CoolPilot from source (service, window, `coolpilot` command, status bar, Wipe files helper) and adds these on Arch, Debian / Ubuntu, Fedora, openSUSE and Alpine; elsewhere it tells you what to install |
 | **A laptop** — ideally ASUS TUF / ROG | the ASUS-specific features use the kernel's `asus-wmi` / `asus-armoury` drivers; AMD or Intel CPU, NVIDIA or no dGPU |
-| WebKitGTK 4.1 for GTK 3, and PyGObject *(optional)* | CoolPilot's own window. The installer adds them on Arch, Debian / Ubuntu, Fedora, openSUSE and Alpine; without them CoolPilot opens in your browser |
-| Node.js 20.19+ / 22.12+ *(optional)* | only to rebuild the UI — a prebuilt UI is included |
-| CMake, a C++ compiler and Qt 6 base *(optional)* | builds the helper of the **Wipe files** page (`wipe/`) and the light status bar command (`bar/`); without them that page says it isn't installed and the bar uses Python |
+
+There is no web page any more: CoolPilot is its own window (`coolpilot`, or the app launcher).
 
 Optional tools (crash tests and extra readings): `stress-ng`, `glmark2`,
 `nvidia-smi` (comes with the NVIDIA driver), `power-profiles-daemon`.
 
-**Install the requirements for your distro:**
+**Install the requirements for your distro** (`sudo ./install.sh` adds the build tools and Qt itself where it can; `./install.sh --check` shows what is missing):
 
 ```bash
 # Arch / Manjaro / EndeavourOS
-sudo pacman -S --needed git python stress-ng glmark2 power-profiles-daemon
+sudo pacman -S --needed git stress-ng glmark2 power-profiles-daemon
 
 # Debian / Ubuntu / Mint / Pop!_OS
-sudo apt install git python3 python3-venv stress-ng glmark2 power-profiles-daemon
+sudo apt install git stress-ng glmark2 power-profiles-daemon
 
 # Fedora
-sudo dnf install git python3 stress-ng glmark2
+sudo dnf install git stress-ng glmark2
 
-# openSUSE (Leap needs python311; Tumbleweed's python3 is fine)
-sudo zypper install git python311 stress-ng glmark2 power-profiles-daemon
+# openSUSE
+sudo zypper install git stress-ng glmark2 power-profiles-daemon
 
 # Alpine
-sudo apk add git python3 stress-ng glmark2
+sudo apk add git stress-ng glmark2
 
-# Gentoo
-sudo emerge dev-vcs/git dev-lang/python sys-apps/stress-ng media-libs/glmark2
+# Gentoo (also: dev-build/cmake dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtsvg dev-qt/qtwayland dev-db/sqlite)
+sudo emerge dev-vcs/git sys-apps/stress-ng media-libs/glmark2
 ```
 
 Package names can differ slightly between releases, and some distros split glmark2 into separate

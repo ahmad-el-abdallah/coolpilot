@@ -17,6 +17,7 @@ elif command -v rc-service >/dev/null; then
   rc-service coolpilot stop 2>/dev/null || true
   rm -f /etc/init.d/coolpilot{,-boot,-resume} /etc/udev/rules.d/90-coolpilot.rules
   rm -f /usr/lib/elogind/system-sleep/coolpilot
+  rm -rf /run/coolpilot
   udevadm control --reload 2>/dev/null || true   # no udev daemon in containers
 fi
 rm -rf /opt/coolpilot

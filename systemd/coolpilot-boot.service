@@ -7,9 +7,9 @@ After=power-profiles-daemon.service tuned.service tuned-ppd.service
 [Service]
 Type=oneshot
 Environment=COOLPILOT_USER=@USER@
-WorkingDirectory=/opt/coolpilot/backend
 ExecStartPre=/bin/sleep 3
-ExecStart=/opt/coolpilot/venv/bin/python -m coolpilot.apply_boot
+ExecStart=/opt/coolpilot/libexec/coolpilotd --apply
+# exit 1 = some setting was skipped (e.g. firmware-locked on battery): expected, not a failure
 SuccessExitStatus=1
 
 [Install]

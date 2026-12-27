@@ -66,7 +66,7 @@ COOLPILOT_CONTRACT_CMD="/path/to/coolpilot-service" COOLPILOT_CONTRACT_APPLY_CMD
   compositor; what Docker answers (containers, logs, exec, limits): phase 2f, with a fake Engine on a socket (below; reading is done, the rest follows). (Crashed sessions and history
   over time are covered since 2d, the 24-hour timeout of "charge to 100% once" since 2c, both as contract tests.)
 
-**The C++ service** (`service/`, phase 2 of the rewrite) is built and tried on its own; `install.sh` doesn't touch it yet. It links the system SQLite (the black box history): `sqlite` on Arch, `libsqlite3-dev` on Debian and Ubuntu, `sqlite-devel` on Fedora and openSUSE. Phase 3 adds it to the install step.
+**The C++ service** (`service/`, phase 2 of the rewrite) is what `install.sh` installs on this branch (phase 3e): it builds `coolpilotd`, `coolpilot-cli`, `coolpilot-bar`, `coolpilot-window` and `coolpilot-wipe` in a temporary folder, and only when all of them built does it stop the old service and copy them to `/opt/coolpilot/libexec/` (one folder: the command finds the window beside itself, the window finds the wipe helper there). It links the system SQLite (the black box history): `sqlite` on Arch, `libsqlite3-dev` on Debian and Ubuntu, `sqlite-devel` on Fedora and openSUSE. `--no-window` leaves out the window. **Running it on a laptop switches the hardware from the Python service to the C++ one**; the last Python version is the git tag `python-last`.
 
 ```bash
 cmake -S service -B service/build && cmake --build service/build          # Qt 6.4+ (Core, Network, Test for ctest) and sqlite3
