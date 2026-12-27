@@ -1,5 +1,5 @@
 // gvariant::parse equals Python's gnome_displays.parse on every case of tests/golden/gvariant.json (frozen when the Python version was removed)
-#include "../src/gvariant.h"
+#include "displays/gvariant.h"
 
 #include <QFile>
 #include <QJsonArray>

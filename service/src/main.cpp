@@ -1,14 +1,14 @@
 // coolpilotd: the CoolPilot service. Phase 2b: the socket, the caller check, settings, sensors, fans, keyboard and GPU readings.
 // The Python service stays in charge of the hardware until phase 3. This one is not installed and has no unit files.
-#include "blackbox.h"
-#include "config.h"
-#include "crashdiag.h"
-#include "monitors.h"
-#include "tuning.h"
+#include "records/blackbox.h"
+#include "base/config.h"
+#include "records/crashdiag.h"
+#include "displays/monitors.h"
+#include "tuning/tuning.h"
 #include <QJsonDocument>
 #include "server.h"
-#include "session.h"
-#include "sysfs.h"
+#include "desktop/session.h"
+#include "hardware/sysfs.h"
 
 #include <QCoreApplication>
 #include <QSocketNotifier>

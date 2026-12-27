@@ -1,8 +1,8 @@
 #include "processes.h"
 
-#include "pyformat.h"
-#include "sysfs.h"
-#include "tuning.h"
+#include "base/pyformat.h"
+#include "hardware/sysfs.h"
+#include "tuning/tuning.h"
 
 #include <QDir>
 #include <QFile>

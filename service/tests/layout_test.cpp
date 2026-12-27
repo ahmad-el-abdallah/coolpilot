@@ -1,5 +1,5 @@
 // displayLayout equals Python's display_layout.py on every case of tests/golden/layout.json (frozen when the Python version was removed)
-#include "../src/displaylayout.h"
+#include "displays/displaylayout.h"
 
 #include <QFile>
 #include <QJsonArray>

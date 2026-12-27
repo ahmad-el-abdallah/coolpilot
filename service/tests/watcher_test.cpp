@@ -1,5 +1,5 @@
 // The alert rules, one reading at a time. (The contract tests watch a whole service; these are the cases that would take minutes there.)
-#include "../src/watcher.h"
+#include "records/watcher.h"
 
 #include <QtTest>
 
