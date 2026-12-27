@@ -9,4 +9,4 @@ QJsonObject daemonState();
 // start | stop | enable | disable: what went wrong, empty when nothing did
 QString daemonControl(const QString &action);
 
-}  // namespace docker
+} // namespace docker

@@ -9,17 +9,27 @@ namespace device {
 namespace {
 
 const QHash<QString, QString> &vendors() {
-    static const QHash<QString, QString> v{{"asustek", "ASUS"}, {"lenovo", "Lenovo"}, {"hewlett", "HP"}, {"hp", "HP"}, {"dell", "Dell"}, {"micro-star", "MSI"},
-                                           {"acer", "Acer"}, {"gigabyte", "Gigabyte"}, {"razer", "Razer"}, {"samsung", "Samsung"}, {"microsoft", "Microsoft"},
-                                           {"framework", "Framework"}, {"tuxedo", "TUXEDO"}, {"system76", "System76"}, {"huawei", "Huawei"}, {"xiaomi", "Xiaomi"}};
+    static const QHash<QString, QString> v{
+        {"asustek", "ASUS"},  {"lenovo", "Lenovo"},     {"hewlett", "HP"},          {"hp", "HP"},
+        {"dell", "Dell"},     {"micro-star", "MSI"},    {"acer", "Acer"},           {"gigabyte", "Gigabyte"},
+        {"razer", "Razer"},   {"samsung", "Samsung"},   {"microsoft", "Microsoft"}, {"framework", "Framework"},
+        {"tuxedo", "TUXEDO"}, {"system76", "System76"}, {"huawei", "Huawei"},       {"xiaomi", "Xiaomi"}};
     return v;
 }
 bool placeholder(const QString &s) {
-    static const QStringList p{"", "to be filled by o.e.m.", "system product name", "system manufacturer", "default string", "not applicable", "none", "system version", "0123456789"};
+    static const QStringList p{"",
+                               "to be filled by o.e.m.",
+                               "system product name",
+                               "system manufacturer",
+                               "default string",
+                               "not applicable",
+                               "none",
+                               "system version",
+                               "0123456789"};
     return p.contains(s.toLower());
 }
 
-}  // namespace
+} // namespace
 
 QString cpuModel() {
     for (const QString &ln : sysfs::read(QStringLiteral("proc/cpuinfo")).value_or(QString()).split(QLatin1Char('\n')))
@@ -28,7 +38,9 @@ QString cpuModel() {
 }
 
 QString name() {
-    auto r = [](const char *f) { return sysfs::read(QStringLiteral("sys/class/dmi/id/") + QLatin1String(f)).value_or(QString()).trimmed(); };
+    auto r = [](const char *f) {
+        return sysfs::read(QStringLiteral("sys/class/dmi/id/") + QLatin1String(f)).value_or(QString()).trimmed();
+    };
     QString vendor = r("sys_vendor"), product = r("product_name");
     const QString version = r("product_version");
     if (placeholder(vendor)) vendor.clear();
@@ -48,8 +60,9 @@ QString name() {
     for (auto it = vendors().begin(); it != vendors().end(); ++it)
         if (vendor.toLower().startsWith(it.key())) shortName = it.value();
     if (shortName.isEmpty() && !vendor.isEmpty()) shortName = vendor.section(QLatin1Char(' '), 0, 0);
-    if (!shortName.isEmpty() && !name.toLower().startsWith(shortName.toLower())) name = (shortName + QLatin1Char(' ') + name).trimmed();
+    if (!shortName.isEmpty() && !name.toLower().startsWith(shortName.toLower()))
+        name = (shortName + QLatin1Char(' ') + name).trimmed();
     return name.isEmpty() ? QStringLiteral("This laptop") : name;
 }
 
-}  // namespace device
+} // namespace device

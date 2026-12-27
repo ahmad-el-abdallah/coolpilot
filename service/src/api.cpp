@@ -58,7 +58,9 @@ QJsonValue field(const QJsonObject &body, const char *name, const QJsonValue &fa
     return body.contains(key) ? body[key] : fallback;
 }
 QString textField(const QJsonObject &body, const char *name) { return py::str(field(body, name, QString())); }
-bool flagField(const QJsonObject &body, const char *name, bool fallback) { return py::truthy(field(body, name, fallback)); }
+bool flagField(const QJsonObject &body, const char *name, bool fallback) {
+    return py::truthy(field(body, name, fallback));
+}
 
 QJsonObject objectField(const QJsonObject &body, const QString &name) {
     const QJsonValue v = body[name];
@@ -80,13 +82,14 @@ Reply changeSetting(const QString &key, const QJsonObject &body) {
     if (key == QLatin1String("platform_profile")) {
         const Setting *s = settings::find(key);
         profiles::setPlatformProfile(s->validate(value).toString());
-        fanMode::enforce();  // the firmware just reloaded its own fan curves
+        fanMode::enforce(); // the firmware just reloaded its own fan curves
         res = s->describe();
     } else {
         if (key == QLatin1String("charge_limit") && chargeLimit::fullOnceActive())
-            chargeLimit::stopFullOnce(QStringLiteral("manual"), false);  // a hand-picked limit ends "100% once"
+            chargeLimit::stopFullOnce(QStringLiteral("manual"), false); // a hand-picked limit ends "100% once"
         res = settings::set(key, value);
-        if (key == QLatin1String("charge_limit")) config::update({{"charge_limit_boot", res["value"]}});  // sticks, like the Fans page mode
+        if (key == QLatin1String("charge_limit"))
+            config::update({{"charge_limit_boot", res["value"]}}); // sticks, like the Fans page mode
     }
     config::update({{"active_profile", QJsonValue::Null}});
     return ok(res);
@@ -101,12 +104,15 @@ QJsonObject profilesAnswer() {
 }
 
 Reply editFanCurve(int fan, const QJsonObject &body) {
-    if (py::truthy(body["reset"])) fans::reset(fan);
+    if (py::truthy(body["reset"]))
+        fans::reset(fan);
     else if (body.contains(QStringLiteral("points")))
         fans::setCurve(fan, body["points"], flagField(body, "custom", true));
-    else if (body.contains(QStringLiteral("custom"))) fans::setMode(fan, py::truthy(body["custom"]));
-    else return error(QStringLiteral("nothing to do"));
-    fanMode::rememberCustom();  // hand edits become the "custom" fan mode and stick
+    else if (body.contains(QStringLiteral("custom")))
+        fans::setMode(fan, py::truthy(body["custom"]));
+    else
+        return error(QStringLiteral("nothing to do"));
+    fanMode::rememberCustom(); // hand edits become the "custom" fan mode and stick
     return ok(fansAnswer());
 }
 
@@ -120,10 +126,17 @@ Reply setKeyboard(const QJsonObject &body) {
             if (c.isString()) {
                 bool good = false;
                 n = c.toString().trimmed().toLongLong(&good);
-                if (!good) return error(QStringLiteral("invalid literal for int() with base 10: %1").arg(py::repr(c.toString())));
-            } else if (c.isDouble()) n = static_cast<qint64>(c.toDouble());
-            else if (c.isBool()) n = c.toBool() ? 1 : 0;
-            else return error(QStringLiteral("int() argument must be a string, a bytes-like object or a real number, not '%1'").arg(c.isNull() ? QStringLiteral("NoneType") : QStringLiteral("list")));
+                if (!good)
+                    return error(
+                        QStringLiteral("invalid literal for int() with base 10: %1").arg(py::repr(c.toString())));
+            } else if (c.isDouble())
+                n = static_cast<qint64>(c.toDouble());
+            else if (c.isBool())
+                n = c.toBool() ? 1 : 0;
+            else
+                return error(
+                    QStringLiteral("int() argument must be a string, a bytes-like object or a real number, not '%1'")
+                        .arg(c.isNull() ? QStringLiteral("NoneType") : QStringLiteral("list")));
             rgb.append(n);
         }
     }
@@ -131,17 +144,23 @@ Reply setKeyboard(const QJsonObject &body) {
     if (speed.isString()) {
         bool good = false;
         const qint64 n = speed.toString().trimmed().toLongLong(&good);
-        if (!good) return error(QStringLiteral("invalid literal for int() with base 10: %1").arg(py::repr(speed.toString())));
+        if (!good)
+            return error(QStringLiteral("invalid literal for int() with base 10: %1").arg(py::repr(speed.toString())));
         speed = n;
-    } else if (speed.isBool()) speed = speed.toBool() ? 1 : 0;
-    else if (speed.isDouble()) speed = static_cast<qint64>(speed.toDouble());
-    else return error(QStringLiteral("int() argument must be a string, a bytes-like object or a real number, not 'NoneType'"));
+    } else if (speed.isBool())
+        speed = speed.toBool() ? 1 : 0;
+    else if (speed.isDouble())
+        speed = static_cast<qint64>(speed.toDouble());
+    else
+        return error(
+            QStringLiteral("int() argument must be a string, a bytes-like object or a real number, not 'NoneType'"));
     keyboard::set(py::str(body["mode"]), rgb, speed);
     return ok(keyboard::state());
 }
 
-// "/api/profiles/Caf%C3%A9/apply" -> "", "api", "profiles", "Café", "apply": the path split at "/" first, then each piece read as a URL does.
-// A piece that reads as a "/" (%2F) or a NUL gives no pieces at all: no piece may ever reach a file name as a path.
+// "/api/profiles/Caf%C3%A9/apply" -> "", "api", "profiles", "Café", "apply": the path split at "/" first, then each
+// piece read as a URL does. A piece that reads as a "/" (%2F) or a NUL gives no pieces at all: no piece may ever reach
+// a file name as a path.
 QStringList splitPath(const QString &path) {
     QStringList seg = path.split(QLatin1Char('/'));
     for (QString &s : seg) {
@@ -154,24 +173,28 @@ QStringList splitPath(const QString &path) {
 
 struct Request {
     QString method;
-    QStringList seg;      // the path's pieces: "", "api", the area, ...
+    QStringList seg; // the path's pieces: "", "api", the area, ...
     QUrlQuery query;
     QJsonValue rawBody;
 
     bool is(const char *m) const { return method == QLatin1String(m); }
-    bool isArea() const { return seg.size() == 3; }                                                       // /api/<area>
-    bool isSub(const char *name) const { return seg.size() == 4 && seg[3] == QLatin1String(name); }       // /api/<area>/<name>
-    bool isNamed() const { return seg.size() == 4 && !seg[3].isEmpty(); }                                 // /api/<area>/<anything>
-    bool isAction(const char *name) const { return seg.size() == 5 && seg[4] == QLatin1String(name); }    // /api/<area>/<anything>/<name>
+    bool isArea() const { return seg.size() == 3; } // /api/<area>
+    bool isSub(const char *name) const {
+        return seg.size() == 4 && seg[3] == QLatin1String(name);
+    } // /api/<area>/<name>
+    bool isNamed() const { return seg.size() == 4 && !seg[3].isEmpty(); } // /api/<area>/<anything>
+    bool isAction(const char *name) const {
+        return seg.size() == 5 && seg[4] == QLatin1String(name);
+    } // /api/<area>/<anything>/<name>
     QString queryText(const char *name) const { return query.queryItemValue(QLatin1String(name), QUrl::FullyDecoded); }
-    QJsonObject body() const { return objectBody(rawBody); }                                              // throws BadRequest
+    QJsonObject body() const { return objectBody(rawBody); } // throws BadRequest
 };
 
 Reply notFound() { return error(QStringLiteral("not found"), 404); }
 Reply wrongMethod() { return error(QStringLiteral("method not allowed"), 405); }
 
-// One function per area, /api/<area>/... . Which paths exist is looked at before the method: an unknown path is a 404, a known one with the wrong
-// method a 405.
+// One function per area, /api/<area>/... . Which paths exist is looked at before the method: an unknown path is a 404,
+// a known one with the wrong method a 405.
 
 Reply sensorCalls(const Request &r) {
     if (!r.isArea()) return notFound();
@@ -211,7 +234,8 @@ Reply profileCalls(const Request &r) {
         if (r.is("GET")) return ok(profilesAnswer());
         if (!r.is("POST")) return wrongMethod();
         const QJsonObject body = r.body();
-        profiles::saveCurrent(textField(body, "name"), textField(body, "description"), flagField(body, "include_fans", true));
+        profiles::saveCurrent(textField(body, "name"), textField(body, "description"),
+                              flagField(body, "include_fans", true));
         return ok(profilesAnswer());
     }
     if (r.isNamed()) {
@@ -225,7 +249,7 @@ Reply profileCalls(const Request &r) {
     try {
         if (r.isAction("apply")) return ok(QJsonObject{{"results", profiles::apply(r.seg[3])}});
         profiles::setBoot(flagField(body, "enabled", true) ? std::optional<QString>(r.seg[3]) : std::nullopt);
-    } catch (const Failure &e) {   // no such profile
+    } catch (const Failure &e) { // no such profile
         return error(e.message, 404);
     }
     return ok(profilesAnswer());
@@ -249,7 +273,8 @@ Reply stabilityCalls(const Request &r) {
     const QJsonObject body = r.body();
     QJsonObject results;
     if (r.isSub("config")) {
-        results = stability::update(objectField(body, QStringLiteral("items")), objectField(body, QStringLiteral("fans")));
+        results =
+            stability::update(objectField(body, QStringLiteral("items")), objectField(body, QStringLiteral("fans")));
     } else if (r.isSub("reset")) {
         const QJsonValue key = body["key"];
         if (!key.isNull() && !key.isUndefined() && !key.isString()) return error(QStringLiteral("key must be text"));
@@ -270,7 +295,8 @@ Reply batteryCalls(const Request &r) {
     if (!r.isSub("full-once")) return notFound();
     if (r.is("GET")) return ok(chargeLimit::fullOnceState());
     if (!r.is("POST")) return wrongMethod();
-    return ok(flagField(r.body(), "enabled", true) ? chargeLimit::startFullOnce() : chargeLimit::stopFullOnce(QStringLiteral("cancelled")));
+    return ok(flagField(r.body(), "enabled", true) ? chargeLimit::startFullOnce()
+                                                   : chargeLimit::stopFullOnce(QStringLiteral("cancelled")));
 }
 
 Reply backupCalls(const Request &r) {
@@ -302,7 +328,8 @@ Reply reportCalls(const Request &r) {
         if (!r.is("GET")) return wrongMethod();
         qint64 days = 30;
         QString why;
-        if (r.query.hasQueryItem(QStringLiteral("days")) && !py::intFromText(r.queryText("days"), &days, &why)) return error(why);
+        if (r.query.hasQueryItem(QStringLiteral("days")) && !py::intFromText(r.queryText("days"), &days, &why))
+            return error(why);
         return ok(repairReport::build(static_cast<int>(std::clamp<qint64>(days, -1, 100000))));
     }
     if (r.isSub("exclude")) {
@@ -312,7 +339,8 @@ Reply reportCalls(const Request &r) {
         if (!isBootId(boot)) return error(QStringLiteral("bad session id"));
         return ok(QJsonObject{{"excluded", repairReport::setExcluded(boot, flagField(body, "excluded", true))}});
     }
-    if (r.isSub("symptoms")) return r.is("POST") ? ok(repairReport::saveSymptoms(textField(r.body(), "symptoms"))) : wrongMethod();
+    if (r.isSub("symptoms"))
+        return r.is("POST") ? ok(repairReport::saveSymptoms(textField(r.body(), "symptoms"))) : wrongMethod();
     return notFound();
 }
 
@@ -323,12 +351,15 @@ Reply crashTestCalls(const Request &r) {
         const QJsonObject body = r.body();
         qint64 minutes = 10;
         QString why;
-        if (body.contains(QStringLiteral("minutes")) && !py::intFromValue(body["minutes"], &minutes, &why)) return error(why);
+        if (body.contains(QStringLiteral("minutes")) && !py::intFromValue(body["minutes"], &minutes, &why))
+            return error(why);
         return ok(crashdiag::start(py::str(body["test"]), minutes));
     }
     if (r.isSub("stop")) return r.is("POST") ? ok(crashdiag::stop()) : wrongMethod();
     if (r.isSub("mark")) return r.is("POST") ? ok(crashdiag::mark(py::str(r.body()["area"]))) : wrongMethod();
-    if (r.isSub("logs")) return r.is("GET") ? ok(QJsonObject{{"logs", crashdiag::logs()}, {"results", crashdiag::results()}}) : wrongMethod();
+    if (r.isSub("logs"))
+        return r.is("GET") ? ok(QJsonObject{{"logs", crashdiag::logs()}, {"results", crashdiag::results()}})
+                           : wrongMethod();
     if (r.seg.size() == 5 && r.seg[3] == QLatin1String("logs")) {
         if (!r.is("GET")) return wrongMethod();
         try {
@@ -338,7 +369,9 @@ Reply crashTestCalls(const Request &r) {
         }
     }
     if (r.isSub("report")) return r.is("GET") ? ok(QJsonObject{{"report", crashdiag::report()}}) : wrongMethod();
-    if (r.isSub("crashes")) return r.is("GET") ? ok(QJsonObject{{"boots", crashdiag::crashHistory()}, {"now", timestamp::now()}}) : wrongMethod();
+    if (r.isSub("crashes"))
+        return r.is("GET") ? ok(QJsonObject{{"boots", crashdiag::crashHistory()}, {"now", timestamp::now()}})
+                           : wrongMethod();
     return notFound();
 }
 
@@ -354,7 +387,8 @@ Reply processCalls(const Request &r) {
         }
         return ok(processes::list(static_cast<int>(std::min<qint64>(limit, 1000000))));
     }
-    if (r.isSub("clean")) return r.is("POST") ? ok(processes::dropCaches(flagField(r.body(), "compact", false))) : wrongMethod();
+    if (r.isSub("clean"))
+        return r.is("POST") ? ok(processes::dropCaches(flagField(r.body(), "compact", false))) : wrongMethod();
     return notFound();
 }
 
@@ -365,7 +399,10 @@ Reply blackBoxCalls(const Request &r) {
         config::update({{"blackbox", py::truthy(r.body()["enabled"])}});
         return ok(blackbox::status());
     }
-    if (r.isSub("crashes")) return r.is("GET") ? ok(QJsonObject{{"crashes", blackbox::crashEvents()}, {"seen", json::orNull(config::get()["crash_seen"])}}) : wrongMethod();
+    if (r.isSub("crashes"))
+        return r.is("GET") ? ok(QJsonObject{{"crashes", blackbox::crashEvents()},
+                                            {"seen", json::orNull(config::get()["crash_seen"])}})
+                           : wrongMethod();
     if (r.seg.size() == 5 && r.seg[3] == QLatin1String("crashes")) {
         if (!r.is("GET")) return wrongMethod();
         const auto detail = isBootId(r.seg[4]) ? blackbox::crashDetail(r.seg[4]) : std::nullopt;
@@ -384,7 +421,8 @@ Reply blackBoxCalls(const Request &r) {
 Reply historyCalls(const Request &r) {
     if (!r.isArea()) return notFound();
     if (!r.is("GET")) return wrongMethod();
-    return ok(blackbox::history(r.query.hasQueryItem(QStringLiteral("range")) ? r.queryText("range") : QStringLiteral("24h")));
+    return ok(blackbox::history(r.query.hasQueryItem(QStringLiteral("range")) ? r.queryText("range")
+                                                                              : QStringLiteral("24h")));
 }
 
 Reply nightLightCalls(const Request &r) {
@@ -419,13 +457,15 @@ Reply gpuCalls(const Request &r) {
         if (r.is("GET")) return ok(gpuMode::describe());
         return r.is("POST") ? ok(gpuMode::setMode(textField(r.body(), "mode").trimmed())) : wrongMethod();
     }
-    if (r.isAction("restart") && r.seg[3] == QLatin1String("desktop-mode")) return r.is("POST") ? ok(gpuMode::restartSession()) : wrongMethod();
+    if (r.isAction("restart") && r.seg[3] == QLatin1String("desktop-mode"))
+        return r.is("POST") ? ok(gpuMode::restartSession()) : wrongMethod();
     return notFound();
 }
 
 Reply monitorCalls(const Request &r) {
     if (r.isArea()) return r.is("GET") ? ok(monitors::describe()) : wrongMethod();
-    static const QStringList actions{QStringLiteral("arrange"), QStringLiteral("project"), QStringLiteral("keep"), QStringLiteral("revert"), QStringLiteral("identify")};
+    static const QStringList actions{QStringLiteral("arrange"), QStringLiteral("project"), QStringLiteral("keep"),
+                                     QStringLiteral("revert"), QStringLiteral("identify")};
     if (r.seg.size() != 4 || !actions.contains(r.seg[3])) return notFound();
     if (!r.is("POST")) return wrongMethod();
     if (r.isSub("arrange")) {
@@ -450,7 +490,8 @@ Reply workspaceCalls(const Request &r) {
     qint64 n = 0;
     QString why;
     if (!py::intFromValue(body["workspace"], &n, &why)) return error(why);
-    return ok(r.isSub("move") ? workspaces::move(textField(body, "address"), n, flagField(body, "follow", false)) : workspaces::switchTo(n));
+    return ok(r.isSub("move") ? workspaces::move(textField(body, "address"), n, flagField(body, "follow", false))
+                              : workspaces::switchTo(n));
 }
 
 Reply alertCalls(const Request &r) {
@@ -472,23 +513,40 @@ Reply alertCalls(const Request &r) {
 
 using Calls = Reply (*)(const Request &);
 const QHash<QString, Calls> &areas() {
-    static const QHash<QString, Calls> a{
-        {"sensors", sensorCalls}, {"settings", settingCalls}, {"fans", fanCalls}, {"keyboard", keyboardCalls}, {"profiles", profileCalls},
-        {"reset", resetCalls}, {"stability", stabilityCalls}, {"battery", batteryCalls}, {"backup", backupCalls}, {"system", systemCalls},
-        {"status", statusCalls}, {"report", reportCalls}, {"diag", crashTestCalls}, {"processes", processCalls}, {"blackbox", blackBoxCalls},
-        {"history", historyCalls}, {"nightlight", nightLightCalls}, {"pointer", pointerCalls}, {"gpu", gpuCalls}, {"monitors", monitorCalls},
-        {"workspaces", workspaceCalls}, {"alerts", alertCalls}};
+    static const QHash<QString, Calls> a{{"sensors", sensorCalls},
+                                         {"settings", settingCalls},
+                                         {"fans", fanCalls},
+                                         {"keyboard", keyboardCalls},
+                                         {"profiles", profileCalls},
+                                         {"reset", resetCalls},
+                                         {"stability", stabilityCalls},
+                                         {"battery", batteryCalls},
+                                         {"backup", backupCalls},
+                                         {"system", systemCalls},
+                                         {"status", statusCalls},
+                                         {"report", reportCalls},
+                                         {"diag", crashTestCalls},
+                                         {"processes", processCalls},
+                                         {"blackbox", blackBoxCalls},
+                                         {"history", historyCalls},
+                                         {"nightlight", nightLightCalls},
+                                         {"pointer", pointerCalls},
+                                         {"gpu", gpuCalls},
+                                         {"monitors", monitorCalls},
+                                         {"workspaces", workspaceCalls},
+                                         {"alerts", alertCalls}};
     return a;
 }
 
 bool isApiPath(const QStringList &seg) { return seg.size() >= 3 && seg[0].isEmpty() && seg[1] == QLatin1String("api"); }
 
-}  // namespace
+} // namespace
 
 namespace api {
 
 Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValue &rawBody) {
-    const Request r{method, splitPath(pathAndQuery.section(QLatin1Char('?'), 0, 0)), QUrlQuery(pathAndQuery.section(QLatin1Char('?'), 1)), rawBody};
+    const Request r{method, splitPath(pathAndQuery.section(QLatin1Char('?'), 0, 0)),
+                    QUrlQuery(pathAndQuery.section(QLatin1Char('?'), 1)), rawBody};
     if (!isApiPath(r.seg)) return notFound();
     const Calls calls = areas().value(r.seg[2]);
     if (!calls) return notFound();
@@ -512,4 +570,4 @@ void handleAsync(const QString &method, const QString &pathAndQuery, const QJson
     done(handle(method, pathAndQuery, body));
 }
 
-}  // namespace api
+} // namespace api

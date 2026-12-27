@@ -1,7 +1,8 @@
 // Hyprland, with a Lua config (0.55 and later, Omarchy) or the older hyprland.conf.
-// The arrangement is written as a marked block in the user's config and Hyprland is told to reload; if it then reports a new error, the old file
-// comes back. Only the block is ever touched. Omarchy has a display panel and shortcuts of its own, which load after monitors.lua and win:
-// after applying here their saved choice for these monitors is dropped, so whichever of the two was used last counts.
+// The arrangement is written as a marked block in the user's config and Hyprland is told to reload; if it then reports
+// a new error, the old file comes back. Only the block is ever touched. Omarchy has a display panel and shortcuts of
+// its own, which load after monitors.lua and win: after applying here their saved choice for these monitors is dropped,
+// so whichever of the two was used last counts.
 #include "base/jsonutil.h"
 #include "base/pyformat.h"
 #include "desktop/markedblock.h"
@@ -22,10 +23,15 @@ namespace displays {
 
 namespace {
 
-const markedBlock::Markers LUA_BLOCK{QStringLiteral("-- BEGIN COOLPILOT MONITORS (managed by CoolPilot - edits only this block) --"), QStringLiteral("-- END COOLPILOT MONITORS --")};
-const markedBlock::Markers CONF_BLOCK{QStringLiteral("# BEGIN COOLPILOT MONITORS (managed by CoolPilot - edits only this block) #"), QStringLiteral("# END COOLPILOT MONITORS #")};
+const markedBlock::Markers LUA_BLOCK{
+    QStringLiteral("-- BEGIN COOLPILOT MONITORS (managed by CoolPilot - edits only this block) --"),
+    QStringLiteral("-- END COOLPILOT MONITORS --")};
+const markedBlock::Markers CONF_BLOCK{
+    QStringLiteral("# BEGIN COOLPILOT MONITORS (managed by CoolPilot - edits only this block) #"),
+    QStringLiteral("# END COOLPILOT MONITORS #")};
 // Omarchy's switches for "laptop screen off" and "mirror the laptop screen"
-const QStringList OMARCHY_SWITCHES{QStringLiteral("internal-monitor-disable.lua"), QStringLiteral("internal-monitor-mirror.lua")};
+const QStringList OMARCHY_SWITCHES{QStringLiteral("internal-monitor-disable.lua"),
+                                   QStringLiteral("internal-monitor-mirror.lua")};
 
 // The text Hyprland printed, or none if it failed
 std::optional<QString> ctl(const Desktop &s, const QStringList &args) {
@@ -37,26 +43,43 @@ std::optional<QString> ctl(const Desktop &s, const QStringList &args) {
 QList<Monitor> readMonitors(const Desktop &s) {
     QList<Monitor> out;
     QJsonParseError err;
-    const QJsonDocument doc = QJsonDocument::fromJson(ctl(s, {QStringLiteral("-j"), QStringLiteral("monitors"), QStringLiteral("all")}).value_or(QString()).toUtf8(), &err);
+    const QJsonDocument doc = QJsonDocument::fromJson(
+        ctl(s, {QStringLiteral("-j"), QStringLiteral("monitors"), QStringLiteral("all")}).value_or(QString()).toUtf8(),
+        &err);
     if (err.error != QJsonParseError::NoError || !doc.isArray()) return out;
     const QJsonArray live = doc.array();
     // mirrorOf is the *number* of the other monitor, not its name
     QHash<QString, QJsonValue> names;
-    for (const QJsonValue &v : live) names.insert(py::str(v.toObject().value(QStringLiteral("id"))), json::orNull(v.toObject().value(QStringLiteral("name"))));
+    for (const QJsonValue &v : live)
+        names.insert(py::str(v.toObject().value(QStringLiteral("id"))),
+                     json::orNull(v.toObject().value(QStringLiteral("name"))));
     for (const QJsonValue &v : live) {
         const QJsonObject m = v.toObject();
         QJsonValue mirror = m.value(QStringLiteral("mirrorOf"));
-        if (mirror.isUndefined() || mirror.isNull() || (mirror.isString() && (mirror.toString() == QLatin1String("none") || mirror.toString().isEmpty())))
+        if (mirror.isUndefined() || mirror.isNull() ||
+            (mirror.isString() && (mirror.toString() == QLatin1String("none") || mirror.toString().isEmpty())))
             mirror = QJsonValue::Null;
-        else if (names.contains(py::str(mirror))) mirror = names.value(py::str(mirror));
-        if (m.value(QStringLiteral("name")).toString() == QLatin1String("FALLBACK")) continue;   // Hyprland's stand-in when no real screen is on
+        else if (names.contains(py::str(mirror)))
+            mirror = names.value(py::str(mirror));
+        if (m.value(QStringLiteral("name")).toString() == QLatin1String("FALLBACK"))
+            continue; // Hyprland's stand-in when no real screen is on
         const qint64 transform = m.value(QStringLiteral("transform")).toInteger(0);
-        out.append({{"name", json::orNull(m["name"])}, {"description", json::orNull(m["description"])}, {"make", json::orNull(m["make"])}, {"model", json::orNull(m["model"])},
-                    {"width", json::orNull(m["width"])}, {"height", json::orNull(m["height"])}, {"refresh_rate", json::orNull(m["refreshRate"])},
-                    {"x", json::orNull(m["x"])}, {"y", json::orNull(m["y"])}, {"scale", m.contains(QStringLiteral("scale")) ? m["scale"] : QJsonValue(1.0)},
-                    {"transform", static_cast<int>(((transform % 4) + 4) % 4)}, {"focused", py::truthy(m["focused"])},
-                    {"disabled", py::truthy(m["disabled"])}, {"mirror_of", mirror},
-                    {"available_modes", m["availableModes"].isArray() ? m["availableModes"] : QJsonValue(QJsonArray())}});
+        out.append(
+            {{"name", json::orNull(m["name"])},
+             {"description", json::orNull(m["description"])},
+             {"make", json::orNull(m["make"])},
+             {"model", json::orNull(m["model"])},
+             {"width", json::orNull(m["width"])},
+             {"height", json::orNull(m["height"])},
+             {"refresh_rate", json::orNull(m["refreshRate"])},
+             {"x", json::orNull(m["x"])},
+             {"y", json::orNull(m["y"])},
+             {"scale", m.contains(QStringLiteral("scale")) ? m["scale"] : QJsonValue(1.0)},
+             {"transform", static_cast<int>(((transform % 4) + 4) % 4)},
+             {"focused", py::truthy(m["focused"])},
+             {"disabled", py::truthy(m["disabled"])},
+             {"mirror_of", mirror},
+             {"available_modes", m["availableModes"].isArray() ? m["availableModes"] : QJsonValue(QJsonArray())}});
     }
     return out;
 }
@@ -73,9 +96,12 @@ struct ConfigFile {
 ConfigFile configFile(const Desktop &s) {
     const QString folder = QDir(homeOf(s)).filePath(QStringLiteral(".config/hypr"));
     const QString main = folder + QStringLiteral("/hyprland.lua"), monitors = folder + QStringLiteral("/monitors.lua");
-    if (!QFileInfo::exists(main) && QFileInfo::exists(folder + QStringLiteral("/hyprland.conf"))) return {folder + QStringLiteral("/hyprland.conf"), false};
-    static const QRegularExpression loads(QStringLiteral("^[^-\\n]*(require|dofile).*monitors"), QRegularExpression::MultilineOption);
-    if (QFileInfo::exists(main) && !loads.match(readText(main, s.uid)).hasMatch()) return {main, true};   // nothing loads monitors.lua here
+    if (!QFileInfo::exists(main) && QFileInfo::exists(folder + QStringLiteral("/hyprland.conf")))
+        return {folder + QStringLiteral("/hyprland.conf"), false};
+    static const QRegularExpression loads(QStringLiteral("^[^-\\n]*(require|dofile).*monitors"),
+                                          QRegularExpression::MultilineOption);
+    if (QFileInfo::exists(main) && !loads.match(readText(main, s.uid)).hasMatch())
+        return {main, true}; // nothing loads monitors.lua here
     return {monitors, true};
 }
 
@@ -91,8 +117,14 @@ QString luaLines(const displayLayout::Layout &layout) {
         }
         // `disabled = false` has to be said: Hyprland remembers it from before otherwise
         const QString extra = m.mirrorOf.isEmpty() ? QString() : QStringLiteral(", mirror = \"%1\"").arg(m.mirrorOf);
-        out += QStringLiteral("hl.monitor({ output = \"%1\", disabled = false, mode = \"%2\", position = \"%3x%4\", scale = %5, transform = %6%7 })\n")
-                   .arg(m.name, hz(m.mode)).arg(m.x).arg(m.y).arg(scaleText(m.scale)).arg(m.transform).arg(extra);
+        out += QStringLiteral("hl.monitor({ output = \"%1\", disabled = false, mode = \"%2\", position = \"%3x%4\", "
+                              "scale = %5, transform = %6%7 })\n")
+                   .arg(m.name, hz(m.mode))
+                   .arg(m.x)
+                   .arg(m.y)
+                   .arg(scaleText(m.scale))
+                   .arg(m.transform)
+                   .arg(extra);
         if (m.primary) out += QStringLiteral("hl.config({ cursor = { default_monitor = \"%1\" } })\n").arg(m.name);
     }
     return out;
@@ -106,7 +138,13 @@ QString confLines(const displayLayout::Layout &layout) {
             continue;
         }
         const QString extra = m.mirrorOf.isEmpty() ? QString() : QStringLiteral(", mirror, %1").arg(m.mirrorOf);
-        out += QStringLiteral("monitor = %1, %2, %3x%4, %5, transform, %6%7\n").arg(m.name, hz(m.mode)).arg(m.x).arg(m.y).arg(scaleText(m.scale)).arg(m.transform).arg(extra);
+        out += QStringLiteral("monitor = %1, %2, %3x%4, %5, transform, %6%7\n")
+                   .arg(m.name, hz(m.mode))
+                   .arg(m.x)
+                   .arg(m.y)
+                   .arg(scaleText(m.scale))
+                   .arg(m.transform)
+                   .arg(extra);
         if (m.primary) out += QStringLiteral("cursor:default_monitor = %1\n").arg(m.name);
     }
     return out;
@@ -130,7 +168,7 @@ QStringList splitLines(const QString &text) {
     return lines;
 }
 
-using Change = QPair<QString, std::optional<QString>>;   // file, and its new text (none: delete it)
+using Change = QPair<QString, std::optional<QString>>; // file, and its new text (none: delete it)
 
 // What to change so that Omarchy doesn't override the block
 QList<Change> withoutOmarchysChoice(const Desktop &s, const QList<Monitor> &live) {
@@ -163,8 +201,10 @@ QList<Change> withoutOmarchysChoice(const Desktop &s, const QList<Monitor> &live
 }
 
 void writeChange(const QString &path, const std::optional<QString> &text, uint uid) {
-    if (!text) userFiles::remove(path, uid);
-    else userFiles::write(path, *text, uid);
+    if (!text)
+        userFiles::remove(path, uid);
+    else
+        userFiles::write(path, *text, uid);
 }
 
 void apply(const Desktop &s, const displayLayout::Layout &layout) {
@@ -174,29 +214,36 @@ void apply(const Desktop &s, const displayLayout::Layout &layout) {
     const QString text = readText(file.path, s.uid);
     const bool firstTime = !markedBlock::isIn(text, markers);
 
-    QList<Change> changes{{file.path, markedBlock::put(text, markers, file.lua ? luaLines(layout) : confLines(layout))}};
+    QList<Change> changes{
+        {file.path, markedBlock::put(text, markers, file.lua ? luaLines(layout) : confLines(layout))}};
     if (file.lua) changes += withoutOmarchysChoice(s, readMonitors(s));
     QList<Change> before;
-    for (const Change &c : changes) before.append({c.first, QFileInfo::exists(c.first) ? std::optional<QString>(readText(c.first, s.uid)) : std::nullopt});
+    for (const Change &c : changes)
+        before.append(
+            {c.first, QFileInfo::exists(c.first) ? std::optional<QString>(readText(c.first, s.uid)) : std::nullopt});
     try {
-        if (firstTime && before.first().second) userFiles::backUp(file.path, s.uid);   // the user's own file, once, before the first block goes in
+        if (firstTime && before.first().second)
+            userFiles::backUp(file.path, s.uid); // the user's own file, once, before the first block goes in
         for (const Change &c : changes) writeChange(c.first, c.second, s.uid);
     } catch (const userFiles::FileFailure &e) {
         throw DisplayError{QStringLiteral("couldn't write %1 (%2)").arg(QFileInfo(file.path).fileName(), e.reason)};
     }
 
     const bool reloaded = ctl(s, {QStringLiteral("reload")}).has_value();
-    const QString errors = reloaded ? ctl(s, {QStringLiteral("configerrors")}).value_or(QString()).trimmed() : QString();
+    const QString errors =
+        reloaded ? ctl(s, {QStringLiteral("configerrors")}).value_or(QString()).trimmed() : QString();
     if (!reloaded || (!errors.isEmpty() && errors != errorsBefore)) {
         for (const Change &c : before) writeChange(c.first, c.second, s.uid);
         ctl(s, {QStringLiteral("reload")});
-        throw DisplayError{QStringLiteral("that arrangement has a problem, so it wasn't applied - your previous %1 was restored (%2)")
-                               .arg(QFileInfo(file.path).fileName(), errors.isEmpty() ? QStringLiteral("Hyprland did not reload") : errors)};
+        throw DisplayError{
+            QStringLiteral("that arrangement has a problem, so it wasn't applied - your previous %1 was restored (%2)")
+                .arg(QFileInfo(file.path).fileName(),
+                     errors.isEmpty() ? QStringLiteral("Hyprland did not reload") : errors)};
     }
 }
 
-}  // namespace
+} // namespace
 
 const Backend hyprland{{QStringLiteral("Hyprland"), true, false, false, false}, readMonitors, apply};
 
-}  // namespace displays
+} // namespace displays

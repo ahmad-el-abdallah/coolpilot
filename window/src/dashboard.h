@@ -23,7 +23,7 @@ class Dashboard : public QObject {
     Q_PROPERTY(bool stability READ stability NOTIFY profilesChanged)
     Q_PROPERTY(QString activeProfile READ activeProfile NOTIFY profilesChanged)
     Q_PROPERTY(QVariantList conflicts READ conflicts NOTIFY conflictsChanged)
-    Q_PROPERTY(QVariantMap crash READ crash NOTIFY crashChanged)       // empty when there is nothing new
+    Q_PROPERTY(QVariantMap crash READ crash NOTIFY crashChanged) // empty when there is nothing new
     Q_PROPERTY(QVariantMap fullOnce READ fullOnce NOTIFY fullOnceChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(bool seen READ seen WRITE setSeen)
@@ -48,8 +48,8 @@ public:
 
     bool seen() const { return m_seen; }
     bool pageShown() const { return m_shown; }
-    void setSeen(bool seen);          // the window can be seen (set by main.cpp)
-    void setPageShown(bool shown);    // the Dashboard is the open page
+    void setSeen(bool seen);       // the window can be seen (set by main.cpp)
+    void setPageShown(bool shown); // the Dashboard is the open page
 
     Q_INVOKABLE void toggleStability();
     Q_INVOKABLE void applyProfile(const QString &name);
@@ -77,7 +77,7 @@ private:
     void refreshFullOnce();
     void reached(bool ok, const QString &error);
     void setBusy(bool busy);
-    bool failed(const QString &error);   // tells the user about an error, if there is one
+    bool failed(const QString &error); // tells the user about an error, if there is one
     static void keep(QVariantList &list, const QJsonValue &value);
 
     Client *m_client;

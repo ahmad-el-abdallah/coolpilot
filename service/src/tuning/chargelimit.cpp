@@ -12,10 +12,10 @@
 #include <QCoreApplication>
 #include <QTimer>
 
-// The battery charge limit: the user's own limit, put back at every boot, and "charge to 100% once", which lifts the limit for one full
-// charge and then puts the normal limit back. The override lives in config (`charge_full_once`) so every path that re-applies settings
-// (boot, resume, charger plug and unplug, Stability mode) keeps 100% while it is active. A watcher ends it when the battery is full, or
-// after 24 hours at the latest.
+// The battery charge limit: the user's own limit, put back at every boot, and "charge to 100% once", which lifts the
+// limit for one full charge and then puts the normal limit back. The override lives in config (`charge_full_once`) so
+// every path that re-applies settings (boot, resume, charger plug and unplug, Stability mode) keeps 100% while it is
+// active. A watcher ends it when the battery is full, or after 24 hours at the latest.
 namespace chargeLimit {
 
 namespace {
@@ -38,7 +38,7 @@ qint64 normalLimit(const std::optional<QJsonObject> &o) {
     return restore != 0 ? static_cast<qint64>(restore) : 100;
 }
 
-}  // namespace
+} // namespace
 
 std::optional<QJsonObject> fullOnceActive() {
     const QJsonValue o = config::get().value(QStringLiteral("charge_full_once"));
@@ -49,11 +49,17 @@ QJsonObject fullOnceState() {
     const auto o = fullOnceActive();
     const auto bat = sysfs::battery();
     bool available = true;
-    try { limitSetting(); } catch (const Failure &) { available = false; }
+    try {
+        limitSetting();
+    } catch (const Failure &) {
+        available = false;
+    }
     const auto pct = bat ? sysfs::readInt(*bat + QStringLiteral("/capacity")) : std::nullopt;
     const QJsonValue last = config::get().value(QStringLiteral("charge_full_once_last"));
-    return {{"available", available}, {"active", o.has_value()},
-            {"since", o ? (*o)["since"] : QJsonValue(QJsonValue::Null)}, {"until", o ? (*o)["until"] : QJsonValue(QJsonValue::Null)},
+    return {{"available", available},
+            {"active", o.has_value()},
+            {"since", o ? (*o)["since"] : QJsonValue(QJsonValue::Null)},
+            {"until", o ? (*o)["until"] : QJsonValue(QJsonValue::Null)},
             {"back_to", o ? QJsonValue(normalLimit(o)) : QJsonValue(QJsonValue::Null)},
             {"percent", json::orNull(pct)},
             {"last", json::orNull(last)}};
@@ -62,7 +68,9 @@ QJsonObject fullOnceState() {
 QJsonObject startFullOnce() {
     const Setting &s = limitSetting();
     auto o = fullOnceActive();
-    if (!o) o = QJsonObject{{"since", timestamp::now()}, {"until", timestamp::now() + MAX_HOURS * 3600}, {"restore", s.get()}};
+    if (!o)
+        o = QJsonObject{
+            {"since", timestamp::now()}, {"until", timestamp::now() + MAX_HOURS * 3600}, {"restore", s.get()}};
     s.set(100);
     config::update({{"charge_full_once", *o}});
     return fullOnceState();
@@ -71,7 +79,8 @@ QJsonObject startFullOnce() {
 QJsonObject stopFullOnce(const QString &reason, bool restore) {
     const auto o = fullOnceActive();
     if (!o) return fullOnceState();
-    config::update({{"charge_full_once", QJsonValue::Null}, {"charge_full_once_last", QJsonObject{{"reason", reason}, {"at", timestamp::now()}}}});
+    config::update({{"charge_full_once", QJsonValue::Null},
+                    {"charge_full_once_last", QJsonObject{{"reason", reason}, {"at", timestamp::now()}}}});
     if (restore) {
         try {
             limitSetting().set(static_cast<double>(normalLimit(o)));
@@ -82,13 +91,20 @@ QJsonObject stopFullOnce(const QString &reason, bool restore) {
     return fullOnceState();
 }
 
-// Re-apply the charge limit the user last set directly (Battery & Display page) or via a profile: it "sticks" like the fan mode and keyboard
-// colours. Called at every boot and resume. An active "charge to 100% once", or Stability mode managing its own limit, already take care of it.
+// Re-apply the charge limit the user last set directly (Battery & Display page) or via a profile: it "sticks" like the
+// fan mode and keyboard colours. Called at every boot and resume. An active "charge to 100% once", or Stability mode
+// managing its own limit, already take care of it.
 QJsonObject enforceBootLimit() {
     const Setting *s;
-    try { s = &limitSetting(); } catch (const Failure &) { return {}; }
+    try {
+        s = &limitSetting();
+    } catch (const Failure &) {
+        return {};
+    }
     if (fullOnceActive()) return {};
-    if (stability::isOn() && stability::settingsConfig()["items"].toObject()["charge_limit"].toObject()["enabled"].toBool()) return {};
+    if (stability::isOn() &&
+        stability::settingsConfig()["items"].toObject()["charge_limit"].toObject()["enabled"].toBool())
+        return {};
     const QJsonValue stored = config::get().value(QStringLiteral("charge_limit_boot"));
     if (stored.isNull() || stored.isUndefined()) return {};
     QJsonValue value;
@@ -112,7 +128,8 @@ QString tick() {
     const auto bat = sysfs::battery();
     const auto pct = bat ? sysfs::readInt(*bat + QStringLiteral("/capacity")) : std::nullopt;
     const auto status = bat ? sysfs::read(*bat + QStringLiteral("/status")) : std::nullopt;
-    if (pct && (*pct >= 100 || (*pct >= 99 && status && (*status == QLatin1String("Full") || *status == QLatin1String("Not charging"))))) {
+    if (pct && (*pct >= 100 || (*pct >= 99 && status &&
+                                (*status == QLatin1String("Full") || *status == QLatin1String("Not charging"))))) {
         stopFullOnce(QStringLiteral("full"));
         return QStringLiteral("full");
     }
@@ -126,8 +143,13 @@ QString tick() {
 void startWatcher(double everySeconds) {
     auto *timer = new QTimer(qApp);
     timer->setInterval(static_cast<int>(everySeconds * 1000));
-    QObject::connect(timer, &QTimer::timeout, [] { try { tick(); } catch (...) {} });
+    QObject::connect(timer, &QTimer::timeout, [] {
+        try {
+            tick();
+        } catch (...) {
+        }
+    });
     timer->start();
 }
 
-}  // namespace chargeLimit
+} // namespace chargeLimit

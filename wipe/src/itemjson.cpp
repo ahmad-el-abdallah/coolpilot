@@ -14,7 +14,7 @@ QString typeId(Node::Type type) {
     return "special";
 }
 
-}  // namespace
+} // namespace
 
 QString mediaId(Media media) {
     switch (media) {

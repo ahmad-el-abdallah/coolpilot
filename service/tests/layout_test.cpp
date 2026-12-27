@@ -1,4 +1,5 @@
-// displayLayout equals Python's display_layout.py on every case of tests/golden/layout.json (frozen when the Python version was removed)
+// displayLayout equals Python's display_layout.py on every case of tests/golden/layout.json (frozen when the Python
+// version was removed)
 #include "displays/displaylayout.h"
 
 #include <QFile>
@@ -26,8 +27,15 @@ Item itemOf(const QJsonObject &o) {
 }
 
 QJsonObject objectOf(const Item &m) {
-    return {{"name", m.name}, {"enabled", m.enabled}, {"x", m.x}, {"y", m.y}, {"mode", m.mode}, {"scale", m.scale}, {"transform", m.transform},
-            {"primary", m.primary}, {"mirror_of", m.mirrorOf.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(m.mirrorOf)}};
+    return {{"name", m.name},
+            {"enabled", m.enabled},
+            {"x", m.x},
+            {"y", m.y},
+            {"mode", m.mode},
+            {"scale", m.scale},
+            {"transform", m.transform},
+            {"primary", m.primary},
+            {"mirror_of", m.mirrorOf.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(m.mirrorOf)}};
 }
 
 Layout layoutOf(const QJsonArray &a) {
@@ -44,7 +52,8 @@ QJsonArray arrayOf(const Layout &l) {
 
 QJsonArray boxesJson(const Boxes &b) {
     QJsonArray a;
-    for (const auto &p : b) a.append(QJsonArray{p.first, QJsonArray{p.second[0], p.second[1], p.second[2], p.second[3]}});
+    for (const auto &p : b)
+        a.append(QJsonArray{p.first, QJsonArray{p.second[0], p.second[1], p.second[2], p.second[3]}});
     return a;
 }
 
@@ -57,9 +66,9 @@ Boxes boxesOf(const QJsonArray &a) {
     return b;
 }
 
-// What the golden file says Python answered: {"value": ...} or {"error": text}. Our answer is made the same way, then compared as JSON.
-template <typename F>
-QJsonObject answer(F f) {
+// What the golden file says Python answered: {"value": ...} or {"error": text}. Our answer is made the same way, then
+// compared as JSON.
+template <typename F> QJsonObject answer(F f) {
     try {
         return {{"value", f()}};
     } catch (const LayoutError &e) {
@@ -67,7 +76,7 @@ QJsonObject answer(F f) {
     }
 }
 
-}  // namespace
+} // namespace
 
 class LayoutTest : public QObject {
     Q_OBJECT
@@ -98,7 +107,9 @@ private slots:
             QStringList modes;
             for (const QJsonValue &m : o["modes"].toArray()) modes.append(m.toString());
             const QJsonObject got = answer([&]() -> QJsonValue {
-                const auto r = displayLayout::closestMode(modes, o["w"].toInt(), o["h"].toInt(), o["rate"].isNull() ? std::nullopt : std::optional<double>(o["rate"].toDouble()));
+                const auto r = displayLayout::closestMode(
+                    modes, o["w"].toInt(), o["h"].toInt(),
+                    o["rate"].isNull() ? std::nullopt : std::optional<double>(o["rate"].toDouble()));
                 return r ? QJsonValue(*r) : QJsonValue(QJsonValue::Null);
             });
             QCOMPARE(got, o["out"].toObject());
@@ -109,8 +120,10 @@ private slots:
         for (const QJsonValue &c : golden["clean_scale"].toArray()) {
             const QJsonObject o = c.toObject();
             const auto r = displayLayout::cleanScale(o["w"].toInt(), o["h"].toInt(), o["wanted"].toDouble());
-            if (o["out"].isNull()) QVERIFY2(!r, qPrintable(QJsonDocument(o).toJson(QJsonDocument::Compact)));
-            else QVERIFY2(r && *r == o["out"].toDouble(), qPrintable(QJsonDocument(o).toJson(QJsonDocument::Compact)));
+            if (o["out"].isNull())
+                QVERIFY2(!r, qPrintable(QJsonDocument(o).toJson(QJsonDocument::Compact)));
+            else
+                QVERIFY2(r && *r == o["out"].toDouble(), qPrintable(QJsonDocument(o).toJson(QJsonDocument::Compact)));
         }
     }
 
@@ -126,7 +139,10 @@ private slots:
     void logicalSize() {
         for (const QJsonValue &c : golden["logical_size"].toArray()) {
             const QJsonObject o = c.toObject();
-            const auto s = displayLayout::logicalSize(itemOf({{"mode", o["item"].toObject()["mode"]}, {"scale", o["item"].toObject()["scale"]}, {"transform", o["item"].toObject()["transform"]}}), o["scaled"].toBool());
+            const auto s = displayLayout::logicalSize(itemOf({{"mode", o["item"].toObject()["mode"]},
+                                                              {"scale", o["item"].toObject()["scale"]},
+                                                              {"transform", o["item"].toObject()["transform"]}}),
+                                                      o["scaled"].toBool());
             QCOMPARE((QJsonArray{s.first, s.second}), o["out"].toArray());
         }
     }
@@ -134,15 +150,20 @@ private slots:
     void settle() {
         for (const QJsonValue &c : golden["settle"].toArray()) {
             const QJsonObject o = c.toObject();
-            QCOMPARE(boxesJson(displayLayout::settle(boxesOf(o["boxes"].toArray()), o["anchor"].toString())), o["out"].toArray());
+            QCOMPARE(boxesJson(displayLayout::settle(boxesOf(o["boxes"].toArray()), o["anchor"].toString())),
+                     o["out"].toArray());
         }
     }
 
     void tidy() {
         for (const QJsonValue &c : golden["tidy"].toArray()) {
             const QJsonObject o = c.toObject();
-            const QJsonObject got = answer([&]() -> QJsonValue { return arrayOf(displayLayout::tidy(layoutOf(o["layout"].toArray()), o["scaled"].toBool())); });
-            QVERIFY2(got == o["out"].toObject(), qPrintable(QJsonDocument(o).toJson(QJsonDocument::Compact) + "\ngot: " + QJsonDocument(got).toJson(QJsonDocument::Compact)));
+            const QJsonObject got = answer([&]() -> QJsonValue {
+                return arrayOf(displayLayout::tidy(layoutOf(o["layout"].toArray()), o["scaled"].toBool()));
+            });
+            QVERIFY2(got == o["out"].toObject(),
+                     qPrintable(QJsonDocument(o).toJson(QJsonDocument::Compact) +
+                                "\ngot: " + QJsonDocument(got).toJson(QJsonDocument::Compact)));
         }
     }
 
@@ -150,9 +171,13 @@ private slots:
         for (const QJsonValue &c : golden["project"].toArray()) {
             const QJsonObject o = c.toObject();
             const QJsonObject got = answer([&]() -> QJsonValue {
-                return arrayOf(displayLayout::project(layoutOf(o["layout"].toArray()), o["mode"].toString(), o["name"].isNull() ? std::nullopt : std::optional<QString>(o["name"].toString())));
+                return arrayOf(displayLayout::project(
+                    layoutOf(o["layout"].toArray()), o["mode"].toString(),
+                    o["name"].isNull() ? std::nullopt : std::optional<QString>(o["name"].toString())));
             });
-            QVERIFY2(got == o["out"].toObject(), qPrintable(QJsonDocument(o).toJson(QJsonDocument::Compact) + "\ngot: " + QJsonDocument(got).toJson(QJsonDocument::Compact)));
+            QVERIFY2(got == o["out"].toObject(),
+                     qPrintable(QJsonDocument(o).toJson(QJsonDocument::Compact) +
+                                "\ngot: " + QJsonDocument(got).toJson(QJsonDocument::Compact)));
         }
     }
 
@@ -165,8 +190,12 @@ private slots:
                 for (const QJsonValue &m : p.toArray()[1].toArray()) list.append(m.toString());
                 modes.append({p.toArray()[0].toString(), list});
             }
-            const QJsonObject got = answer([&]() -> QJsonValue { return arrayOf(displayLayout::withCommonModes(layoutOf(o["layout"].toArray()), modes)); });
-            QVERIFY2(got == o["out"].toObject(), qPrintable(QJsonDocument(o).toJson(QJsonDocument::Compact) + "\ngot: " + QJsonDocument(got).toJson(QJsonDocument::Compact)));
+            const QJsonObject got = answer([&]() -> QJsonValue {
+                return arrayOf(displayLayout::withCommonModes(layoutOf(o["layout"].toArray()), modes));
+            });
+            QVERIFY2(got == o["out"].toObject(),
+                     qPrintable(QJsonDocument(o).toJson(QJsonDocument::Compact) +
+                                "\ngot: " + QJsonDocument(got).toJson(QJsonDocument::Compact)));
         }
     }
 };

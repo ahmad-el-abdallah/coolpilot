@@ -3,6 +3,6 @@
 #include <QString>
 
 namespace device {
-QString name();      // "ASUS TUF Gaming A15 FA507NVR"
+QString name(); // "ASUS TUF Gaming A15 FA507NVR"
 QString cpuModel();
-}  // namespace device
+} // namespace device

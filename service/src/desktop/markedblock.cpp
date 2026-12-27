@@ -7,13 +7,16 @@ namespace markedBlock {
 namespace {
 
 QRegularExpression pattern(const Markers &m) {
-    return QRegularExpression(QRegularExpression::escape(m.begin) + QStringLiteral("(.*?)") + QRegularExpression::escape(m.end) + QStringLiteral("\\n?"),
+    return QRegularExpression(QRegularExpression::escape(m.begin) + QStringLiteral("(.*?)") +
+                                  QRegularExpression::escape(m.end) + QStringLiteral("\\n?"),
                               QRegularExpression::DotMatchesEverythingOption);
 }
 
-}  // namespace
+} // namespace
 
-QString make(const Markers &markers, const QString &body) { return markers.begin + QLatin1Char('\n') + body + markers.end + QLatin1Char('\n'); }
+QString make(const Markers &markers, const QString &body) {
+    return markers.begin + QLatin1Char('\n') + body + markers.end + QLatin1Char('\n');
+}
 
 bool isIn(const QString &text, const Markers &markers) { return pattern(markers).match(text).hasMatch(); }
 
@@ -44,7 +47,8 @@ QString put(const QString &text, const Markers &markers, const QString &body) {
 
 std::optional<Around> around(const QString &text, const Markers &markers) {
     const auto m = pattern(markers).match(text);
-    return m.hasMatch() ? std::optional<Around>({text.left(m.capturedStart()), text.mid(m.capturedEnd())}) : std::nullopt;
+    return m.hasMatch() ? std::optional<Around>({text.left(m.capturedStart()), text.mid(m.capturedEnd())})
+                        : std::nullopt;
 }
 
-}  // namespace markedBlock
+} // namespace markedBlock

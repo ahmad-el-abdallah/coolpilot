@@ -16,4 +16,4 @@ QString temp(const QJsonValue &v);
 // The name a performance mode goes by ("quiet" -> "Silent")
 QString modeName(const QString &profile);
 
-}  // namespace statustext
+} // namespace statustext

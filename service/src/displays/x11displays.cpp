@@ -13,7 +13,8 @@ namespace displays {
 namespace {
 
 QString rotation(int transform) {
-    static const QStringList names{QStringLiteral("normal"), QStringLiteral("left"), QStringLiteral("inverted"), QStringLiteral("right")};
+    static const QStringList names{QStringLiteral("normal"), QStringLiteral("left"), QStringLiteral("inverted"),
+                                   QStringLiteral("right")};
     return names.value(transform);
 }
 
@@ -26,26 +27,42 @@ QStringList lines(const QString &text) {
 }
 
 QList<Monitor> readMonitors(const Desktop &s) {
-    static const QRegularExpression head(QStringLiteral("^(\\S+) connected( primary)?(?: (\\d+)x(\\d+)\\+(-?\\d+)\\+(-?\\d+))?(?: (left|inverted|right))?"));
+    static const QRegularExpression head(QStringLiteral(
+        "^(\\S+) connected( primary)?(?: (\\d+)x(\\d+)\\+(-?\\d+)\\+(-?\\d+))?(?: (left|inverted|right))?"));
     static const QRegularExpression modeRe(QStringLiteral("^\\s+(\\d+)x(\\d+)\\s+(.*)$"));
     static const QRegularExpression rateRe(QStringLiteral("(\\d+\\.\\d+)(\\*?)"));
     QList<Monitor> out;
     int current = -1;
-    QList<QStringList> modes;      // per output, in step with `out`
+    QList<QStringList> modes; // per output, in step with `out`
     QList<QJsonObject> scales;
-    for (const QString &line : lines(output(s, {QStringLiteral("xrandr"), QStringLiteral("--query")}).value_or(QString()))) {
+    for (const QString &line :
+         lines(output(s, {QStringLiteral("xrandr"), QStringLiteral("--query")}).value_or(QString()))) {
         const auto h = head.match(line);
         if (h.hasMatch()) {
             const QString turned = h.captured(7);
-            out.append({{"name", h.captured(1)}, {"description", h.captured(1)}, {"make", QJsonValue::Null}, {"model", QJsonValue::Null}, {"width", 0}, {"height", 0},
-                        {"refresh_rate", QJsonValue::Null}, {"x", h.captured(5).isEmpty() ? 0 : h.captured(5).toInt()}, {"y", h.captured(6).isEmpty() ? 0 : h.captured(6).toInt()},
-                        {"scale", 1.0}, {"transform", turned == QLatin1String("left") ? 1 : turned == QLatin1String("inverted") ? 2 : turned == QLatin1String("right") ? 3 : 0},
-                        {"focused", false}, {"disabled", h.captured(3).isEmpty()}, {"primary", !h.captured(2).isEmpty()}, {"mirror_of", QJsonValue::Null}});
+            out.append({{"name", h.captured(1)},
+                        {"description", h.captured(1)},
+                        {"make", QJsonValue::Null},
+                        {"model", QJsonValue::Null},
+                        {"width", 0},
+                        {"height", 0},
+                        {"refresh_rate", QJsonValue::Null},
+                        {"x", h.captured(5).isEmpty() ? 0 : h.captured(5).toInt()},
+                        {"y", h.captured(6).isEmpty() ? 0 : h.captured(6).toInt()},
+                        {"scale", 1.0},
+                        {"transform", turned == QLatin1String("left")       ? 1
+                                      : turned == QLatin1String("inverted") ? 2
+                                      : turned == QLatin1String("right")    ? 3
+                                                                            : 0},
+                        {"focused", false},
+                        {"disabled", h.captured(3).isEmpty()},
+                        {"primary", !h.captured(2).isEmpty()},
+                        {"mirror_of", QJsonValue::Null}});
             modes.append(QStringList());
             scales.append(QJsonObject());
             current = static_cast<int>(out.size()) - 1;
         } else if (!line.isEmpty() && !line[0].isSpace()) {
-            current = -1;   // a disconnected output, or the "Screen 0" line
+            current = -1; // a disconnected output, or the "Screen 0" line
         } else if (current >= 0 && modeRe.match(line).hasMatch()) {
             const auto m = modeRe.match(line);
             auto it = rateRe.globalMatch(m.captured(3));
@@ -69,7 +86,8 @@ QList<Monitor> readMonitors(const Desktop &s) {
     QList<int> shown;
     for (int i = 0; i < out.size(); ++i)
         if (!out[i]["disabled"].toBool()) shown.append(i);
-    std::stable_sort(shown.begin(), shown.end(), [&](int a, int b) { return out[a]["primary"].toBool() && !out[b]["primary"].toBool(); });
+    std::stable_sort(shown.begin(), shown.end(),
+                     [&](int a, int b) { return out[a]["primary"].toBool() && !out[b]["primary"].toBool(); });
     for (int i = 0; i < shown.size(); ++i) {
         Monitor &m = out[shown[i]];
         QJsonValue mirror = QJsonValue::Null;
@@ -94,18 +112,22 @@ void apply(const Desktop &s, const displayLayout::Layout &layout) {
             continue;
         }
         QString mode = m.mode;
-        if (mode.endsWith(QStringLiteral("Hz"))) mode.chop(2);   // Python replaced "Hz" wherever it was
+        if (mode.endsWith(QStringLiteral("Hz"))) mode.chop(2); // Python replaced "Hz" wherever it was
         const QStringList parts = mode.split(QLatin1Char('@'));
-        cmd += {QStringLiteral("--mode"), parts.value(0), QStringLiteral("--rate"), parts.value(1), QStringLiteral("--pos"), QStringLiteral("%1x%2").arg(m.x).arg(m.y),
+        cmd += {QStringLiteral("--mode"),   parts.value(0),
+                QStringLiteral("--rate"),   parts.value(1),
+                QStringLiteral("--pos"),    QStringLiteral("%1x%2").arg(m.x).arg(m.y),
                 QStringLiteral("--rotate"), rotation(m.transform)};
         if (m.primary) cmd.append(QStringLiteral("--primary"));
     }
     const auto r = run(s, cmd);
-    if (!r || r->exitCode != 0) throw DisplayError{QStringLiteral("xrandr refused it: %1").arg(r ? r->err.trimmed() : QStringLiteral("no answer"))};
+    if (!r || r->exitCode != 0)
+        throw DisplayError{
+            QStringLiteral("xrandr refused it: %1").arg(r ? r->err.trimmed() : QStringLiteral("no answer"))};
 }
 
-}  // namespace
+} // namespace
 
 const Backend x11{{QStringLiteral("X11"), false, false, false, true}, readMonitors, apply};
 
-}  // namespace displays
+} // namespace displays

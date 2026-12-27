@@ -16,9 +16,10 @@
 #include "tuning/profiles.h"
 #include "tuning/stability.h"
 
-// Export and import CoolPilot's choices as one JSON file: saved profiles, the Stability setup and preferences. Values are checked for type,
-// not against this laptop's live ranges: they're fitted into the firmware's range when applied, like any profile. Things that only make
-// sense on the machine that made them (crash ids, the charge-once timer, the token) are never exported.
+// Export and import CoolPilot's choices as one JSON file: saved profiles, the Stability setup and preferences. Values
+// are checked for type, not against this laptop's live ranges: they're fitted into the firmware's range when applied,
+// like any profile. Things that only make sense on the machine that made them (crash ids, the charge-once timer, the
+// token) are never exported.
 namespace backup {
 
 namespace {
@@ -26,14 +27,17 @@ namespace {
 const QString FORMAT = QStringLiteral("coolpilot-backup");
 constexpr int VERSION = 1;
 const QStringList PARTS{"profiles", "stability", "preferences"};
-const QStringList PREFERENCE_KEYS{"boot_profile", "active_profile", "stability_on", "fan_mode", "fan_custom", "charge_limit_boot",
-                                         "keyboard_rgb", "nightlight", "blackbox", "alerts", "warranty", "report_symptoms"};
+const QStringList PREFERENCE_KEYS{"boot_profile",      "active_profile", "stability_on", "fan_mode", "fan_custom",
+                                  "charge_limit_boot", "keyboard_rgb",   "nightlight",   "blackbox", "alerts",
+                                  "warranty",          "report_symptoms"};
 
 // a setting value that's the right type for its setting (the range is fitted when applied)
 QJsonValue checkedValue(const QString &key, const QJsonValue &value) {
     const Setting *s = settings::find(key);
     if (!s) throw Failure{QStringLiteral("unknown setting")};
-    if (value.isString() && (value.toString() == profiles::DEFAULT || value.toString() == profiles::MIN || value.toString() == profiles::MAX)) return value;
+    if (value.isString() && (value.toString() == profiles::DEFAULT || value.toString() == profiles::MIN ||
+                             value.toString() == profiles::MAX))
+        return value;
     qint64 n = 0;
     if (s->kind == QLatin1String("bool") && value.isBool()) return value;
     if (s->kind == QLatin1String("int") && py::wholeNumber(value, &n) && n >= 0 && n <= 10000000) return value;
@@ -86,7 +90,8 @@ QJsonObject checkedProfiles(const QJsonValue &data, QStringList &warn) {
             warn << QStringLiteral("skipped “%1”: that name belongs to a built-in profile").arg(name);
             continue;
         }
-        if (!it.value().isObject() || (it.value().toObject().contains(QStringLiteral("settings")) && !it.value().toObject()["settings"].isObject())) {
+        if (!it.value().isObject() || (it.value().toObject().contains(QStringLiteral("settings")) &&
+                                       !it.value().toObject()["settings"].isObject())) {
             warn << QStringLiteral("skipped “%1”: malformed").arg(name);
             continue;
         }
@@ -101,13 +106,15 @@ QJsonObject checkedProfiles(const QJsonValue &data, QStringList &warn) {
             }
         }
         const QJsonValue desc = p["description"];
-        QJsonObject prof{{"description", py::truthy(desc) ? py::str(desc).left(200) : QString()}, {"settings", settingsOut},
+        QJsonObject prof{{"description", py::truthy(desc) ? py::str(desc).left(200) : QString()},
+                         {"settings", settingsOut},
                          {"created", p["created"].isDouble() ? p["created"] : QJsonValue(timestamp::now())}};
         if (!p["fans"].isNull() && !p["fans"].isUndefined()) {
             const QJsonValue spec = checkedFanSpec(p["fans"], QStringLiteral("“%1”").arg(name), warn);
             if (py::truthy(spec)) prof["fans"] = spec;
         }
-        if (p["fans_preset"].isString() && fans::presets().contains(p["fans_preset"].toString())) prof["fans_preset"] = p["fans_preset"];
+        if (p["fans_preset"].isString() && fans::presets().contains(p["fans_preset"].toString()))
+            prof["fans_preset"] = p["fans_preset"];
         out[name] = prof;
     }
     return out;
@@ -151,7 +158,8 @@ QJsonObject checkedPreferences(const QJsonValue &data, QStringList &warn) {
     const QJsonObject in = data.toObject();
     QJsonObject out;
     for (const char *k : {"boot_profile", "active_profile"})
-        if (in[QLatin1String(k)].isString() && in[QLatin1String(k)].toString().size() <= 40) out[QLatin1String(k)] = in[QLatin1String(k)];
+        if (in[QLatin1String(k)].isString() && in[QLatin1String(k)].toString().size() <= 40)
+            out[QLatin1String(k)] = in[QLatin1String(k)];
     for (const char *k : {"stability_on", "blackbox"})
         if (in[QLatin1String(k)].isBool()) out[QLatin1String(k)] = in[QLatin1String(k)];
     if (fanMode::isMode(in["fan_mode"])) out["fan_mode"] = in["fan_mode"];
@@ -159,14 +167,20 @@ QJsonObject checkedPreferences(const QJsonValue &data, QStringList &warn) {
         const QJsonValue spec = checkedFanSpec(in["fan_custom"], QStringLiteral("custom fan curves"), warn);
         out["fan_custom"] = spec;
     }
-    struct Check { const char *key, *label; };
-    for (const Check &c : {Check{"charge_limit_boot", "charge limit"}, Check{"keyboard_rgb", "keyboard lighting"}, Check{"nightlight", "night light"}}) {
+    struct Check {
+        const char *key, *label;
+    };
+    for (const Check &c : {Check{"charge_limit_boot", "charge limit"}, Check{"keyboard_rgb", "keyboard lighting"},
+                           Check{"nightlight", "night light"}}) {
         const QJsonValue v = in[QLatin1String(c.key)];
         if (v.isNull() || v.isUndefined()) continue;
         try {
-            if (QLatin1String(c.key) == QLatin1String("charge_limit_boot")) out[QLatin1String(c.key)] = checkedValue(QStringLiteral("charge_limit"), v);
-            else if (QLatin1String(c.key) == QLatin1String("keyboard_rgb")) out[QLatin1String(c.key)] = keyboard::checkSaved(v);
-            else out[QLatin1String(c.key)] = nightLight::checkSaved(v);
+            if (QLatin1String(c.key) == QLatin1String("charge_limit_boot"))
+                out[QLatin1String(c.key)] = checkedValue(QStringLiteral("charge_limit"), v);
+            else if (QLatin1String(c.key) == QLatin1String("keyboard_rgb"))
+                out[QLatin1String(c.key)] = keyboard::checkSaved(v);
+            else
+                out[QLatin1String(c.key)] = nightLight::checkSaved(v);
         } catch (const Failure &e) {
             warn << QStringLiteral("%1 skipped (%2)").arg(QLatin1String(c.label), e.message);
         } catch (const HardwareError &e) {
@@ -179,8 +193,10 @@ QJsonObject checkedPreferences(const QJsonValue &data, QStringList &warn) {
             QJsonObject items;
             const QJsonObject given = a["items"].toObject();
             for (auto it = given.begin(); it != given.end(); ++it)
-                if (alerts::isKind(it.key())) items.insert(it.key(), it.value());  // drop removed alerts
-            out["alerts"] = alerts::normalize({{"enabled", a.contains(QStringLiteral("enabled")) ? a["enabled"] : QJsonValue(true)}, {"items", items}});
+                if (alerts::isKind(it.key())) items.insert(it.key(), it.value()); // drop removed alerts
+            out["alerts"] =
+                alerts::normalize({{"enabled", a.contains(QStringLiteral("enabled")) ? a["enabled"] : QJsonValue(true)},
+                                   {"items", items}});
         } catch (const Failure &e) {
             warn << QStringLiteral("alerts skipped (%1)").arg(e.message);
         }
@@ -189,7 +205,8 @@ QJsonObject checkedPreferences(const QJsonValue &data, QStringList &warn) {
         const QJsonObject w = in["warranty"].toObject();
         QJsonObject clean;
         for (const char *k : {"start", "end", "territory", "note"})
-            if (w[QLatin1String(k)].isString() && !w[QLatin1String(k)].toString().isEmpty()) clean[QLatin1String(k)] = w[QLatin1String(k)].toString().left(120);
+            if (w[QLatin1String(k)].isString() && !w[QLatin1String(k)].toString().isEmpty())
+                clean[QLatin1String(k)] = w[QLatin1String(k)].toString().left(120);
         out["warranty"] = json::nullIfEmpty(clean);
     }
     if (in["report_symptoms"].isString()) out["report_symptoms"] = in["report_symptoms"].toString().left(4000);
@@ -211,7 +228,9 @@ Checked check(const QJsonValue &data) {
     if (!py::wholeNumber(o["version"], &version) || version > VERSION)
         throw Failure{QStringLiteral("this backup was made by a newer CoolPilot - update CoolPilot first")};
     Checked c;
-    auto part = [&](const char *key) { return py::truthy(o[QLatin1String(key)]) ? o[QLatin1String(key)] : QJsonValue(QJsonObject()); };
+    auto part = [&](const char *key) {
+        return py::truthy(o[QLatin1String(key)]) ? o[QLatin1String(key)] : QJsonValue(QJsonObject());
+    };
     c.profiles = checkedProfiles(part("profiles"), c.warnings);
     c.stability = checkedStability(part("stability"), c.warnings);
     c.preferences = checkedPreferences(part("preferences"), c.warnings);
@@ -221,15 +240,20 @@ Checked check(const QJsonValue &data) {
     return c;
 }
 
-}  // namespace
+} // namespace
 
 QJsonObject exportAll() {
     const QJsonObject cfg = config::get();
     QJsonObject prefs;
     for (const QString &k : PREFERENCE_KEYS)
         if (cfg.contains(k)) prefs.insert(k, cfg[k]);
-    return {{"format", FORMAT}, {"version", VERSION}, {"exported", timestamp::now()}, {"device", device::name()}, {"profiles", profiles::visibleProfiles()},
-            {"stability", stability::storedConfig()}, {"preferences", prefs}};
+    return {{"format", FORMAT},
+            {"version", VERSION},
+            {"exported", timestamp::now()},
+            {"device", device::name()},
+            {"profiles", profiles::visibleProfiles()},
+            {"stability", stability::storedConfig()},
+            {"preferences", prefs}};
 }
 
 QJsonObject inspect(const QJsonValue &data) {
@@ -238,10 +262,15 @@ QJsonObject inspect(const QJsonValue &data) {
     names.sort();
     QStringList prefs = c.preferences.keys();
     prefs.sort();
-    return {{"device", c.device}, {"exported", c.exported}, {"this_device", device::name()}, {"profiles", QJsonArray::fromStringList(names)},
+    return {{"device", c.device},
+            {"exported", c.exported},
+            {"this_device", device::name()},
+            {"profiles", QJsonArray::fromStringList(names)},
             {"stability_items", c.stability["items"].toObject().size()},
-            {"stability_on", c.preferences.contains(QStringLiteral("stability_on")) ? c.preferences["stability_on"] : QJsonValue(QJsonValue::Null)},
-            {"preferences", QJsonArray::fromStringList(prefs)}, {"warnings", QJsonArray::fromStringList(c.warnings)}};
+            {"stability_on", c.preferences.contains(QStringLiteral("stability_on")) ? c.preferences["stability_on"]
+                                                                                    : QJsonValue(QJsonValue::Null)},
+            {"preferences", QJsonArray::fromStringList(prefs)},
+            {"warnings", QJsonArray::fromStringList(c.warnings)}};
 }
 
 QJsonObject restore(const QJsonValue &data, const QJsonArray &requested) {
@@ -252,7 +281,8 @@ QJsonObject restore(const QJsonValue &data, const QJsonArray &requested) {
     Checked c = check(data);
     QJsonObject results;
     const QJsonObject pref = parts.contains(QStringLiteral("preferences")) ? c.preferences : QJsonObject();
-    const bool touchesModes = parts.contains(QStringLiteral("stability")) || parts.contains(QStringLiteral("preferences"));
+    const bool touchesModes =
+        parts.contains(QStringLiteral("stability")) || parts.contains(QStringLiteral("preferences"));
 
     // hand the hardware back cleanly first, so Stability restores what it changed
     const bool wasOn = stability::isOn();
@@ -267,7 +297,8 @@ QJsonObject restore(const QJsonValue &data, const QJsonArray &requested) {
     if (!pref.isEmpty()) {
         QJsonObject keep;
         for (auto it = pref.begin(); it != pref.end(); ++it)
-            if (it.key() != QLatin1String("stability_on") && it.key() != QLatin1String("active_profile") && it.key() != QLatin1String("boot_profile") && it.key() != QLatin1String("nightlight"))
+            if (it.key() != QLatin1String("stability_on") && it.key() != QLatin1String("active_profile") &&
+                it.key() != QLatin1String("boot_profile") && it.key() != QLatin1String("nightlight"))
                 keep.insert(it.key(), it.value());
         for (const char *k : {"boot_profile", "active_profile"}) {
             const QString name = pref[QLatin1String(k)].toString();
@@ -276,24 +307,33 @@ QJsonObject restore(const QJsonValue &data, const QJsonArray &requested) {
                 label.replace(QLatin1Char('_'), QLatin1Char(' '));
                 c.warnings << QStringLiteral("%1 “%2” isn't on this laptop - left unset").arg(label, name);
             } else {
-                keep.insert(QLatin1String(k), pref.contains(QLatin1String(k)) ? pref[QLatin1String(k)] : QJsonValue(QJsonValue::Null));
+                keep.insert(QLatin1String(k),
+                            pref.contains(QLatin1String(k)) ? pref[QLatin1String(k)] : QJsonValue(QJsonValue::Null));
             }
         }
         if (!keep.isEmpty()) config::update(keep);
-        if (pref.contains(QStringLiteral("charge_limit_boot"))) json::merge(results, chargeLimit::enforceBootLimit());  // before Stability mode notes what to go back to
+        if (pref.contains(QStringLiteral("charge_limit_boot")))
+            json::merge(results, chargeLimit::enforceBootLimit()); // before Stability mode notes what to go back to
         if (pref.contains(QStringLiteral("keyboard_rgb"))) json::merge(results, keyboard::enforce());
-        if (pref.contains(QStringLiteral("nightlight"))) json::merge(results, nightLight::restore(pref["nightlight"].toObject()));
+        if (pref.contains(QStringLiteral("nightlight")))
+            json::merge(results, nightLight::restore(pref["nightlight"].toObject()));
     }
 
     // put the laptop into the state the backup describes
     if (touchesModes) {
-        const bool wantOn = !pref.isEmpty() && pref.contains(QStringLiteral("stability_on")) ? pref["stability_on"].toBool() : wasOn;
+        const bool wantOn =
+            !pref.isEmpty() && pref.contains(QStringLiteral("stability_on")) ? pref["stability_on"].toBool() : wasOn;
         const QString name = pref.isEmpty() ? QString() : pref["active_profile"].toString();
-        if (wantOn) json::merge(results, stability::turnOn());
-        else if (!name.isEmpty() && name != QLatin1String("Stability") && profiles::get(name)) json::merge(results, profiles::apply(name));
-        else json::merge(results, fanMode::enforce());
+        if (wantOn)
+            json::merge(results, stability::turnOn());
+        else if (!name.isEmpty() && name != QLatin1String("Stability") && profiles::get(name))
+            json::merge(results, profiles::apply(name));
+        else
+            json::merge(results, fanMode::enforce());
     }
-    return {{"restored", QJsonArray::fromStringList(parts)}, {"warnings", QJsonArray::fromStringList(c.warnings)}, {"results", results}};
+    return {{"restored", QJsonArray::fromStringList(parts)},
+            {"warnings", QJsonArray::fromStringList(c.warnings)},
+            {"results", results}};
 }
 
-}  // namespace backup
+} // namespace backup

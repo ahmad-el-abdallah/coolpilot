@@ -7,4 +7,4 @@ namespace docker {
 void systemDf(const api::Done &done);
 void systemPrune(bool containers, bool images, bool volumes, bool networks, bool builder, const api::Done &done);
 
-}  // namespace docker
+} // namespace docker

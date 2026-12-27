@@ -21,12 +21,13 @@ QByteArray line(int status, const QJsonValue &body) {
 
 QByteArray refusal(int status, const QString &message) { return line(status, QJsonObject{{"error", message}}); }
 
-// One connection: reads lines, answers each in order, one at a time (an answer may come later: Docker). A line over MAX_LINE is thrown away
-// as it arrives and answered with 413.
+// One connection: reads lines, answers each in order, one at a time (an answer may come later: Docker). A line over
+// MAX_LINE is thrown away as it arrives and answered with 413.
 class Connection : public QObject {
 public:
     Connection(QLocalSocket *socket) : QObject(socket), m_socket(socket) {
-        // a connection that says nothing for this long is closed (the window just connects again), unless it is waiting for an answer
+        // a connection that says nothing for this long is closed (the window just connects again), unless it is waiting
+        // for an answer
         m_idle = new QTimer(this);
         m_idle->setSingleShot(true);
         m_idle->setInterval(Server::IdleSeconds * 1000);
@@ -48,7 +49,10 @@ private:
         for (;;) {
             const int nl = m_buffer.indexOf('\n');
             if (nl < 0) {
-                if (m_buffer.size() > Server::MAX_LINE) { m_tooLong = true; m_buffer.clear(); }
+                if (m_buffer.size() > Server::MAX_LINE) {
+                    m_tooLong = true;
+                    m_buffer.clear();
+                }
                 break;
             }
             const QByteArray text = m_buffer.left(nl);
@@ -80,15 +84,18 @@ private:
                 continue;
             }
             QJsonValue body = req["body"];
-            if (req.contains(QStringLiteral("text"))) {  // a body that is text: valid JSON is used as it is, anything else counts as no body
+            if (req.contains(QStringLiteral(
+                    "text"))) { // a body that is text: valid JSON is used as it is, anything else counts as no body
                 const QJsonDocument inner = QJsonDocument::fromJson(req["text"].toString().toUtf8());
-                body = inner.isObject() ? QJsonValue(inner.object()) : inner.isArray() ? QJsonValue(inner.array()) : QJsonValue(QJsonValue::Null);
+                body = inner.isObject()  ? QJsonValue(inner.object())
+                       : inner.isArray() ? QJsonValue(inner.array())
+                                         : QJsonValue(QJsonValue::Null);
             }
             m_busy = true;
             m_inCall = true;
             QPointer<Connection> self(this);
             api::handleAsync(method, path, body, [self](const Reply &r) {
-                if (!self) return;   // the caller went away while it waited
+                if (!self) return; // the caller went away while it waited
                 self->m_socket->write(line(r.status, r.body));
                 self->m_busy = false;
                 self->m_idle->start();
@@ -106,9 +113,10 @@ private:
     bool m_tooLong = false, m_busy = false, m_inCall = false;
 };
 
-}  // namespace
+} // namespace
 
-Server::Server(const QString &socketPath, uint allowedUser, QObject *parent) : QObject(parent), m_socketPath(socketPath), m_allowedUser(allowedUser) {
+Server::Server(const QString &socketPath, uint allowedUser, QObject *parent)
+    : QObject(parent), m_socketPath(socketPath), m_allowedUser(allowedUser) {
     // everybody may connect; who may *talk* is decided by the caller's user id below
     m_server.setSocketOptions(QLocalServer::WorldAccessOption);
     m_server.setListenBacklogSize(128);
@@ -129,13 +137,17 @@ void Server::accept() {
     while (QLocalSocket *s = m_server.nextPendingConnection()) {
         ucred cred{};
         socklen_t len = sizeof cred;
-        const bool known = ::getsockopt(static_cast<int>(s->socketDescriptor()), SOL_SOCKET, SO_PEERCRED, &cred, &len) == 0;
+        const bool known =
+            ::getsockopt(static_cast<int>(s->socketDescriptor()), SOL_SOCKET, SO_PEERCRED, &cred, &len) == 0;
         if (!known || (cred.uid != 0 && cred.uid != m_allowedUser)) {
-            // answer the first line with 403 so the caller learns why; one that sends nothing is cut off after a few seconds
+            // answer the first line with 403 so the caller learns why; one that sends nothing is cut off after a few
+            // seconds
             QTimer::singleShot(Server::RefusedSeconds * 1000, s, &QLocalSocket::abort);
             connect(s, &QLocalSocket::readyRead, s, [s] {
                 s->readAll();
-                s->write(refusal(403, QStringLiteral("not allowed: this service only answers root and the user CoolPilot was installed for")));
+                s->write(refusal(
+                    403, QStringLiteral(
+                             "not allowed: this service only answers root and the user CoolPilot was installed for")));
                 s->disconnectFromServer();
             });
             connect(s, &QLocalSocket::disconnected, s, &QObject::deleteLater);

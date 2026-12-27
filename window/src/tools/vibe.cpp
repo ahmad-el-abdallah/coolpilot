@@ -1,9 +1,10 @@
 // Set up, open and remove Vibe (a desktop app for code projects).
 //
-// The installer is https://github.com/ahmad-el-abdallah/vibe (install.sh). It installs for one user and asks for a password only for system
-// packages, so it is opened in a terminal. It reports through a status file (`running|ok|failed`) and a log in ~/.local/share/vibe/, which this
-// only reads. GitHub sign-in belongs to `gh`: the page only learns the account's name, never a token or a repository.
-// Runs in the window, as the user: no root, no runuser, no session lookup (the session is ours).
+// The installer is https://github.com/ahmad-el-abdallah/vibe (install.sh). It installs for one user and asks for a
+// password only for system packages, so it is opened in a terminal. It reports through a status file
+// (`running|ok|failed`) and a log in ~/.local/share/vibe/, which this only reads. GitHub sign-in belongs to `gh`: the
+// page only learns the account's name, never a token or a repository. Runs in the window, as the user: no root, no
+// runuser, no session lookup (the session is ours).
 #include "terminalsetup.h"
 #include "usertools.h"
 
@@ -26,9 +27,12 @@ const QString SETUP_URL = QStringLiteral("https://raw.githubusercontent.com/ahma
 const QString DEFAULT_FOLDER = QStringLiteral("~/Vibe");
 constexpr int LOG_LINES = 40;
 
-struct FileManager { const char *command, *label; };
-constexpr FileManager FILE_MANAGERS[] = {{"folio", "Folio"}, {"nautilus", "GNOME Files"}, {"dolphin", "Dolphin"}, {"nemo", "Nemo"},
-                                         {"caja", "Caja"}, {"thunar", "Thunar"}, {"pcmanfm-qt", "PCManFM-Qt"}, {"pcmanfm", "PCManFM"}};
+struct FileManager {
+    const char *command, *label;
+};
+constexpr FileManager FILE_MANAGERS[] = {
+    {"folio", "Folio"}, {"nautilus", "GNOME Files"}, {"dolphin", "Dolphin"},       {"nemo", "Nemo"},
+    {"caja", "Caja"},   {"thunar", "Thunar"},        {"pcmanfm-qt", "PCManFM-Qt"}, {"pcmanfm", "PCManFM"}};
 
 QString inHome(const QString &rel) { return home() + QLatin1Char('/') + rel; }
 QString dataFile(const QString &name) { return inHome(QStringLiteral(".local/share/vibe/") + name); }
@@ -62,20 +66,26 @@ QString folder() {
     return DEFAULT_FOLDER;
 }
 
-bool printable(const QString &s) {   // Python's str.isprintable: no control, format, surrogate, private, unassigned, line or paragraph separator, or space other than " "
+bool printable(const QString &s) { // Python's str.isprintable: no control, format, surrogate, private, unassigned, line
+                                   // or paragraph separator, or space other than " "
     for (const QChar c : s) {
         if (c == QLatin1Char(' ')) continue;
         switch (c.category()) {
-        case QChar::Other_Control: case QChar::Other_Format: case QChar::Other_Surrogate: case QChar::Other_PrivateUse: case QChar::Other_NotAssigned:
-        case QChar::Separator_Line: case QChar::Separator_Paragraph: case QChar::Separator_Space:
-            return false;
+        case QChar::Other_Control:
+        case QChar::Other_Format:
+        case QChar::Other_Surrogate:
+        case QChar::Other_PrivateUse:
+        case QChar::Other_NotAssigned:
+        case QChar::Separator_Line:
+        case QChar::Separator_Paragraph:
+        case QChar::Separator_Space: return false;
         default: break;
         }
     }
     return true;
 }
 
-QString normPath(const QString &path) {   // os.path.normpath for an absolute path with no ".." in it
+QString normPath(const QString &path) { // os.path.normpath for an absolute path with no ".." in it
     QStringList parts;
     for (const QString &p : path.split(QLatin1Char('/')))
         if (!p.isEmpty() && p != QLatin1String(".")) parts << p;
@@ -84,9 +94,11 @@ QString normPath(const QString &path) {   // os.path.normpath for an absolute pa
 
 // The full path of a folder the page asked for. Only a folder inside the user's home is accepted.
 QString checkFolder(const QJsonValue &given) {
-    if (!given.isString() || given.toString().trimmed().isEmpty()) throw Refusal{QStringLiteral("give a folder, such as ~/Vibe")};
+    if (!given.isString() || given.toString().trimmed().isEmpty())
+        throw Refusal{QStringLiteral("give a folder, such as ~/Vibe")};
     const QString f = given.toString().trimmed();
-    if (f.size() > 1000 || !printable(f)) throw Refusal{QStringLiteral("that folder name has characters that can't be used")};
+    if (f.size() > 1000 || !printable(f))
+        throw Refusal{QStringLiteral("that folder name has characters that can't be used")};
     QString path = fullPath(f);
     if (!path.startsWith(QLatin1Char('/')) || path.split(QLatin1Char('/')).contains(QStringLiteral("..")))
         throw Refusal{QStringLiteral("write the whole path, such as ~/Vibe")};
@@ -96,7 +108,8 @@ QString checkFolder(const QJsonValue &given) {
     if (!path.startsWith(h + QLatin1Char('/')) || !realPath(path).startsWith(realPath(h) + QLatin1Char('/')))
         throw Refusal{QStringLiteral("the folder must be inside your home folder")};
     const QFileInfo info(path);
-    if ((info.exists() || info.isSymLink()) && !info.isDir()) throw Refusal{QStringLiteral("%1 is a file, not a folder").arg(tilde(path))};
+    if ((info.exists() || info.isSymLink()) && !info.isDir())
+        throw Refusal{QStringLiteral("%1 is a file, not a folder").arg(tilde(path))};
     return path;
 }
 
@@ -117,8 +130,9 @@ void status(const std::function<void(const QJsonObject &)> &then) {
     QJsonObject out{
         {"folder", fld},
         {"folder_exists", QFileInfo(fullPath(fld)).isDir()},
-        {"folder_icon", QFileInfo(inHome(QStringLiteral(".local/share/icons/hicolor/scalable/places/folder-vibe.svg"))).isFile()
-                            || QFileInfo(inHome(QStringLiteral(".local/share/folio/plugins/vibe/places"))).isFile()},
+        {"folder_icon",
+         QFileInfo(inHome(QStringLiteral(".local/share/icons/hicolor/scalable/places/folder-vibe.svg"))).isFile() ||
+             QFileInfo(inHome(QStringLiteral(".local/share/folio/plugins/vibe/places"))).isFile()},
         {"file_managers", managers},
         {"git", !which(QStringLiteral("git")).isEmpty()},
         {"gh", !gh.isEmpty()},
@@ -141,11 +155,16 @@ void status(const std::function<void(const QJsonObject &)> &then) {
             return QJsonObject{{"command", fi.fileName()}, {"version", version}, {"bytes", double(fi.size())}};
         };
         if (gh.isEmpty()) return (*finish)(QJsonValue(QJsonValue::Null), appInfo());
-        answer(QStringLiteral("account"), inHome(QStringLiteral(".config/gh/hosts.yml")), gh, {QStringLiteral("config"), QStringLiteral("get"), QStringLiteral("-h"), QStringLiteral("github.com"), QStringLiteral("user")},
-               [=](const QString &name) { (*finish)(name.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(name), appInfo()); });
+        answer(QStringLiteral("account"), inHome(QStringLiteral(".config/gh/hosts.yml")), gh,
+               {QStringLiteral("config"), QStringLiteral("get"), QStringLiteral("-h"), QStringLiteral("github.com"),
+                QStringLiteral("user")},
+               [=](const QString &name) {
+                   (*finish)(name.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(name), appInfo());
+               });
     };
     if (app.isEmpty()) return withAccount({});
-    answer(QStringLiteral("version"), app, app, {QStringLiteral("--version")}, [=](const QString &text) { withAccount(text.section(QLatin1Char(' '), -1)); });
+    answer(QStringLiteral("version"), app, app, {QStringLiteral("--version")},
+           [=](const QString &text) { withAccount(text.section(QLatin1Char(' '), -1)); });
 }
 
 // ---- the terminal
@@ -169,13 +188,16 @@ bool boolField(const QJsonObject &body, const char *key, bool fallback, bool *va
     return v.toBool();
 }
 
-}  // namespace
+} // namespace
 
 bool handle(const QString &method, const QStringList &seg, const QJsonValue &rawBody, const Done &done) {
     const QJsonObject body = rawBody.toObject();
-    const int n = seg.size();   // "", "vibe", ...
+    const int n = seg.size(); // "", "vibe", ...
     auto is = [&](const char *m) { return method == QLatin1String(m); };
-    auto wrong = [&] { done(fail(QStringLiteral("method not allowed"), 405)); return true; };
+    auto wrong = [&] {
+        done(fail(QStringLiteral("method not allowed"), 405));
+        return true;
+    };
     auto answerStatus = [done] { status([done](const QJsonObject &o) { done(ok(o)); }); };
     try {
         if (n == 2) {
@@ -183,15 +205,24 @@ bool handle(const QString &method, const QStringList &seg, const QJsonValue &raw
             answerStatus();
             return true;
         }
-        if (n != 3) { done(fail(QStringLiteral("not found"), 404)); return true; }
+        if (n != 3) {
+            done(fail(QStringLiteral("not found"), 404));
+            return true;
+        }
         const QString what = seg[2];
         if (what == QLatin1String("setup")) {
             if (!is("POST")) return wrong();
             // a folder, checked and quoted, and two booleans: nothing else reaches a command line
             bool valid = true;
-            const bool icon = boolField(body, "folder_icon", true, &valid), source = boolField(body, "source", true, &valid);
-            if (!valid) { done(fail(QStringLiteral("folder_icon and source must be true or false"))); return true; }
-            const QString path = checkFolder(body.contains(QStringLiteral("folder")) ? body.value(QStringLiteral("folder")) : QJsonValue(DEFAULT_FOLDER));
+            const bool icon = boolField(body, "folder_icon", true, &valid),
+                       source = boolField(body, "source", true, &valid);
+            if (!valid) {
+                done(fail(QStringLiteral("folder_icon and source must be true or false")));
+                return true;
+            }
+            const QString path =
+                checkFolder(body.contains(QStringLiteral("folder")) ? body.value(QStringLiteral("folder"))
+                                                                    : QJsonValue(DEFAULT_FOLDER));
             g_setup.start(installCommand(path, icon, source));
             answerStatus();
             return true;
@@ -206,10 +237,13 @@ bool handle(const QString &method, const QStringList &seg, const QJsonValue &raw
         }
         if (what == QLatin1String("remove")) {
             if (!is("POST")) return wrong();
-            // Vibe's own uninstaller, as the user. It removes only the files its installer listed: the Vibe folder and every project stay.
+            // Vibe's own uninstaller, as the user. It removes only the files its installer listed: the Vibe folder and
+            // every project stay.
             const QString script = dataFile(QStringLiteral("uninstall.sh"));
-            if (g_setup.state() == QLatin1String("running")) throw Refusal{QStringLiteral("a setup is running: wait until it is done")};
-            if (installedApp().isEmpty() || !QFileInfo(script).isFile()) throw Refusal{QStringLiteral("Vibe is not installed")};
+            if (g_setup.state() == QLatin1String("running"))
+                throw Refusal{QStringLiteral("a setup is running: wait until it is done")};
+            if (installedApp().isEmpty() || !QFileInfo(script).isFile())
+                throw Refusal{QStringLiteral("Vibe is not installed")};
             auto *p = new QProcess(QCoreApplication::instance());
             p->setProcessEnvironment(toolEnvironment());
             p->setStandardInputFile(QProcess::nullDevice());
@@ -218,20 +252,32 @@ bool handle(const QString &method, const QStringList &seg, const QJsonValue &raw
             auto settle = [=](bool timedOut, int code, const QString &why) {
                 if (*settled) return;
                 *settled = true;
-                const QString out = QString::fromUtf8(p->readAllStandardOutput()), err = QString::fromUtf8(p->readAllStandardError());
+                const QString out = QString::fromUtf8(p->readAllStandardOutput()),
+                              err = QString::fromUtf8(p->readAllStandardError());
                 p->deleteLater();
                 if (timedOut) return done(fail(QStringLiteral("the uninstaller did not finish: %1").arg(why)));
-                if (code != 0) return done(fail(QStringLiteral("the uninstaller failed: ") + firstError(out, err, code)));
+                if (code != 0)
+                    return done(fail(QStringLiteral("the uninstaller failed: ") + firstError(out, err, code)));
                 answerStatus();
             };
-            QObject::connect(p, &QProcess::finished, p, [=](int code, QProcess::ExitStatus st) { settle(false, st == QProcess::CrashExit ? 1 : code, {}); });
-            QObject::connect(p, &QProcess::errorOccurred, p, [=](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) settle(true, 0, p->errorString()); });
+            QObject::connect(p, &QProcess::finished, p, [=](int code, QProcess::ExitStatus st) {
+                settle(false, st == QProcess::CrashExit ? 1 : code, {});
+            });
+            QObject::connect(p, &QProcess::errorOccurred, p, [=](QProcess::ProcessError e) {
+                if (e == QProcess::FailedToStart) settle(true, 0, p->errorString());
+            });
             auto *timer = new QTimer(p);
             timer->setSingleShot(true);
-            QObject::connect(timer, &QTimer::timeout, p, [=] { p->kill(); settle(true, 0, QStringLiteral("timed out")); });
+            QObject::connect(timer, &QTimer::timeout, p, [=] {
+                p->kill();
+                settle(true, 0, QStringLiteral("timed out"));
+            });
             timer->start(60000);
             const QString bash = systemTool(QStringLiteral("bash"));
-            if (bash.isEmpty()) { p->deleteLater(); throw Refusal{QStringLiteral("the uninstaller did not finish: bash was not found")}; }
+            if (bash.isEmpty()) {
+                p->deleteLater();
+                throw Refusal{QStringLiteral("the uninstaller did not finish: bash was not found")};
+            }
             p->start(bash, {script});
             return true;
         }
@@ -243,4 +289,4 @@ bool handle(const QString &method, const QStringList &seg, const QJsonValue &raw
     }
 }
 
-}  // namespace usertools::vibe
+} // namespace usertools::vibe

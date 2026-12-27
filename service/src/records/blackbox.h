@@ -24,4 +24,4 @@ std::optional<QJsonObject> crashDetail(const QString &boot);
 // The History page's points for one of 6h 24h 7d 30d 90d; throws Failure for another range
 QJsonObject history(const QString &range);
 
-}  // namespace blackbox
+} // namespace blackbox

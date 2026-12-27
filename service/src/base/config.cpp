@@ -14,7 +14,7 @@ namespace {
 
 QString g_dir = QStringLiteral("/etc/coolpilot");
 
-}  // namespace
+} // namespace
 
 void setDir(const QString &dir) { g_dir = dir; }
 
@@ -31,7 +31,7 @@ QJsonValue load(const QString &name, const QJsonValue &fallback) {
 
 bool save(const QString &name, const QJsonValue &data) {
     QDir().mkpath(g_dir);
-    QSaveFile f(path(name));   // written beside it, then renamed over: a freeze never leaves half a file
+    QSaveFile f(path(name)); // written beside it, then renamed over: a freeze never leaves half a file
     if (!f.open(QIODevice::WriteOnly)) return false;
     const QJsonDocument doc = data.isArray() ? QJsonDocument(data.toArray()) : QJsonDocument(data.toObject());
     f.write(doc.toJson(QJsonDocument::Indented));
@@ -50,4 +50,4 @@ QJsonObject update(const QJsonObject &changes) {
     return c;
 }
 
-}  // namespace config
+} // namespace config

@@ -18,7 +18,8 @@ QString lastError(sqlite3 *db) { return QString::fromUtf8(sqlite3_errmsg(db)); }
 
 void prepare(sqlite3 *db, Statement &st, const QString &sql, const QVariantList &args) {
     const QByteArray text = sql.toUtf8();
-    if (sqlite3_prepare_v2(db, text.constData(), static_cast<int>(text.size()), &st.s, nullptr) != SQLITE_OK) throw Error{lastError(db)};
+    if (sqlite3_prepare_v2(db, text.constData(), static_cast<int>(text.size()), &st.s, nullptr) != SQLITE_OK)
+        throw Error{lastError(db)};
     for (int i = 0; i < args.size(); ++i) {
         const QVariant &v = args[i];
         int rc = SQLITE_OK;
@@ -26,12 +27,13 @@ void prepare(sqlite3 *db, Statement &st, const QString &sql, const QVariantList 
             rc = sqlite3_bind_null(st.s, i + 1);
         } else {
             switch (v.typeId()) {
-            case QMetaType::Int: case QMetaType::UInt: case QMetaType::LongLong: case QMetaType::ULongLong: case QMetaType::Bool:
-                rc = sqlite3_bind_int64(st.s, i + 1, v.toLongLong());
-                break;
-            case QMetaType::Double: case QMetaType::Float:
-                rc = sqlite3_bind_double(st.s, i + 1, v.toDouble());
-                break;
+            case QMetaType::Int:
+            case QMetaType::UInt:
+            case QMetaType::LongLong:
+            case QMetaType::ULongLong:
+            case QMetaType::Bool: rc = sqlite3_bind_int64(st.s, i + 1, v.toLongLong()); break;
+            case QMetaType::Double:
+            case QMetaType::Float: rc = sqlite3_bind_double(st.s, i + 1, v.toDouble()); break;
             default: {
                 const QByteArray t = v.toString().toUtf8();
                 rc = sqlite3_bind_text(st.s, i + 1, t.constData(), static_cast<int>(t.size()), SQLITE_TRANSIENT);
@@ -46,15 +48,17 @@ QJsonValue column(sqlite3_stmt *s, int i) {
     switch (sqlite3_column_type(s, i)) {
     case SQLITE_INTEGER: return static_cast<double>(sqlite3_column_int64(s, i));
     case SQLITE_FLOAT: return sqlite3_column_double(s, i);
-    case SQLITE_TEXT: return QString::fromUtf8(reinterpret_cast<const char *>(sqlite3_column_text(s, i)), sqlite3_column_bytes(s, i));
+    case SQLITE_TEXT:
+        return QString::fromUtf8(reinterpret_cast<const char *>(sqlite3_column_text(s, i)), sqlite3_column_bytes(s, i));
     default: return QJsonValue::Null;
     }
 }
 
-}  // namespace
+} // namespace
 
 Database::Database(const QString &path) {
-    if (sqlite3_open_v2(path.toUtf8().constData(), &m_db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr) != SQLITE_OK) {
+    if (sqlite3_open_v2(path.toUtf8().constData(), &m_db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr) !=
+        SQLITE_OK) {
         const QString why = m_db ? lastError(m_db) : QStringLiteral("out of memory");
         sqlite3_close(m_db);
         m_db = nullptr;
@@ -69,7 +73,8 @@ void Database::exec(const QString &sql, const QVariantList &args) {
     Statement st;
     prepare(m_db, st, sql, args);
     int rc;
-    while ((rc = sqlite3_step(st.s)) == SQLITE_ROW) {}
+    while ((rc = sqlite3_step(st.s)) == SQLITE_ROW) {
+    }
     if (rc != SQLITE_DONE) throw Error{lastError(m_db)};
 }
 
@@ -111,4 +116,4 @@ QVariant Database::scalar(const QString &sql, const QVariantList &args) {
     }
 }
 
-}  // namespace sqlite
+} // namespace sqlite

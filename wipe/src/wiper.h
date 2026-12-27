@@ -35,10 +35,10 @@ struct ItemResult {
     QByteArray path;
     // The promise that was kept for everything that was removed.
     Level level = Level::Blocked;
-    qint64 removed = 0;     // files and links
-    qint64 expected = 0;    // files and links that were to go
-    bool complete = false;  // the item itself is gone
-    bool stopped = false;   // the user stopped before it was finished
+    qint64 removed = 0;    // files and links
+    qint64 expected = 0;   // files and links that were to go
+    bool complete = false; // the item itself is gone
+    bool stopped = false;  // the user stopped before it was finished
     // The first of what was left behind and why; problemCount is complete.
     QVector<Problem> problems;
     qint64 problemCount = 0;

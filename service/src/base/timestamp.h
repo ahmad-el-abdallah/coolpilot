@@ -9,4 +9,4 @@ double now();
 // The local time `time` on `date`
 double local(const QDate &date, const QTime &time);
 
-}  // namespace timestamp
+} // namespace timestamp

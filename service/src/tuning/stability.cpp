@@ -9,9 +9,10 @@
 #include "tuning/fanmode.h"
 #include "tuning/profiles.h"
 
-// Stability mode: a set of protections against the freeze/reset fault (less heat and current = less stress on weak solder joints).
-// The choices are kept in stability.json, which holds only what the user changed; the rest falls back to RECOMMENDED. While Stability is on,
-// changes apply immediately, and an item that gets switched off goes back to its value from before Stability was turned on.
+// Stability mode: a set of protections against the freeze/reset fault (less heat and current = less stress on weak
+// solder joints). The choices are kept in stability.json, which holds only what the user changed; the rest falls back
+// to RECOMMENDED. While Stability is on, changes apply immediately, and an item that gets switched off goes back to its
+// value from before Stability was turned on.
 namespace stability {
 
 const QString FILE = QStringLiteral("stability.json");
@@ -24,11 +25,20 @@ struct Item {
 };
 // the order is the order of the page
 const QList<Item> &recommended() {
-    static const QList<Item> r{{"platform_profile", "quiet"}, {"cpu_boost", false}, {"cpu_max_mhz", 3000}, {"epp", "power"}, {"ppt_pl1", 35},
-                               {"ppt_pl2", 45}, {"ppt_pl3", 45}, {"gpu_dynamic_boost", profiles::MIN}, {"gpu_temp_target", profiles::MIN}, {"charge_limit", 80}};
+    static const QList<Item> r{{"platform_profile", "quiet"},
+                               {"cpu_boost", false},
+                               {"cpu_max_mhz", 3000},
+                               {"epp", "power"},
+                               {"ppt_pl1", 35},
+                               {"ppt_pl2", 45},
+                               {"ppt_pl3", 45},
+                               {"gpu_dynamic_boost", profiles::MIN},
+                               {"gpu_temp_target", profiles::MIN},
+                               {"charge_limit", 80}};
     return r;
 }
-// settings whose allowed range changes between charger and battery: stored values may be outside today's range (clamped when applied) or MIN
+// settings whose allowed range changes between charger and battery: stored values may be outside today's range (clamped
+// when applied) or MIN
 const QStringList POWER_DEPENDENT{"ppt_pl1", "ppt_pl2", "ppt_pl3", "gpu_dynamic_boost", "gpu_temp_target"};
 const QStringList SECTION_ORDER{"heat", "cpu", "limits", "gpu", "battery"};
 QStringList sectionKeys(const QString &id) {
@@ -53,7 +63,9 @@ void snapshotBefore() {
 
 std::optional<QJsonObject> before() {
     const QJsonObject profs = profiles::userProfiles();
-    return profs.contains(profiles::BEFORE_STABILITY) ? std::optional<QJsonObject>(profs[profiles::BEFORE_STABILITY].toObject()) : std::nullopt;
+    return profs.contains(profiles::BEFORE_STABILITY)
+               ? std::optional<QJsonObject>(profs[profiles::BEFORE_STABILITY].toObject())
+               : std::nullopt;
 }
 
 QJsonObject restore(const QStringList &keys) {
@@ -73,7 +85,8 @@ QJsonValue validateValue(const QString &key, const QJsonValue &value) {
     if (POWER_DEPENDENT.contains(key)) {
         if (value.isString() && value.toString() == profiles::MIN) return profiles::MIN;
         qint64 n = 0;
-        if (py::wholeNumber(value, &n) && n >= 0 && n <= 250) return value;  // fitted into the live firmware range when applied
+        if (py::wholeNumber(value, &n) && n >= 0 && n <= 250)
+            return value; // fitted into the live firmware range when applied
         throw Failure{QStringLiteral("%1: expected watts/°C or 'lowest allowed'").arg(s->label)};
     }
     try {
@@ -89,9 +102,11 @@ QJsonObject afterChange(const QJsonObject &was) {
     const QJsonObject after = settingsConfig();
     QStringList off;
     for (const Item &i : recommended())
-        if (was["items"].toObject()[i.key].toObject()["enabled"].toBool() && !after["items"].toObject()[i.key].toObject()["enabled"].toBool()) off << i.key;
+        if (was["items"].toObject()[i.key].toObject()["enabled"].toBool() &&
+            !after["items"].toObject()[i.key].toObject()["enabled"].toBool())
+            off << i.key;
     QJsonObject results = restore(off);
-    json::merge(results, turnOn());  // also puts the right fans back
+    json::merge(results, turnOn()); // also puts the right fans back
     return results;
 }
 
@@ -104,7 +119,7 @@ QString sectionMode(const QStringList &keys, const QJsonObject &cfg) {
     return all ? QStringLiteral("stability") : none ? QStringLiteral("default") : QStringLiteral("mixed");
 }
 
-}  // namespace
+} // namespace
 
 bool isKey(const QString &key) {
     for (const Item &i : recommended())
@@ -128,8 +143,9 @@ QJsonObject settingsConfig() {
     QJsonObject items;
     for (const Item &i : recommended()) {
         const QJsonObject user = userItems[i.key].toObject();
-        items[i.key] = QJsonObject{{"enabled", user.contains(QStringLiteral("enabled")) ? user["enabled"] : QJsonValue(true)},
-                                   {"value", user.contains(QStringLiteral("value")) ? user["value"] : i.recommended}};
+        items[i.key] =
+            QJsonObject{{"enabled", user.contains(QStringLiteral("enabled")) ? user["enabled"] : QJsonValue(true)},
+                        {"value", user.contains(QStringLiteral("value")) ? user["value"] : i.recommended}};
     }
     return {{"items", items}, {"fans", json::merged(fansRecommended(), stored["fans"].toObject())}};
 }
@@ -141,18 +157,21 @@ QJsonObject profile() {
         const QJsonObject item = cfg["items"].toObject()[i.key].toObject();
         if (item["enabled"].toBool()) settingsOut.insert(i.key, item["value"]);
     }
-    QJsonObject prof{{"description", "Cool and steady: low power, no boost. Helps laptops that freeze or reset under load."}, {"settings", settingsOut}};
+    QJsonObject prof{
+        {"description", "Cool and steady: low power, no boost. Helps laptops that freeze or reset under load."},
+        {"settings", settingsOut}};
     const QJsonObject fan = cfg["fans"].toObject();
-    if (fan["enabled"].toBool() && fans::available()) prof["fans"] = fans::bothOnCurve(fans::presets()[fan["preset"].toString()]);
+    if (fan["enabled"].toBool() && fans::available())
+        prof["fans"] = fans::bothOnCurve(fans::presets()[fan["preset"].toString()]);
     return prof;
 }
 
 QJsonObject turnOn() {
-    if (!isOn()) snapshotBefore();  // remember what to restore when it's turned off
+    if (!isOn()) snapshotBefore(); // remember what to restore when it's turned off
     const QJsonObject prof = profile();
     QJsonObject results = profiles::applySettings(prof["settings"].toObject());
     config::update({{"stability_on", true}, {"active_profile", "Stability"}});
-    json::merge(results, fanMode::enforce());  // Stability's fan option, or the Fans page mode
+    json::merge(results, fanMode::enforce()); // Stability's fan option, or the Fans page mode
     return results;
 }
 
@@ -172,7 +191,7 @@ QJsonObject turnOff() {
         results = profiles::applySettings(want);
     }
     config::update({{"stability_on", false}, {"active_profile", QJsonValue::Null}});
-    json::merge(results, fanMode::enforce());  // back to the Fans page mode
+    json::merge(results, fanMode::enforce()); // back to the Fans page mode
     return results;
 }
 
@@ -229,11 +248,13 @@ QJsonObject reset(const std::optional<QString> &key) {
     return afterChange(was);
 }
 
-// Switch a whole page section: "default" leaves it out of Stability mode and puts its factory (first-boot) values back right away;
-// "stability" includes it in Stability mode (applied now if Stability mode is on).
+// Switch a whole page section: "default" leaves it out of Stability mode and puts its factory (first-boot) values back
+// right away; "stability" includes it in Stability mode (applied now if Stability mode is on).
 QJsonObject setSection(const QString &section, const QString &mode) {
-    if (mode != QLatin1String("default") && mode != QLatin1String("stability")) throw Failure{QStringLiteral("mode must be 'default' or 'stability'")};
-    if (section != QLatin1String("fans") && !SECTION_ORDER.contains(section)) throw Failure{QStringLiteral("unknown section '%1'").arg(section)};
+    if (mode != QLatin1String("default") && mode != QLatin1String("stability"))
+        throw Failure{QStringLiteral("mode must be 'default' or 'stability'")};
+    if (section != QLatin1String("fans") && !SECTION_ORDER.contains(section))
+        throw Failure{QStringLiteral("unknown section '%1'").arg(section)};
     const bool include = mode == QLatin1String("stability");
     QJsonObject stored = storedConfig();
     QJsonObject results;
@@ -243,7 +264,7 @@ QJsonObject setSection(const QString &section, const QString &mode) {
         stored["fans"] = f;
         config::save(FILE, stored);
         if (!include) {
-            config::update({{"fan_mode", "default"}, {"fan_custom", QJsonValue::Null}});  // factory automatic fans
+            config::update({{"fan_mode", "default"}, {"fan_custom", QJsonValue::Null}}); // factory automatic fans
             json::merge(results, fanMode::enforce());
         } else if (isOn()) {
             json::merge(results, fanMode::enforce());
@@ -265,13 +286,17 @@ QJsonObject setSection(const QString &section, const QString &mode) {
             if (settings::find(k)->available()) defaults.insert(k, profiles::DEFAULT);
         json::merge(results, profiles::applySettings(defaults));
     }
-    if (isOn()) json::merge(results, turnOn());  // re-apply the included sections too: a performance-mode change makes the firmware reload its power limits
+    if (isOn())
+        json::merge(results, turnOn()); // re-apply the included sections too: a performance-mode change makes the
+                                        // firmware reload its power limits
     return results;
 }
 
 void setBoot(bool enabled) {
-    if (enabled) profiles::setBoot(QStringLiteral("Stability"));
-    else if (config::get()["boot_profile"].toString() == QLatin1String("Stability")) profiles::setBoot(std::nullopt);
+    if (enabled)
+        profiles::setBoot(QStringLiteral("Stability"));
+    else if (config::get()["boot_profile"].toString() == QLatin1String("Stability"))
+        profiles::setBoot(std::nullopt);
 }
 
 // status for the page
@@ -298,19 +323,31 @@ QJsonObject state() {
             }
         }
         QJsonValue status;
-        if (!d["available"].toBool()) status = QStringLiteral("unsupported");
-        else if (!on) status = QJsonValue::Null;
-        else if (!item["enabled"].toBool()) status = QStringLiteral("off");
-        else if (skip.isString()) status = QStringLiteral("firmware");
-        else status = d["value"] == target ? QStringLiteral("applied") : QStringLiteral("different");
+        if (!d["available"].toBool())
+            status = QStringLiteral("unsupported");
+        else if (!on)
+            status = QJsonValue::Null;
+        else if (!item["enabled"].toBool())
+            status = QStringLiteral("off");
+        else if (skip.isString())
+            status = QStringLiteral("firmware");
+        else
+            status = d["value"] == target ? QStringLiteral("applied") : QStringLiteral("different");
         const bool enabled = item["enabled"].toBool();
         const bool customized = !(item["enabled"].isBool() && enabled) || item["value"] != rec.recommended;
         QJsonValue restoreValue;
         if (prev && enabled) restoreValue = (*prev)["settings"].toObject().value(rec.key);
-        items.append(QJsonObject{{"key", rec.key}, {"enabled", item["enabled"]}, {"value", item["value"]}, {"recommended", rec.recommended},
-                                 {"customized", customized}, {"target", json::orNull(target)},
-                                 {"note", json::orNull(note)}, {"skip", json::orNull(skip)},
-                                 {"status", status}, {"restore", json::orNull(restoreValue)}, {"setting", d}});
+        items.append(QJsonObject{{"key", rec.key},
+                                 {"enabled", item["enabled"]},
+                                 {"value", item["value"]},
+                                 {"recommended", rec.recommended},
+                                 {"customized", customized},
+                                 {"target", json::orNull(target)},
+                                 {"note", json::orNull(note)},
+                                 {"skip", json::orNull(skip)},
+                                 {"status", status},
+                                 {"restore", json::orNull(restoreValue)},
+                                 {"setting", d}});
         if (enabled && d["available"].toBool()) ++enabledCount;
         if (d["available"].toBool()) ++totalCount;
     }
@@ -325,15 +362,22 @@ QJsonObject state() {
     }
     QJsonArray sections;
     for (const QString &id : SECTION_ORDER)
-        sections.append(QJsonObject{{"id", id}, {"keys", QJsonArray::fromStringList(sectionKeys(id))}, {"mode", sectionMode(sectionKeys(id), cfg)}});
+        sections.append(QJsonObject{{"id", id},
+                                    {"keys", QJsonArray::fromStringList(sectionKeys(id))},
+                                    {"mode", sectionMode(sectionKeys(id), cfg)}});
     QJsonObject fansOut = fan;
     fansOut["recommended"] = fansRecommended();
     fansOut["presets"] = fans::presets();
     fansOut["available"] = fans::available();
     fansOut["status"] = json::orNull(fanStatus);
-    return {{"on", on}, {"sections", sections}, {"boot", config::get()["boot_profile"].toString() == QLatin1String("Stability")},
-            {"power_source", profiles::powerSource()}, {"items", items}, {"fans", fansOut},
-            {"enabled_count", enabledCount + (fan["enabled"].toBool() ? 1 : 0)}, {"total_count", totalCount + (fans::available() ? 1 : 0)}};
+    return {{"on", on},
+            {"sections", sections},
+            {"boot", config::get()["boot_profile"].toString() == QLatin1String("Stability")},
+            {"power_source", profiles::powerSource()},
+            {"items", items},
+            {"fans", fansOut},
+            {"enabled_count", enabledCount + (fan["enabled"].toBool() ? 1 : 0)},
+            {"total_count", totalCount + (fans::available() ? 1 : 0)}};
 }
 
-}  // namespace stability
+} // namespace stability

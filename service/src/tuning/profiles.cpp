@@ -28,9 +28,12 @@ const QString BEFORE_STABILITY = QStringLiteral("_before_stability");
 
 namespace {
 
-// order matters: the platform profile makes firmware reload power limits, fan curves and (via power-profiles-daemon) EPP, so it goes first
-const QStringList APPLY_ORDER{"platform_profile", "cpu_boost", "cpu_max_mhz", "cpu_min_mhz", "epp", "ppt_pl1", "ppt_pl2", "ppt_pl3",
-                                     "gpu_dynamic_boost", "gpu_temp_target", "charge_limit", "panel_overdrive", "kbd_backlight", "screen_brightness"};
+// order matters: the platform profile makes firmware reload power limits, fan curves and (via power-profiles-daemon)
+// EPP, so it goes first
+const QStringList APPLY_ORDER{
+    "platform_profile", "cpu_boost",       "cpu_max_mhz",   "cpu_min_mhz",       "epp",
+    "ppt_pl1",          "ppt_pl2",         "ppt_pl3",       "gpu_dynamic_boost", "gpu_temp_target",
+    "charge_limit",     "panel_overdrive", "kbd_backlight", "screen_brightness"};
 
 const QStringList BUILTIN_ORDER{"Stability", "Quiet", "Balanced", "Performance", "Gaming", "Factory defaults"};
 
@@ -38,39 +41,66 @@ const QStringList BUILTIN_ORDER{"Stability", "Quiet", "Balanced", "Performance",
 QJsonObject builtin(const QString &name) {
     if (name == QLatin1String("Quiet"))
         return {{"description", "Silent fans, power-saving CPU, boost still allowed."},
-                {"settings", QJsonObject{{"platform_profile", "quiet"}, {"epp", "power"}, {"cpu_boost", true}, {"cpu_max_mhz", DEFAULT}}}};
+                {"settings",
+                 QJsonObject{
+                     {"platform_profile", "quiet"}, {"epp", "power"}, {"cpu_boost", true}, {"cpu_max_mhz", DEFAULT}}}};
     if (name == QLatin1String("Balanced"))
         return {{"description", "ASUS default everyday mode."},
-                {"settings", QJsonObject{{"platform_profile", "balanced"}, {"epp", "balance_performance"}, {"cpu_boost", true}, {"cpu_max_mhz", DEFAULT}}}};
+                {"settings", QJsonObject{{"platform_profile", "balanced"},
+                                         {"epp", "balance_performance"},
+                                         {"cpu_boost", true},
+                                         {"cpu_max_mhz", DEFAULT}}}};
     if (name == QLatin1String("Performance"))
         return {{"description", "Maximum speed, loud fans, most heat."},
-                {"settings", QJsonObject{{"platform_profile", "performance"}, {"epp", "performance"}, {"cpu_boost", true}, {"cpu_max_mhz", DEFAULT},
-                                         {"ppt_pl1", DEFAULT}, {"ppt_pl2", DEFAULT}, {"ppt_pl3", DEFAULT}, {"gpu_dynamic_boost", DEFAULT}, {"gpu_temp_target", DEFAULT}}}};
+                {"settings", QJsonObject{{"platform_profile", "performance"},
+                                         {"epp", "performance"},
+                                         {"cpu_boost", true},
+                                         {"cpu_max_mhz", DEFAULT},
+                                         {"ppt_pl1", DEFAULT},
+                                         {"ppt_pl2", DEFAULT},
+                                         {"ppt_pl3", DEFAULT},
+                                         {"gpu_dynamic_boost", DEFAULT},
+                                         {"gpu_temp_target", DEFAULT}}}};
     if (name == QLatin1String("Gaming"))
-        return {{"description", "Best performance: Turbo mode, full CPU boost and speed, the highest power limits the firmware allows, maximum GPU boost "
-                                "and a cooler fan curve. Loud and hot - keep the laptop still on a desk, especially if it has freezing problems."},
-                {"settings", QJsonObject{{"platform_profile", "performance"}, {"epp", "performance"}, {"cpu_boost", true}, {"cpu_max_mhz", DEFAULT},
-                                         {"cpu_min_mhz", DEFAULT}, {"ppt_pl1", MAX}, {"ppt_pl2", MAX}, {"ppt_pl3", MAX}, {"gpu_dynamic_boost", MAX}, {"gpu_temp_target", MAX}}},
+        return {{"description", "Best performance: Turbo mode, full CPU boost and speed, the highest power limits the "
+                                "firmware allows, maximum GPU boost "
+                                "and a cooler fan curve. Loud and hot - keep the laptop still on a desk, especially if "
+                                "it has freezing problems."},
+                {"settings", QJsonObject{{"platform_profile", "performance"},
+                                         {"epp", "performance"},
+                                         {"cpu_boost", true},
+                                         {"cpu_max_mhz", DEFAULT},
+                                         {"cpu_min_mhz", DEFAULT},
+                                         {"ppt_pl1", MAX},
+                                         {"ppt_pl2", MAX},
+                                         {"ppt_pl3", MAX},
+                                         {"gpu_dynamic_boost", MAX},
+                                         {"gpu_temp_target", MAX}}},
                 {"fans_preset", "cool"}};
     if (name == QLatin1String("Factory defaults")) {
         QJsonObject s;
-        for (const char *k : {"platform_profile", "epp", "cpu_boost", "cpu_max_mhz", "cpu_min_mhz", "ppt_pl1", "ppt_pl2", "ppt_pl3", "gpu_dynamic_boost", "gpu_temp_target", "charge_limit"})
+        for (const char *k : {"platform_profile", "epp", "cpu_boost", "cpu_max_mhz", "cpu_min_mhz", "ppt_pl1",
+                              "ppt_pl2", "ppt_pl3", "gpu_dynamic_boost", "gpu_temp_target", "charge_limit"})
             s.insert(QString::fromLatin1(k), DEFAULT);
-        return {{"description", "Undo everything, like the first boot: Balanced on battery and Turbo on the charger (switches by itself when you plug in), "
+        return {{"description", "Undo everything, like the first boot: Balanced on battery and Turbo on the charger "
+                                "(switches by itself when you plug in), "
                                 "firmware power limits, full CPU speed, automatic fans, 100% charge."},
-                {"settings", s}, {"fans", "reset"}};
+                {"settings", s},
+                {"fans", "reset"}};
     }
     return {};
 }
 
 // models name the modes differently (e.g. "low-power" instead of "quiet")
 QStringList aliases(const QString &mode) {
-    static const QHash<QString, QStringList> a{{"quiet", {"low-power", "cool"}}, {"low-power", {"quiet", "cool"}}, {"cool", {"quiet", "low-power"}},
-                                                {"performance", {"balanced-performance"}}};
+    static const QHash<QString, QStringList> a{{"quiet", {"low-power", "cool"}},
+                                               {"low-power", {"quiet", "cool"}},
+                                               {"cool", {"quiet", "low-power"}},
+                                               {"performance", {"balanced-performance"}}};
     return a.value(mode);
 }
 
-}  // namespace
+} // namespace
 
 bool isBuiltin(const QString &name) { return BUILTIN_ORDER.contains(name); }
 
@@ -101,11 +131,14 @@ QJsonArray list() {
         p["name"] = name;
         p["builtin"] = isBuiltin;
         p["boot"] = cfg.contains(QStringLiteral("boot_profile")) && cfg["boot_profile"].toString() == name;
-        p["active"] = name == QLatin1String("Stability") ? stability::isOn() : (cfg.contains(QStringLiteral("active_profile")) && cfg["active_profile"].toString() == name);
+        p["active"] = name == QLatin1String("Stability") ? stability::isOn()
+                                                         : (cfg.contains(QStringLiteral("active_profile")) &&
+                                                            cfg["active_profile"].toString() == name);
         out.append(p);
     };
     for (const QString &name : BUILTIN_ORDER) finish(*get(name), name, true);
-    // in the order they were made (profiles.json keeps its keys in that order; a JSON object here is sorted, so `created` says it)
+    // in the order they were made (profiles.json keeps its keys in that order; a JSON object here is sorted, so
+    // `created` says it)
     const QJsonObject user = visibleProfiles();
     QStringList names = user.keys();
     std::stable_sort(names.begin(), names.end(), [&](const QString &a, const QString &b) {
@@ -119,8 +152,8 @@ void saveCurrent(const QString &rawName, const QString &description, bool includ
     const QString name = rawName.trimmed();
     if (name.isEmpty() || name.size() > 40) throw Failure{QStringLiteral("profile name must be 1-40 characters")};
     if (isBuiltin(name)) throw Failure{QStringLiteral("that name is used by a built-in profile")};
-    QJsonObject prof{{"description", description.left(200)}, {"settings", settings::snapshot()},
-                     {"created", timestamp::now()}};
+    QJsonObject prof{
+        {"description", description.left(200)}, {"settings", settings::snapshot()}, {"created", timestamp::now()}};
     if (includeFans && fans::available()) prof["fans"] = fans::currentSpec();
     QJsonObject profs = userProfiles();
     profs[name] = prof;
@@ -145,23 +178,29 @@ void setBoot(const std::optional<QString> &name) {
 QString powerSource() { return sysfs::onAc() ? QStringLiteral("on charger") : QStringLiteral("on battery"); }
 
 bool isOk(const QString &result) {
-    return result.startsWith(QLatin1String("ok")) || result.startsWith(QLatin1String("skipped")) || result == QLatin1String("not supported");
+    return result.startsWith(QLatin1String("ok")) || result.startsWith(QLatin1String("skipped")) ||
+           result == QLatin1String("not supported");
 }
 
 // Go through power-profiles-daemon when it runs, so it doesn't fight us.
 void setPlatformProfile(const QString &value) {
-    static const QHash<QString, QString> ppd{{"quiet", "power-saver"}, {"low-power", "power-saver"}, {"cool", "power-saver"},
-                                             {"balanced", "balanced"}, {"performance", "performance"}};
-    if (ppd.contains(value) && tools::status(QStringLiteral("powerprofilesctl"), {QStringLiteral("set"), ppd[value]}, 5000) == 0) {
-        QThread::msleep(400);  // let the daemon finish writing EPP and the platform profile
+    static const QHash<QString, QString> ppd{{"quiet", "power-saver"},
+                                             {"low-power", "power-saver"},
+                                             {"cool", "power-saver"},
+                                             {"balanced", "balanced"},
+                                             {"performance", "performance"}};
+    if (ppd.contains(value) &&
+        tools::status(QStringLiteral("powerprofilesctl"), {QStringLiteral("set"), ppd[value]}, 5000) == 0) {
+        QThread::msleep(400); // let the daemon finish writing EPP and the platform profile
         if (settings::find(QStringLiteral("platform_profile"))->get() == value) return;
     }
     settings::set(QStringLiteral("platform_profile"), value);
     QThread::msleep(200);
 }
 
-// Turn a stored profile value into what to write right now. Firmware ranges change with the power source (GPU Dynamic Boost is 0-0 W
-// on battery, CPU limits max 65 W instead of 80 W), so whole numbers are fitted into the live range. Throws Skip when nothing should be written.
+// Turn a stored profile value into what to write right now. Firmware ranges change with the power source (GPU Dynamic
+// Boost is 0-0 W on battery, CPU limits max 65 W instead of 80 W), so whole numbers are fitted into the live range.
+// Throws Skip when nothing should be written.
 std::pair<QJsonValue, QString> resolve(const QString &key, const QJsonValue &input) {
     const Setting *s = settings::find(key);
     QJsonValue value = input;
@@ -170,7 +209,8 @@ std::pair<QJsonValue, QString> resolve(const QString &key, const QJsonValue &inp
         if (value.isNull()) throw Skip{QStringLiteral("no default")};
     }
     QString note;
-    if (key == QLatin1String("charge_limit") && chargeLimit::fullOnceActive())  // "charge to 100% once" wins until the battery is full
+    if (key == QLatin1String("charge_limit") &&
+        chargeLimit::fullOnceActive()) // "charge to 100% once" wins until the battery is full
         return {100, QStringLiteral(": 100% for one full charge")};
     if (key == QLatin1String("platform_profile")) {
         const QStringList opts = s->choices ? s->choices() : QStringList();
@@ -178,7 +218,10 @@ std::pair<QJsonValue, QString> resolve(const QString &key, const QJsonValue &inp
         if (!value.isString() || !opts.contains(v)) {
             QString alt;
             for (const QString &a : aliases(v))
-                if (opts.contains(a)) { alt = a; break; }
+                if (opts.contains(a)) {
+                    alt = a;
+                    break;
+                }
             if (alt.isEmpty()) throw Skip{QStringLiteral("'%1' mode doesn't exist on this laptop").arg(py::str(value))};
             value = alt;
         }
@@ -189,11 +232,13 @@ std::pair<QJsonValue, QString> resolve(const QString &key, const QJsonValue &inp
         if (value.isString() && (value.toString() == MIN || value.toString() == MAX)) {
             const bool wantMin = value.toString() == MIN;
             const auto bound = wantMin ? lo : hi;
-            if (!bound) throw Skip{QStringLiteral("no %1").arg(wantMin ? QStringLiteral("minimum") : QStringLiteral("maximum"))};
+            if (!bound)
+                throw Skip{
+                    QStringLiteral("no %1").arg(wantMin ? QStringLiteral("minimum") : QStringLiteral("maximum"))};
             value = static_cast<double>(*bound);
         }
         if (!value.isDouble()) throw Skip{QStringLiteral("'%1' is not a number").arg(py::str(value))};
-        if (lo && hi && *lo == *hi)  // pinned by firmware: nothing to write (writing can even fail with EINVAL)
+        if (lo && hi && *lo == *hi) // pinned by firmware: nothing to write (writing can even fail with EINVAL)
             throw Skip{QStringLiteral("fixed at %1%2 by firmware %3").arg(*lo).arg(s->unit, powerSource())};
         double v = value.toDouble();
         double clamped = v;
@@ -217,19 +262,27 @@ QJsonObject applySettings(const QJsonObject &input) {
         if (!APPLY_ORDER.contains(it.key())) keys << it.key();
     for (const QString &key : keys) {
         const Setting *s = settings::find(key);
-        if (!s) { results[key] = QStringLiteral("unknown setting"); continue; }
-        if (!s->available()) { results[key] = QStringLiteral("not supported"); continue; }
+        if (!s) {
+            results[key] = QStringLiteral("unknown setting");
+            continue;
+        }
+        if (!s->available()) {
+            results[key] = QStringLiteral("not supported");
+            continue;
+        }
         QJsonValue value;
         QString note;
         try {
             std::tie(value, note) = resolve(key, input[key]);
         } catch (const Skip &e) {
-            results[key] = e.why == QLatin1String("no default") ? QStringLiteral("no default") : QStringLiteral("skipped: ") + e.why;
+            results[key] = e.why == QLatin1String("no default") ? QStringLiteral("no default")
+                                                                : QStringLiteral("skipped: ") + e.why;
             continue;
         }
         try {
             if (key == QLatin1String("platform_profile")) {
-                // re-setting the same mode makes firmware reload its power limits and fan curves: leave it alone when it's already right
+                // re-setting the same mode makes firmware reload its power limits and fan curves: leave it alone when
+                // it's already right
                 if (s->get() != value) {
                     setPlatformProfile(value.toString());
                     profileChanged = true;
@@ -249,7 +302,9 @@ QJsonObject applySettings(const QJsonObject &input) {
             results[key] = e.message;
         }
     }
-    if (profileChanged) json::merge(results, fanMode::enforce());  // the firmware just reloaded its own fan curves: put the chosen fan mode back
+    if (profileChanged)
+        json::merge(results,
+                    fanMode::enforce()); // the firmware just reloaded its own fan curves: put the chosen fan mode back
     return results;
 }
 
@@ -274,7 +329,9 @@ QJsonObject applyFans(const QJsonValue &spec) {
         const int n = it.key().toInt(&isInt);
         const QJsonObject f = it.value().toObject();
         try {
-            if (!isInt) throw HardwareError{QStringLiteral("invalid literal for int() with base 10: %1").arg(py::repr(it.key()))};
+            if (!isInt)
+                throw HardwareError{
+                    QStringLiteral("invalid literal for int() with base 10: %1").arg(py::repr(it.key()))};
             if (py::truthy(f["custom"])) {
                 if (!f.contains(QStringLiteral("points"))) throw HardwareError{QStringLiteral("'points'")};
                 fans::setCurve(n, f["points"], true);
@@ -309,18 +366,21 @@ QJsonObject apply(const QString &name) {
     }
     // a profile's charge limit sticks the same way, like the Battery page choice
     const QJsonObject settingsOf = (*prof)["settings"].toObject();
-    if (settingsOf.contains(QStringLiteral("charge_limit"))) config::update({{"charge_limit_boot", settingsOf["charge_limit"]}});
+    if (settingsOf.contains(QStringLiteral("charge_limit")))
+        config::update({{"charge_limit_boot", settingsOf["charge_limit"]}});
     // choosing another profile ends Stability mode (without restoring anything)
-    config::update({{"active_profile", name.startsWith(QLatin1Char('_')) ? QJsonValue(QJsonValue::Null) : QJsonValue(name)}, {"stability_on", false}});
+    config::update(
+        {{"active_profile", name.startsWith(QLatin1Char('_')) ? QJsonValue(QJsonValue::Null) : QJsonValue(name)},
+         {"stability_on", false}});
     QJsonObject results = applySettings(settingsOf);
     if (reset) json::merge(results, applyFans(QStringLiteral("reset")));
     json::merge(results, fanMode::enforce());
     return results;
 }
 
-// At boot: the "apply at boot" profile. With reapply (after sleep, or when the charger is plugged or unplugged): Stability mode if it's on,
-// else the last applied profile, else the boot one. The fan mode, keyboard colours and charge limit are always put back.
-// (The night light isn't: hyprsunset keeps it by itself, in the user's session.)
+// At boot: the "apply at boot" profile. With reapply (after sleep, or when the charger is plugged or unplugged):
+// Stability mode if it's on, else the last applied profile, else the boot one. The fan mode, keyboard colours and
+// charge limit are always put back. (The night light isn't: hyprsunset keeps it by itself, in the user's session.)
 QJsonObject applyBoot(bool reapply) {
     const QJsonObject cfg = config::get();
     QJsonObject results;
@@ -328,7 +388,10 @@ QJsonObject applyBoot(bool reapply) {
         results = apply(QStringLiteral("Stability"));
     } else {
         if (!reapply && stability::isOn() && cfg["boot_profile"].toString() != QLatin1String("Stability"))
-            config::update({{"stability_on", false}, {"active_profile", QJsonValue::Null}});  // the reboot reset the hardware and Stability isn't set to apply at boot
+            config::update(
+                {{"stability_on", false},
+                 {"active_profile",
+                  QJsonValue::Null}}); // the reboot reset the hardware and Stability isn't set to apply at boot
         QString name = reapply ? cfg["active_profile"].toString() : QString();
         if (name.isEmpty()) name = cfg["boot_profile"].toString();
         if (!name.isEmpty() && get(name)) results = apply(name);
@@ -340,17 +403,23 @@ QJsonObject applyBoot(bool reapply) {
     return results;
 }
 
-// Everything back to how the laptop was on first boot: firmware defaults, automatic fans, Stability mode off and its setup back to
-// recommended, nothing applied at boot. Saved profiles are kept unless asked.
+// Everything back to how the laptop was on first boot: firmware defaults, automatic fans, Stability mode off and its
+// setup back to recommended, nothing applied at boot. Saved profiles are kept unless asked.
 QJsonObject factoryReset(bool deleteProfiles) {
     QFile::remove(config::path(stability::FILE));
     config::save(QStringLiteral("profiles.json"), deleteProfiles ? QJsonObject() : visibleProfiles());
-    // "Factory defaults" stays the active profile, so plugging in or unplugging re-applies it and the performance mode follows the charger
-    config::update({{"stability_on", false}, {"active_profile", "Factory defaults"}, {"boot_profile", QJsonValue::Null}, {"fan_mode", "default"},
-                    {"fan_custom", QJsonValue::Null}, {"charge_full_once", QJsonValue::Null}, {"charge_limit_boot", QJsonValue::Null}});
+    // "Factory defaults" stays the active profile, so plugging in or unplugging re-applies it and the performance mode
+    // follows the charger
+    config::update({{"stability_on", false},
+                    {"active_profile", "Factory defaults"},
+                    {"boot_profile", QJsonValue::Null},
+                    {"fan_mode", "default"},
+                    {"fan_custom", QJsonValue::Null},
+                    {"charge_full_once", QJsonValue::Null},
+                    {"charge_limit_boot", QJsonValue::Null}});
     QJsonObject results = applySettings(builtinSettings(QStringLiteral("Factory defaults")));
     json::merge(results, applyFans(QStringLiteral("reset")));
     return results;
 }
 
-}  // namespace profiles
+} // namespace profiles

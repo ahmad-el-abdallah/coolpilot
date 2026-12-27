@@ -16,7 +16,8 @@ namespace {
 
 bool write(const QString &path, const QByteArray &contents) {
     QFile file(path);
-    return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
+    return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) &&
+           file.write(contents) == contents.size();
 }
 
 QByteArray bytes(const QString &path) { return QFile::encodeName(path); }
@@ -24,14 +25,14 @@ QByteArray bytes(const QString &path) { return QFile::encodeName(path); }
 // A freedesktop trash entry: the item and its .trashinfo.
 void trashed(const QString &trash, const QString &name, const QByteArray &contents, const QString &origin) {
     QVERIFY(write(trash + "/files/" + name, contents));
-    QVERIFY(write(trash + "/info/" + name + ".trashinfo",
-                  QByteArray("[Trash Info]\nPath=") + QUrl::toPercentEncoding(origin, "/") + "\nDeletionDate=2026-12-01T10:00:00\n"));
+    QVERIFY(write(trash + "/info/" + name + ".trashinfo", QByteArray("[Trash Info]\nPath=") +
+                                                              QUrl::toPercentEncoding(origin, "/") +
+                                                              "\nDeletionDate=2026-12-01T10:00:00\n"));
 }
 
 QStringList names(const TrashListing &listing) {
     QStringList out;
-    for (const TrashItem &item : listing.items)
-        out << item.name;
+    for (const TrashItem &item : listing.items) out << item.name;
     out.sort();
     return out;
 }
@@ -40,15 +41,13 @@ QStringList names(const TrashListing &listing) {
 QByteArray recycleRecord(const QString &path) {
     QByteArray out;
     auto put = [&](quint64 value, int count) {
-        for (int i = 0; i < count; ++i)
-            out.append(char((value >> (8 * i)) & 0xff));
+        for (int i = 0; i < count; ++i) out.append(char((value >> (8 * i)) & 0xff));
     };
     put(2, 8);
     put(5, 8);
     put((1780000000ULL + 11644473600ULL) * 10000000ULL, 8);
     put(quint64(path.size() + 1), 4);
-    for (const QChar c : path)
-        put(c.unicode(), 2);
+    for (const QChar c : path) put(c.unicode(), 2);
     put(0, 2);
     return out;
 }
@@ -71,19 +70,18 @@ public:
         process.closeWriteChannel();
         process.waitForFinished(10000);
     }
-    void send(const QJsonObject &command) { process.write(QJsonDocument(command).toJson(QJsonDocument::Compact) + "\n"); }
+    void send(const QJsonObject &command) {
+        process.write(QJsonDocument(command).toJson(QJsonDocument::Compact) + "\n");
+    }
     // Reads events until one satisfies the test.
     template <class F> QJsonObject wait(F test, int seconds = 20) {
         QElapsedTimer timer;
         timer.start();
         while (timer.elapsed() < seconds * 1000) {
-            while (!process.canReadLine() && timer.elapsed() < seconds * 1000)
-                process.waitForReadyRead(200);
-            if (!process.canReadLine())
-                break;
+            while (!process.canReadLine() && timer.elapsed() < seconds * 1000) process.waitForReadyRead(200);
+            if (!process.canReadLine()) break;
             const QJsonObject event = QJsonDocument::fromJson(process.readLine()).object();
-            if (test(event))
-                return event;
+            if (test(event)) return event;
         }
         return {};
     }
@@ -94,13 +92,11 @@ public:
     // Adds paths and waits until every one has been looked at.
     bool add(const QStringList &paths) {
         QJsonArray list;
-        for (const QString &path : paths)
-            list << path;
+        for (const QString &path : paths) list << path;
         send({{"cmd", "add"}, {"paths", list}});
         int scanned = 0;
         wait([&](const QJsonObject &e) {
-            if (e["event"] == "scanned" || e["event"] == "notice")
-                ++scanned;
+            if (e["event"] == "scanned" || e["event"] == "notice") ++scanned;
             return scanned == paths.size();
         });
         return scanned == paths.size();
@@ -137,10 +133,8 @@ private slots:
                 QCOMPARE(item.type, QString("file"));
                 QVERIFY(item.infoPath.endsWith("/info/a.txt.trashinfo"));
             }
-            if (item.name == "orphan")
-                QVERIFY(item.origin.isEmpty());
-            if (item.name == "folder")
-                QCOMPARE(item.type, QString("folder"));
+            if (item.name == "orphan") QVERIFY(item.origin.isEmpty());
+            if (item.name == "folder") QCOMPARE(item.type, QString("folder"));
         }
         QVERIFY(!findTrash(bytes(dir.path() + "/missing"), {}, me).items.size());
     }
@@ -203,8 +197,7 @@ private slots:
 
     void theLimitTruncates() {
         QTemporaryDir dir;
-        for (int i = 0; i < 5; ++i)
-            trashed(dir.path() + "/Trash", QString("f%1").arg(i), "x", "/x");
+        for (int i = 0; i < 5; ++i) trashed(dir.path() + "/Trash", QString("f%1").arg(i), "x", "/x");
         const TrashListing found = findTrash(bytes(dir.path() + "/Trash"), {}, me, 3);
         QCOMPARE(found.items.size(), 3);
         QVERIFY(found.truncated);
@@ -215,10 +208,12 @@ private slots:
         QCOMPARE(trashInfoFor("/h/Trash/files/a b", home, me), QByteArray("/h/Trash/info/a b.trashinfo"));
         const QByteArray mine = "/mnt/d/.Trash-" + QByteArray::number(qulonglong(me));
         QCOMPARE(trashInfoFor(mine + "/files/x", home, me), mine + "/info/x.trashinfo");
-        QCOMPARE(trashInfoFor("/mnt/d/.Trash-" + QByteArray::number(qulonglong(me + 1)) + "/files/x", home, me), QByteArray());
+        QCOMPARE(trashInfoFor("/mnt/d/.Trash-" + QByteArray::number(qulonglong(me + 1)) + "/files/x", home, me),
+                 QByteArray());
         QCOMPARE(trashInfoFor("/mnt/d/.Trash/" + QByteArray::number(qulonglong(me)) + "/files/x", home, me),
                  "/mnt/d/.Trash/" + QByteArray::number(qulonglong(me)) + "/info/x.trashinfo");
-        QCOMPARE(trashInfoFor("/mnt/d/$RECYCLE.BIN/S-1-5/$Rabc.txt", home, me), QByteArray("/mnt/d/$RECYCLE.BIN/S-1-5/$Iabc.txt"));
+        QCOMPARE(trashInfoFor("/mnt/d/$RECYCLE.BIN/S-1-5/$Rabc.txt", home, me),
+                 QByteArray("/mnt/d/$RECYCLE.BIN/S-1-5/$Iabc.txt"));
         QCOMPARE(trashInfoFor("/mnt/d/$RECYCLE.BIN/S-1-5/desktop.ini", home, me), QByteArray());
         // Deeper than the direct children, or a plain folder: no record.
         QCOMPARE(trashInfoFor("/h/Trash/files/dir/inner", home, me), QByteArray());
@@ -228,10 +223,10 @@ private slots:
     void trashFoldersAreNotItems() {
         const QByteArray home = "/h/Trash";
         const QByteArray mine = QByteArray::number(qulonglong(me));
-        for (const QByteArray &path : {QByteArray("/h/Trash"), QByteArray("/h/Trash/files"), QByteArray("/h/Trash/info"),
-                                       "/mnt/d/.Trash-" + mine, "/mnt/d/.Trash-" + mine + "/files", QByteArray("/mnt/d/.Trash"),
-                                       "/mnt/d/.Trash/" + mine, QByteArray("/mnt/d/$RECYCLE.BIN"),
-                                       QByteArray("/mnt/d/$RECYCLE.BIN/S-1-5-21")})
+        for (const QByteArray &path :
+             {QByteArray("/h/Trash"), QByteArray("/h/Trash/files"), QByteArray("/h/Trash/info"),
+              "/mnt/d/.Trash-" + mine, "/mnt/d/.Trash-" + mine + "/files", QByteArray("/mnt/d/.Trash"),
+              "/mnt/d/.Trash/" + mine, QByteArray("/mnt/d/$RECYCLE.BIN"), QByteArray("/mnt/d/$RECYCLE.BIN/S-1-5-21")})
             QVERIFY2(isTrashFolder(path, home, me), path.constData());
         for (const QByteArray &path : {QByteArray("/h/Trash/files/x"), QByteArray("/h/files"), QByteArray("/h/Trashy"),
                                        "/mnt/d/.Trash-" + QByteArray::number(qulonglong(me + 1))})
@@ -333,8 +328,7 @@ private slots:
         helper.send({{"cmd", "add"}, {"paths", QJsonArray{trash + "/files", trash}}});
         int notices = 0;
         helper.wait([&](const QJsonObject &e) {
-            if (e["event"] == "notice" && e["kind"] == "trash-folder")
-                ++notices;
+            if (e["event"] == "notice" && e["kind"] == "trash-folder") ++notices;
             return notices == 2;
         });
         QCOMPARE(notices, 2);

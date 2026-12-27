@@ -10,14 +10,12 @@ namespace json {
 // A missing value as null: a key that isn't there must still be in the answer
 inline QJsonValue orNull(const QJsonValue &v) { return v.isUndefined() ? QJsonValue(QJsonValue::Null) : v; }
 
-template <typename T>
-QJsonValue orNull(const std::optional<T> &v) {
+template <typename T> QJsonValue orNull(const std::optional<T> &v) {
     return v ? QJsonValue(*v) : QJsonValue(QJsonValue::Null);
 }
 
 // Empty text (or an empty object) as null
-template <typename T>
-QJsonValue nullIfEmpty(const T &v) {
+template <typename T> QJsonValue nullIfEmpty(const T &v) {
     return v.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(v);
 }
 
@@ -30,4 +28,4 @@ inline QJsonObject merged(QJsonObject base, const QJsonObject &over) {
     return base;
 }
 
-}  // namespace json
+} // namespace json

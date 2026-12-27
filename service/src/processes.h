@@ -9,4 +9,4 @@ QJsonObject list(int limit);
 // Drop the page cache, dentries and inodes (and compact memory when asked). Throws Failure.
 QJsonObject dropCaches(bool compact);
 
-}  // namespace processes
+} // namespace processes

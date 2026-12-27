@@ -1,6 +1,6 @@
 #pragma once
-// One backend per kind of desktop, all with the same two things: read() says what is connected and how it is set, apply() makes a layout so
-// (and, where the desktop doesn't do it itself, saves it for the next login).
+// One backend per kind of desktop, all with the same two things: read() says what is connected and how it is set,
+// apply() makes a layout so (and, where the desktop doesn't do it itself, saves it for the next login).
 #include "base/tools.h"
 #include "displays/displaylayout.h"
 
@@ -21,27 +21,29 @@ struct DisplayError {
 // What a desktop does by itself
 struct Traits {
     QString label;
-    bool scaled = true;         // positions count scaled pixels (X11 counts real ones)
-    bool remembers = false;     // restores each set of monitors by itself when one is plugged in or out
-    bool confirms = false;      // shows its own "keep these changes?" question
-    bool commonModes = false;   // duplicates only between displays that run at the same resolution
+    bool scaled = true;       // positions count scaled pixels (X11 counts real ones)
+    bool remembers = false;   // restores each set of monitors by itself when one is plugged in or out
+    bool confirms = false;    // shows its own "keep these changes?" question
+    bool commonModes = false; // duplicates only between displays that run at the same resolution
 };
 
-// The logged-in user's desktop: whose it is, where its sockets are, and what its programs need in their environment ("NAME=value")
+// The logged-in user's desktop: whose it is, where its sockets are, and what its programs need in their environment
+// ("NAME=value")
 struct Desktop {
     uint uid = 0;
     QString rundir;
     QStringList env;
 };
 
-// One monitor as a backend reports it: name, description, make, model, width, height, refresh_rate, x, y, scale, transform, focused, disabled,
-// mirror_of (a name or null), available_modes (a list of "WxH@R" texts) - and optionally "scaled", "scales", "primary" when the desktop knows.
+// One monitor as a backend reports it: name, description, make, model, width, height, refresh_rate, x, y, scale,
+// transform, focused, disabled, mirror_of (a name or null), available_modes (a list of "WxH@R" texts) - and optionally
+// "scaled", "scales", "primary" when the desktop knows.
 using Monitor = QJsonObject;
 
 struct Backend {
     Traits traits;
     QList<Monitor> (*read)(const Desktop &);
-    void (*apply)(const Desktop &, const displayLayout::Layout &);   // throws DisplayError
+    void (*apply)(const Desktop &, const displayLayout::Layout &); // throws DisplayError
 };
 
 extern const Backend hyprland, sway, kde, x11, gnome;
@@ -63,4 +65,4 @@ struct Found {
 // The backend for whoever is logged in, or none when there is no desktop we can talk to
 std::optional<Found> find();
 
-}  // namespace displays
+} // namespace displays

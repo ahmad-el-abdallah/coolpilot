@@ -14,4 +14,4 @@ QJsonObject describe();
 QJsonObject setMode(const QString &mode, const QJsonObject &over, bool save = true);
 // At boot and after sleep: put the saved setup back (nothing when it is off)
 QJsonObject enforce();
-}  // namespace nightLight
+} // namespace nightLight

@@ -26,7 +26,7 @@
 namespace {
 
 constexpr int TIMEOUT_SECONDS = 3;
-constexpr qsizetype ANSWER_LIMIT = 1 << 20;  // a status answer is about 500 bytes
+constexpr qsizetype ANSWER_LIMIT = 1 << 20; // a status answer is about 500 bytes
 
 struct Failure {
     QString message;
@@ -50,9 +50,11 @@ QJsonObject fetchStatus() {
         throw Failure{notRunning(sock, QStringLiteral("socket path too long"))};
 
     const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (fd < 0)
-        throw Failure{notRunning(sock, QString::fromLocal8Bit(std::strerror(errno)))};
-    struct Closer { int fd; ~Closer() { ::close(fd); } } closer{fd};
+    if (fd < 0) throw Failure{notRunning(sock, QString::fromLocal8Bit(std::strerror(errno)))};
+    struct Closer {
+        int fd;
+        ~Closer() { ::close(fd); }
+    } closer{fd};
 
     timeval timeout{TIMEOUT_SECONDS, 0};
     ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
@@ -67,10 +69,8 @@ QJsonObject fetchStatus() {
     constexpr qsizetype REQUEST_SIZE = static_cast<qsizetype>(sizeof(REQUEST) - 1);
     for (qsizetype sent = 0; sent < REQUEST_SIZE;) {
         const ssize_t n = ::send(fd, REQUEST + sent, static_cast<size_t>(REQUEST_SIZE - sent), MSG_NOSIGNAL);
-        if (n < 0 && errno == EINTR)
-            continue;
-        if (n == 0)
-            throw Failure{notRunning(sock, QStringLiteral("connection closed"))};
+        if (n < 0 && errno == EINTR) continue;
+        if (n == 0) throw Failure{notRunning(sock, QStringLiteral("connection closed"))};
         if (n < 0)
             throw Failure{notRunning(sock, errno == EAGAIN || errno == EWOULDBLOCK
                                                ? QStringLiteral("timed out")
@@ -84,11 +84,9 @@ QJsonObject fetchStatus() {
     while (raw.size() < ANSWER_LIMIT) {
         const size_t want = static_cast<size_t>(std::min<qsizetype>(sizeof buffer, ANSWER_LIMIT - raw.size()));
         const ssize_t n = ::recv(fd, buffer, want, 0);
-        if (n == 0)
-            break;
+        if (n == 0) break;
         if (n < 0) {
-            if (errno == EINTR)
-                continue;
+            if (errno == EINTR) continue;
             throw Failure{notRunning(sock, errno == EAGAIN || errno == EWOULDBLOCK
                                                ? QStringLiteral("timed out")
                                                : QString::fromLocal8Bit(std::strerror(errno)))};
@@ -102,10 +100,8 @@ QJsonObject fetchStatus() {
         }
     }
 
-    if (!complete && raw.size() >= ANSWER_LIMIT)
-        throw Failure{QStringLiteral("answer too long")};
-    if (raw.isEmpty())
-        throw Failure{notRunning(sock, QStringLiteral("connection closed"))};
+    if (!complete && raw.size() >= ANSWER_LIMIT) throw Failure{QStringLiteral("answer too long")};
+    if (raw.isEmpty()) throw Failure{notRunning(sock, QStringLiteral("connection closed"))};
 
     QJsonParseError parseError;
     const QJsonDocument doc = QJsonDocument::fromJson(raw, &parseError);
@@ -118,12 +114,11 @@ QJsonObject fetchStatus() {
         const QString text = body.toObject().value(QStringLiteral("error")).toString();
         throw Failure{text.isEmpty() ? QStringLiteral("HTTP %1").arg(code) : text};
     }
-    if (!body.isObject())
-        throw Failure{QStringLiteral("unreadable answer")};
+    if (!body.isObject()) throw Failure{QStringLiteral("unreadable answer")};
     return body.toObject();
 }
 
-}  // namespace
+} // namespace
 
 int main() {
     QJsonObject out;

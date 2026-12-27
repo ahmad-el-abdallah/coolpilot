@@ -31,24 +31,38 @@ QString statusWords(int status) {
 // One call: connects, writes the request, reads until the answer is whole, then tells `done` once and goes away.
 class Call : public QObject {
 public:
-    Call(const QString &method, const QString &path, const Query &query, const QByteArray &body, int idleMs, Done done, const Headers &headers)
-        : QObject(QCoreApplication::instance()), m_done(std::move(done)) {   // the app owns it: stopping the service frees it
+    Call(const QString &method, const QString &path, const Query &query, const QByteArray &body, int idleMs, Done done,
+         const Headers &headers)
+        : QObject(QCoreApplication::instance()),
+          m_done(std::move(done)) { // the app owns it: stopping the service frees it
         QByteArray target = path.toUtf8();
         for (int i = 0; i < query.size(); ++i)
-            target += (i == 0 ? '?' : '&') + QUrl::toPercentEncoding(query[i].first) + '=' + QUrl::toPercentEncoding(query[i].second);
-        m_request = method.toUtf8() + ' ' + target + " HTTP/1.1\r\nHost: docker\r\nUser-Agent: coolpilot\r\nConnection: close\r\nAccept: application/json\r\n";
+            target += (i == 0 ? '?' : '&') + QUrl::toPercentEncoding(query[i].first) + '=' +
+                      QUrl::toPercentEncoding(query[i].second);
+        m_request =
+            method.toUtf8() + ' ' + target +
+            " HTTP/1.1\r\nHost: docker\r\nUser-Agent: coolpilot\r\nConnection: close\r\nAccept: application/json\r\n";
         if (!body.isEmpty()) m_request += "Content-Type: application/json\r\n";
         for (const auto &header : headers) m_request += header.first + ": " + header.second + "\r\n";
         m_request += "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
         m_timer.setSingleShot(true);
         m_timer.setInterval(idleMs);
-        connect(&m_timer, &QTimer::timeout, this, [this] { fail(QStringLiteral("the Docker Engine did not answer in time")); });
+        connect(&m_timer, &QTimer::timeout, this,
+                [this] { fail(QStringLiteral("the Docker Engine did not answer in time")); });
         connect(&m_socket, &QLocalSocket::connected, this, [this] { m_socket.write(m_request); });
-        connect(&m_socket, &QLocalSocket::readyRead, this, [this] { m_timer.start(); m_buffer += m_socket.readAll(); parse(false); });
-        connect(&m_socket, &QLocalSocket::disconnected, this, [this] { m_buffer += m_socket.readAll(); parse(true); });
+        connect(&m_socket, &QLocalSocket::readyRead, this, [this] {
+            m_timer.start();
+            m_buffer += m_socket.readAll();
+            parse(false);
+        });
+        connect(&m_socket, &QLocalSocket::disconnected, this, [this] {
+            m_buffer += m_socket.readAll();
+            parse(true);
+        });
         connect(&m_socket, &QLocalSocket::errorOccurred, this, [this](QLocalSocket::LocalSocketError e) {
             if (e == QLocalSocket::PeerClosedError) return;
-            fail(QStringLiteral("Cannot connect to the Docker daemon at unix://%1: %2").arg(socketPath(), m_socket.errorString()));
+            fail(QStringLiteral("Cannot connect to the Docker daemon at unix://%1: %2")
+                     .arg(socketPath(), m_socket.errorString()));
         });
         m_timer.start();
         m_socket.connectToServer(socketPath());
@@ -71,7 +85,8 @@ private:
         d(r);
     }
 
-    // Look at what has arrived: the status line and headers, then the body by Content-Length, by chunks, or until the Engine closes.
+    // Look at what has arrived: the status line and headers, then the body by Content-Length, by chunks, or until the
+    // Engine closes.
     void parse(bool closed) {
         if (m_finished) return;
         if (!m_headersDone) {
@@ -139,13 +154,15 @@ private:
     bool m_headersDone = false, m_chunked = false, m_finished = false;
 };
 
-}  // namespace
+} // namespace
 
 QJsonValue Response::json() const {
     QJsonParseError err;
     const QJsonDocument doc = QJsonDocument::fromJson(body, &err);
     if (err.error != QJsonParseError::NoError) return QJsonValue(QJsonValue::Undefined);
-    return doc.isArray() ? QJsonValue(doc.array()) : doc.isObject() ? QJsonValue(doc.object()) : QJsonValue(QJsonValue::Undefined);
+    return doc.isArray()    ? QJsonValue(doc.array())
+           : doc.isObject() ? QJsonValue(doc.object())
+                            : QJsonValue(QJsonValue::Undefined);
 }
 
 QString Response::reason() const {
@@ -156,7 +173,9 @@ QString Response::reason() const {
 
 QString Response::failure() const {
     if (status == 0) return error;
-    return QStringLiteral("%1 %2 Error: %3 (\"%4\")").arg(status).arg(status >= 500 ? QStringLiteral("Server") : QStringLiteral("Client"), statusWords(status), reason());
+    return QStringLiteral("%1 %2 Error: %3 (\"%4\")")
+        .arg(status)
+        .arg(status >= 500 ? QStringLiteral("Server") : QStringLiteral("Client"), statusWords(status), reason());
 }
 
 QString socketPath() {
@@ -167,7 +186,8 @@ QString socketPath() {
 
 QString quote(const QString &s) { return QString::fromLatin1(QUrl::toPercentEncoding(s, "/:")); }
 
-void request(const QString &method, const QString &path, const Query &query, const QByteArray &body, int idleMs, Done done, const Headers &headers) {
+void request(const QString &method, const QString &path, const Query &query, const QByteArray &body, int idleMs,
+             Done done, const Headers &headers) {
     new Call(method, path, query, body, idleMs, std::move(done), headers);
 }
 
@@ -186,10 +206,13 @@ void all(const std::vector<std::pair<QString, Query>> &gets, std::function<void(
     st->left = gets.size();
     st->done = std::move(done);
     for (size_t i = 0; i < gets.size(); ++i)
-        get(gets[i].first, [st, i](const Response &r) {
-            st->answers[i] = r;
-            if (--st->left == 0) st->done(std::move(st->answers));
-        }, gets[i].second);
+        get(
+            gets[i].first,
+            [st, i](const Response &r) {
+                st->answers[i] = r;
+                if (--st->left == 0) st->done(std::move(st->answers));
+            },
+            gets[i].second);
 }
 
-}  // namespace engine
+} // namespace engine

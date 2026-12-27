@@ -29,8 +29,9 @@ QByteArray compact(const QJsonObject &o) { return QJsonDocument(o).toJson(QJsonD
 QString shortTime(const QJsonValue &v) { return v.toString().left(19).replace(QLatin1Char('T'), QLatin1Char(' ')); }
 
 QString apiError(const Response &r, const QString &missing) {
-    if (r.status == 404 || r.failure().contains(QLatin1String("404"))) return QStringLiteral("%1 not found").arg(missing);
+    if (r.status == 404 || r.failure().contains(QLatin1String("404")))
+        return QStringLiteral("%1 not found").arg(missing);
     return QStringLiteral("Docker API error: %1").arg(r.failure());
 }
 
-}  // namespace docker
+} // namespace docker

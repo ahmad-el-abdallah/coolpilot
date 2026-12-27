@@ -15,8 +15,7 @@ constexpr int WIPE_TAG_BLOCK = 4096;
 constexpr int WIPE_TAG_SIZE = 16;
 inline bool hasWipeTag(const char *bytes) {
     for (int i = 0; i < 8; ++i)
-        if (bytes[i] != WIPE_TAG_TEXT[i] || char(~bytes[8 + i]) != WIPE_TAG_TEXT[i])
-            return false;
+        if (bytes[i] != WIPE_TAG_TEXT[i] || char(~bytes[8 + i]) != WIPE_TAG_TEXT[i]) return false;
     return true;
 }
 

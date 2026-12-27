@@ -30,7 +30,8 @@ std::optional<Output> runToEnd(QProcess &p, const QString &path, const QStringLi
     }
     out += p.readAllStandardOutput();
     err += p.readAllStandardError();
-    return Output{QString::fromUtf8(out), QString::fromUtf8(err), p.exitStatus() == QProcess::NormalExit ? p.exitCode() : -1};
+    return Output{QString::fromUtf8(out), QString::fromUtf8(err),
+                  p.exitStatus() == QProcess::NormalExit ? p.exitCode() : -1};
 }
 
 std::optional<QString> run(const QString &program, const QStringList &args, int timeoutMs, bool withErrors) {
@@ -42,7 +43,8 @@ std::optional<QString> run(const QString &program, const QStringList &args, int 
     return done ? std::optional<QString>(done->out) : std::nullopt;
 }
 
-std::optional<Output> runSeparate(const QString &program, const QStringList &args, int timeoutMs, const QString &workDir, const QStringList &env) {
+std::optional<Output> runSeparate(const QString &program, const QStringList &args, int timeoutMs,
+                                  const QString &workDir, const QStringList &env) {
     const QString path = QStandardPaths::findExecutable(program);
     if (path.isEmpty()) return std::nullopt;
     QProcess p;
@@ -71,4 +73,4 @@ std::optional<int> status(const QString &program, const QStringList &args, int t
     return p.exitStatus() == QProcess::NormalExit ? std::optional<int>(p.exitCode()) : std::nullopt;
 }
 
-}  // namespace tools
+} // namespace tools

@@ -10,10 +10,12 @@ namespace gvariant {
 
 namespace {
 
-// The type words, the `@type ` marks and the variant brackets go; a quoted string stays as it is, `true` and `false` get Python's capitals
+// The type words, the `@type ` marks and the variant brackets go; a quoted string stays as it is, `true` and `false`
+// get Python's capitals
 QString strip(const QString &text) {
-    static const QRegularExpression token(QStringLiteral(
-        "('(?:[^'\\\\]|\\\\.)*'|\"(?:[^\"\\\\]|\\\\.)*\")|\\b(?:byte|u?int(?:16|32|64)|double|objectpath|signature|handle)\\s+|@[a-z(){}]+\\s+|[<>]|\\btrue\\b|\\bfalse\\b"),
+    static const QRegularExpression token(
+        QStringLiteral("('(?:[^'\\\\]|\\\\.)*'|\"(?:[^\"\\\\]|\\\\.)*\")|\\b(?:byte|u?int(?:16|32|64)|double|"
+                       "objectpath|signature|handle)\\s+|@[a-z(){}]+\\s+|[<>]|\\btrue\\b|\\bfalse\\b"),
         QRegularExpression::UseUnicodePropertiesOption);
     QString out;
     qsizetype last = 0;
@@ -21,9 +23,12 @@ QString strip(const QString &text) {
     while (it.hasNext()) {
         const auto m = it.next();
         out += text.mid(last, m.capturedStart() - last);
-        if (m.capturedStart(1) >= 0) out += m.captured(1);
-        else if (m.captured(0) == QLatin1String("true")) out += QStringLiteral("True");
-        else if (m.captured(0) == QLatin1String("false")) out += QStringLiteral("False");
+        if (m.capturedStart(1) >= 0)
+            out += m.captured(1);
+        else if (m.captured(0) == QLatin1String("true"))
+            out += QStringLiteral("True");
+        else if (m.captured(0) == QLatin1String("false"))
+            out += QStringLiteral("False");
         last = m.capturedEnd();
     }
     return out + text.mid(last);
@@ -44,7 +49,7 @@ public:
         skip();
         auto v = value(0);
         if (!v) return std::nullopt;
-        if (eat(QLatin1Char(','))) {   // `1, 2` is a tuple without its brackets
+        if (eat(QLatin1Char(','))) { // `1, 2` is a tuple without its brackets
             QJsonArray items{*v};
             while (true) {
                 skip();
@@ -65,15 +70,18 @@ private:
     static constexpr int MAX_DEPTH = 100;
     const QString &m_t;
     qsizetype m_i = 0;
-    int m_nest = 0;   // how many brackets are open
+    int m_nest = 0; // how many brackets are open
 
     bool end() const { return m_i >= m_t.size(); }
     QChar cur() const { return m_t[m_i]; }
     void skip() {
         while (!end()) {
-            if (cur().isSpace() && (m_nest > 0 || (cur() != QLatin1Char('\n') && cur() != QLatin1Char('\r')))) ++m_i;   // outside brackets a line end ends the expression
-            else if (cur() == QLatin1Char('\\') && m_i + 1 < m_t.size() && m_t[m_i + 1] == QLatin1Char('\n')) m_i += 2;   // a line continuation
-            else break;
+            if (cur().isSpace() && (m_nest > 0 || (cur() != QLatin1Char('\n') && cur() != QLatin1Char('\r'))))
+                ++m_i; // outside brackets a line end ends the expression
+            else if (cur() == QLatin1Char('\\') && m_i + 1 < m_t.size() && m_t[m_i + 1] == QLatin1Char('\n'))
+                m_i += 2; // a line continuation
+            else
+                break;
         }
     }
     bool eat(QChar c) {
@@ -95,7 +103,7 @@ private:
         if (c == QLatin1Char('{')) return dict(depth);
         if (c == QLatin1Char('\'') || c == QLatin1Char('"')) {
             auto s = string();
-            while (s) {   // 'a' 'b' is 'ab'
+            while (s) { // 'a' 'b' is 'ab'
                 skip();
                 if (end() || (cur() != QLatin1Char('\'') && cur() != QLatin1Char('"'))) break;
                 const auto more = string();
@@ -166,7 +174,8 @@ private:
         if (eat(QLatin1Char('}'))) return QJsonValue(items);
         while (true) {
             const auto k = value(depth + 1);
-            if (!k || !k->isString() || !eat(QLatin1Char(':'))) return std::nullopt;   // only text keys are looked up anywhere
+            if (!k || !k->isString() || !eat(QLatin1Char(':')))
+                return std::nullopt; // only text keys are looked up anywhere
             const auto v = value(depth + 1);
             if (!v) return std::nullopt;
             items.insert(k->toString(), *v);
@@ -183,7 +192,8 @@ private:
     // digits with single underscores between them
     bool digits(QString *into) {
         if (end() || !cur().isDigit()) return false;
-        while (!end() && (cur().isDigit() || (cur() == QLatin1Char('_') && m_i + 1 < m_t.size() && m_t[m_i + 1].isDigit() && !into->isEmpty() && into->back().isDigit()))) {
+        while (!end() && (cur().isDigit() || (cur() == QLatin1Char('_') && m_i + 1 < m_t.size() &&
+                                              m_t[m_i + 1].isDigit() && !into->isEmpty() && into->back().isDigit()))) {
             if (cur() != QLatin1Char('_')) into->append(cur());
             ++m_i;
         }
@@ -202,7 +212,7 @@ private:
             const int base = kind == QLatin1Char('x') ? 16 : kind == QLatin1Char('o') ? 8 : 2;
             m_i += 2;
             QString digitsText;
-            bool underscore = true;   // one is allowed right after the prefix
+            bool underscore = true; // one is allowed right after the prefix
             while (!end() && (cur().isLetterOrNumber() || cur() == QLatin1Char('_'))) {
                 if (cur() == QLatin1Char('_')) {
                     if (underscore) return std::nullopt;
@@ -216,7 +226,8 @@ private:
             bool ok = false;
             const qulonglong v = digitsText.toULongLong(&ok, base);
             if (!ok || digitsText.isEmpty() || underscore || v > (1ULL << 53)) return std::nullopt;
-            return QJsonValue(static_cast<double>(text == QLatin1String("-") ? -static_cast<qint64>(v) : static_cast<qint64>(v)));
+            return QJsonValue(
+                static_cast<double>(text == QLatin1String("-") ? -static_cast<qint64>(v) : static_cast<qint64>(v)));
         }
         QString whole, frac, exp;
         bool isFloat = false;
@@ -245,10 +256,15 @@ private:
                 m_i = save;
             }
         }
-        if (!end() && (cur().isLetterOrNumber() || cur() == QLatin1Char('_'))) return std::nullopt;   // 12abc, 1j, 0x10: not a plain number
-        if (!isFloat && whole.size() > 1 && whole.startsWith(QLatin1Char('0')) && whole.contains(QRegularExpression(QStringLiteral("[1-9]")))) return std::nullopt;
+        if (!end() && (cur().isLetterOrNumber() || cur() == QLatin1Char('_')))
+            return std::nullopt; // 12abc, 1j, 0x10: not a plain number
+        if (!isFloat && whole.size() > 1 && whole.startsWith(QLatin1Char('0')) &&
+            whole.contains(QRegularExpression(QStringLiteral("[1-9]"))))
+            return std::nullopt;
         bool ok = false;
-        const double v = (text + (whole.isEmpty() ? QStringLiteral("0") : whole) + (isFloat && !frac.isEmpty() ? QStringLiteral(".") + frac : QString()) + exp).toDouble(&ok);
+        const double v = (text + (whole.isEmpty() ? QStringLiteral("0") : whole) +
+                          (isFloat && !frac.isEmpty() ? QStringLiteral(".") + frac : QString()) + exp)
+                             .toDouble(&ok);
         if (!ok || std::isinf(v)) return std::nullopt;
         return QJsonValue(v);
     }
@@ -271,7 +287,7 @@ private:
             const QChar e = cur();
             ++m_i;
             switch (e.unicode()) {
-            case '\n': break;   // a line continuation
+            case '\n': break; // a line continuation
             case '\\': out += QLatin1Char('\\'); break;
             case '\'': out += QLatin1Char('\''); break;
             case '"': out += QLatin1Char('"'); break;
@@ -282,19 +298,23 @@ private:
             case 'r': out += QLatin1Char('\r'); break;
             case 't': out += QLatin1Char('\t'); break;
             case 'v': out += QChar(11); break;
-            case 'x': case 'u': case 'U': {
+            case 'x':
+            case 'u':
+            case 'U': {
                 const int n = e == QLatin1Char('x') ? 2 : e == QLatin1Char('u') ? 4 : 8;
                 if (m_i + n > m_t.size()) return std::nullopt;
                 bool ok = false;
                 const uint code = m_t.mid(m_i, n).toUInt(&ok, 16);
-                if (!ok || m_t.mid(m_i, n).contains(QRegularExpression(QStringLiteral("[^0-9a-fA-F]"))) || code > 0x10FFFF) return std::nullopt;
+                if (!ok || m_t.mid(m_i, n).contains(QRegularExpression(QStringLiteral("[^0-9a-fA-F]"))) ||
+                    code > 0x10FFFF)
+                    return std::nullopt;
                 m_i += n;
                 out += QString::fromUcs4(reinterpret_cast<const char32_t *>(&code), 1);
                 break;
             }
-            case 'N': return std::nullopt;   // a character by its name: not supported
+            case 'N': return std::nullopt; // a character by its name: not supported
             default:
-                if (e >= QLatin1Char('0') && e <= QLatin1Char('7')) {   // up to three octal digits
+                if (e >= QLatin1Char('0') && e <= QLatin1Char('7')) { // up to three octal digits
                     uint code = static_cast<uint>(e.unicode() - '0');
                     for (int k = 0; k < 2 && !end() && cur() >= QLatin1Char('0') && cur() <= QLatin1Char('7'); ++k) {
                         code = code * 8 + static_cast<uint>(cur().unicode() - '0');
@@ -303,18 +323,18 @@ private:
                     out += QChar(static_cast<char16_t>(code));
                 } else {
                     out += QLatin1Char('\\');
-                    out += e;   // an escape Python doesn't know stays as it was written
+                    out += e; // an escape Python doesn't know stays as it was written
                 }
             }
         }
     }
 };
 
-}  // namespace
+} // namespace
 
 std::optional<QJsonValue> parse(const QString &text) {
     const QString stripped = strip(text).trimmed();
     return Reader(stripped).all();
 }
 
-}  // namespace gvariant
+} // namespace gvariant

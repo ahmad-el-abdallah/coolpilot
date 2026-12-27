@@ -24,7 +24,7 @@ QString curveFile(const QString &d, int fan, int i, const char *what) {
     return QStringLiteral("%1/pwm%2_auto_point%3_%4").arg(d).arg(fan).arg(i).arg(QLatin1String(what));
 }
 
-}  // namespace
+} // namespace
 
 namespace fans {
 
@@ -36,15 +36,18 @@ QList<QPair<qint64, qint64>> validate(const QJsonValue &points) {
     QList<QPair<qint64, qint64>> out;
     for (const QJsonValue &pt : points.toArray()) {
         qint64 t = 0, w = 0;
-        if (!pt.isArray() || pt.toArray().size() != 2 || !py::wholeNumber(pt.toArray()[0], &t) || !py::wholeNumber(pt.toArray()[1], &w))
+        if (!pt.isArray() || pt.toArray().size() != 2 || !py::wholeNumber(pt.toArray()[0], &t) ||
+            !py::wholeNumber(pt.toArray()[1], &w))
             throw HardwareError{QStringLiteral("each point must be [temp, pwm] integers")};
         if (t < 20 || t > 110) throw HardwareError{QStringLiteral("temperature %1°C out of range 20-110").arg(t)};
         if (w < 0 || w > 255) throw HardwareError{QStringLiteral("fan speed %1 out of range 0-255").arg(w)};
         out.append({t, w});
     }
     for (int i = 1; i < out.size(); ++i) {
-        if (out[i].first < out[i - 1].first) throw HardwareError{QStringLiteral("temperatures must increase from point to point")};
-        if (out[i].second < out[i - 1].second) throw HardwareError{QStringLiteral("fan speed must not decrease as temperature rises")};
+        if (out[i].first < out[i - 1].first)
+            throw HardwareError{QStringLiteral("temperatures must increase from point to point")};
+        if (out[i].second < out[i - 1].second)
+            throw HardwareError{QStringLiteral("fan speed must not decrease as temperature rises")};
     }
     return out;
 }
@@ -54,7 +57,7 @@ void writeOrThrow(const QString &rel, const QString &value) {
     if (!err.isEmpty()) throw HardwareError{QStringLiteral("write failed: ") + err};
 }
 
-}  // namespace
+} // namespace
 
 bool available() { return dir().has_value(); }
 
@@ -81,8 +84,10 @@ QJsonObject readAll() {
         for (int i = 1; i <= POINTS; ++i)
             pts.append(QJsonArray{static_cast<qint64>(sysfs::readInt(curveFile(*d, n, i, "temp")).value_or(0)),
                                   static_cast<qint64>(sysfs::readInt(curveFile(*d, n, i, "pwm")).value_or(0))});
-        list.append(QJsonObject{{"fan", n}, {"label", label(n)},
-                                {"custom", sysfs::readInt(QStringLiteral("%1/pwm%2_enable").arg(*d).arg(n)) == 1}, {"points", pts}});
+        list.append(QJsonObject{{"fan", n},
+                                {"label", label(n)},
+                                {"custom", sysfs::readInt(QStringLiteral("%1/pwm%2_enable").arg(*d).arg(n)) == 1},
+                                {"points", pts}});
     }
     return {{"available", true}, {"fans", list}, {"presets", presets()}};
 }
@@ -97,7 +102,8 @@ QJsonObject currentSpec() {
     QJsonObject spec;
     for (const QJsonValue &v : readAll()["fans"].toArray()) {
         const QJsonObject fan = v.toObject();
-        spec.insert(QString::number(fan["fan"].toInt()), QJsonObject{{"custom", fan["custom"]}, {"points", fan["points"]}});
+        spec.insert(QString::number(fan["fan"].toInt()),
+                    QJsonObject{{"custom", fan["custom"]}, {"points", fan["points"]}});
     }
     return spec;
 }
@@ -122,7 +128,8 @@ void setCurve(int fan, const QJsonValue &points, bool enable) {
 void setMode(int fan, bool custom) {
     const auto d = dir();
     if (!d || (fan != 1 && fan != 2)) throw HardwareError{QStringLiteral("fan not supported")};
-    writeOrThrow(QStringLiteral("%1/pwm%2_enable").arg(*d).arg(fan), custom ? QStringLiteral("1") : QStringLiteral("2"));
+    writeOrThrow(QStringLiteral("%1/pwm%2_enable").arg(*d).arg(fan),
+                 custom ? QStringLiteral("1") : QStringLiteral("2"));
 }
 
 void reset(int fan) {
@@ -132,4 +139,4 @@ void reset(int fan) {
     writeOrThrow(QStringLiteral("%1/pwm%2_enable").arg(*d).arg(fan), QStringLiteral("2"));
 }
 
-}  // namespace fans
+} // namespace fans

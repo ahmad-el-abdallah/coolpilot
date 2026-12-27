@@ -26,4 +26,4 @@ QString shortTime(const QJsonValue &v);
 // What to tell the person when a call failed; `missing` names what was looked up
 QString apiError(const engine::Response &r, const QString &missing);
 
-}  // namespace docker
+} // namespace docker

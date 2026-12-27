@@ -8,4 +8,4 @@
 namespace gpu {
 std::optional<QString> powerState();
 QJsonObject snapshot();
-}  // namespace gpu
+} // namespace gpu

@@ -8,9 +8,10 @@
 class Throttle {
 public:
     bool due(bool always) {
-        const qint64 now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        if (!always && now - m_last < 100)
-            return false;
+        const qint64 now =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+                .count();
+        if (!always && now - m_last < 100) return false;
         m_last = now;
         return true;
     }

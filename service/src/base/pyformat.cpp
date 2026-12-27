@@ -14,10 +14,14 @@ QString repr(const QString &s) {
     const QChar q = single ? QLatin1Char('"') : QLatin1Char('\'');
     QString out(q);
     for (const QChar c : s) {
-        if (c == QLatin1Char('\\')) out += QStringLiteral("\\\\");
-        else if (c == q) out += QString(QLatin1Char('\\')) + c;
-        else if (c == QLatin1Char('\n')) out += QStringLiteral("\\n");
-        else out += c;
+        if (c == QLatin1Char('\\'))
+            out += QStringLiteral("\\\\");
+        else if (c == q)
+            out += QString(QLatin1Char('\\')) + c;
+        else if (c == QLatin1Char('\n'))
+            out += QStringLiteral("\\n");
+        else
+            out += c;
     }
     return out + q;
 }
@@ -60,7 +64,7 @@ bool truthy(const QJsonValue &v) {
 
 double round(double x, int digits) {
     const double f = std::pow(10.0, digits);
-    return std::nearbyint(x * f) / f;  // halves to even
+    return std::nearbyint(x * f) / f; // halves to even
 }
 
 bool wholeNumber(const QJsonValue &v, qint64 *out) {
@@ -91,20 +95,21 @@ bool intFromValue(const QJsonValue &v, qint64 *out, QString *error) {
     }
     if (error) {
         const char *kind = v.isArray() ? "list" : v.isObject() ? "dict" : "NoneType";
-        *error = QStringLiteral("int() argument must be a string, a bytes-like object or a real number, not '%1'").arg(QLatin1String(kind));
+        *error = QStringLiteral("int() argument must be a string, a bytes-like object or a real number, not '%1'")
+                     .arg(QLatin1String(kind));
     }
     return false;
 }
-
 
 QString floatRepr(double d) {
     char buf[64];
     const auto r = std::to_chars(buf, buf + sizeof buf, d);
     QString s = QString::fromLatin1(buf, static_cast<qsizetype>(r.ptr - buf));
-    if (!s.contains(QLatin1Char('.')) && !s.contains(QLatin1Char('e')) && !s.contains(QLatin1Char('n')) && !s.contains(QLatin1Char('i'))) s += QStringLiteral(".0");
+    if (!s.contains(QLatin1Char('.')) && !s.contains(QLatin1Char('e')) && !s.contains(QLatin1Char('n')) &&
+        !s.contains(QLatin1Char('i')))
+        s += QStringLiteral(".0");
     return s;
 }
-
 
 bool floatFromValue(const QJsonValue &v, double *out, QString *error) {
     switch (v.type()) {
@@ -120,10 +125,16 @@ bool floatFromValue(const QJsonValue &v, double *out, QString *error) {
         *out = d;
         return true;
     }
-    case QJsonValue::Array: *error = QStringLiteral("float() argument must be a string or a real number, not 'list'"); return false;
-    case QJsonValue::Object: *error = QStringLiteral("float() argument must be a string or a real number, not 'dict'"); return false;
-    default: *error = QStringLiteral("float() argument must be a string or a real number, not 'NoneType'"); return false;
+    case QJsonValue::Array:
+        *error = QStringLiteral("float() argument must be a string or a real number, not 'list'");
+        return false;
+    case QJsonValue::Object:
+        *error = QStringLiteral("float() argument must be a string or a real number, not 'dict'");
+        return false;
+    default:
+        *error = QStringLiteral("float() argument must be a string or a real number, not 'NoneType'");
+        return false;
     }
 }
 
-}  // namespace py
+} // namespace py

@@ -6,6 +6,6 @@
 
 namespace backup {
 QJsonObject exportAll();
-QJsonObject inspect(const QJsonValue &data);                               // throws Failure
-QJsonObject restore(const QJsonValue &data, const QJsonArray &parts);      // throws Failure
-}  // namespace backup
+QJsonObject inspect(const QJsonValue &data);                          // throws Failure
+QJsonObject restore(const QJsonValue &data, const QJsonArray &parts); // throws Failure
+} // namespace backup

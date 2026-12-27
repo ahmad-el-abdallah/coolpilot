@@ -6,7 +6,7 @@
 
 namespace pointer {
 QJsonObject describe();
-QJsonObject set(const QString &kind, double value);   // throws Failure
+QJsonObject set(const QString &kind, double value); // throws Failure
 QJsonObject inputLua();
-QJsonObject setInputLua(const QJsonValue &content);   // throws Failure
-}  // namespace pointer
+QJsonObject setInputLua(const QJsonValue &content); // throws Failure
+} // namespace pointer

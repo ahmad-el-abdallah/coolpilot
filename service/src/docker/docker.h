@@ -9,5 +9,6 @@
 
 namespace docker {
 // `seg` is the path split at "/" ("", "api", "docker", ...). Answers through `done`, now or later.
-void handle(const QString &method, const QStringList &seg, const QUrlQuery &query, const QJsonValue &body, api::Done done);
-}  // namespace docker
+void handle(const QString &method, const QStringList &seg, const QUrlQuery &query, const QJsonValue &body,
+            api::Done done);
+} // namespace docker

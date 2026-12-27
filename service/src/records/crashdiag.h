@@ -14,13 +14,13 @@ QJsonArray crashHistory(int limit = 30);
 void configure(const QString &diagDir, const QString &user, uint uid, const QString &home);
 bool available();
 QJsonObject status();
-QJsonObject start(const QString &test, qint64 minutes);   // throws Failure
-QJsonObject mark(const QString &area);                    // throws Failure
+QJsonObject start(const QString &test, qint64 minutes); // throws Failure
+QJsonObject mark(const QString &area);                  // throws Failure
 QJsonObject stop();
 QJsonArray logs();
-QJsonObject readLog(const QString &name, int tail = 200);  // throws Failure
+QJsonObject readLog(const QString &name, int tail = 200); // throws Failure
 QJsonArray results();
-QString report();                                          // throws Failure
+QString report(); // throws Failure
 QStringList testNames();
 
-}  // namespace crashdiag
+} // namespace crashdiag

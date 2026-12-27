@@ -38,7 +38,8 @@ bool hyprRunning(const QString &folder) {
     return ok && QFileInfo(QStringLiteral("/proc/%1").arg(pid)).isDir();
 }
 
-// The environment a program of uid's session gets: built, not inherited (the service's own, a unit's or root's, isn't the user's)
+// The environment a program of uid's session gets: built, not inherited (the service's own, a unit's or root's, isn't
+// the user's)
 QProcessEnvironment sessionEnvironment(const QString &homeDir, const QString &rundir, const QStringList &extraEnv) {
     QProcessEnvironment env;
     env.insert(QStringLiteral("PATH"), qEnvironmentVariable("PATH", QStringLiteral("/usr/local/bin:/usr/bin:/bin")));
@@ -51,8 +52,11 @@ QProcessEnvironment sessionEnvironment(const QString &homeDir, const QString &ru
 
 bool mustDropRights(uint uid) { return ::geteuid() == 0 && uid != 0; }
 
-// In the child, before exec: leave root's groups first, then the group, then the user (after setuid there is no right to change either)
-bool becomeUser(uint uid, gid_t gid) { return ::setgroups(0, nullptr) == 0 && ::setgid(gid) == 0 && ::setuid(uid) == 0; }
+// In the child, before exec: leave root's groups first, then the group, then the user (after setuid there is no right
+// to change either)
+bool becomeUser(uint uid, gid_t gid) {
+    return ::setgroups(0, nullptr) == 0 && ::setgid(gid) == 0 && ::setuid(uid) == 0;
+}
 
 std::function<void()> dropToUser(uint uid, gid_t gid) {
     if (!mustDropRights(uid)) return {};
@@ -61,7 +65,7 @@ std::function<void()> dropToUser(uint uid, gid_t gid) {
     };
 }
 
-}  // namespace
+} // namespace
 
 void setRunUser(const QString &dir) { g_runUser = dir; }
 
@@ -75,7 +79,8 @@ QList<QPair<uint, QString>> sessions() {
         const uint uid = name.toUInt(&isNumber);
         if (!isNumber) continue;
         // root: every real user (not gdm/sddm greeters); a normal user: only themselves
-        if ((me == 0 ? uid >= 1000 : uid == me) && QFileInfo::exists(g_runUser + QLatin1Char('/') + name + QStringLiteral("/bus")))
+        if ((me == 0 ? uid >= 1000 : uid == me) &&
+            QFileInfo::exists(g_runUser + QLatin1Char('/') + name + QStringLiteral("/bus")))
             out.append({uid, g_runUser + QLatin1Char('/') + name});
     }
     return out;
@@ -84,14 +89,16 @@ QList<QPair<uint, QString>> sessions() {
 std::optional<QString> hyprSignature(const QString &rundir) {
     QFileInfoList sigs = QDir(rundir + QStringLiteral("/hypr")).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
     if (sigs.isEmpty()) return std::nullopt;
-    std::sort(sigs.begin(), sigs.end(), [](const QFileInfo &a, const QFileInfo &b) { return a.lastModified() > b.lastModified(); });
+    std::sort(sigs.begin(), sigs.end(),
+              [](const QFileInfo &a, const QFileInfo &b) { return a.lastModified() > b.lastModified(); });
     for (const QFileInfo &i : sigs)
         if (hyprRunning(i.absoluteFilePath())) return i.fileName();
     return sigs.first().fileName();
 }
 
 QString waylandSocket(const QString &rundir) {
-    QStringList names = QDir(rundir).entryList({QStringLiteral("wayland-*")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot);
+    QStringList names =
+        QDir(rundir).entryList({QStringLiteral("wayland-*")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot);
     std::sort(names.begin(), names.end());
     for (const QString &n : names)
         if (!n.endsWith(QStringLiteral(".lock"))) return n;
@@ -138,19 +145,21 @@ bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const 
     const bool drop = mustDropRights(uid);
 
     // Everything the child needs is made before the fork: after it only plain system calls are safe.
-    // Plain POSIX and not a QProcess: a QProcess that is still running is killed when it is destroyed (when the service or `--apply` ends), and Qt's
-    // startDetached doesn't run the privilege drop before Qt 6.12 (tried on 6.4.2).
+    // Plain POSIX and not a QProcess: a QProcess that is still running is killed when it is destroyed (when the service
+    // or `--apply` ends), and Qt's startDetached doesn't run the privilege drop before Qt 6.12 (tried on 6.4.2).
     QList<QByteArray> argvStore, envStore;
     argvStore.append(QFile::encodeName(program));
     for (const QString &a : cmd.mid(1)) argvStore.append(a.toLocal8Bit());
-    for (const QString &kv : sessionEnvironment(homeDir, rundir, extraEnv).toStringList()) envStore.append(kv.toLocal8Bit());
+    for (const QString &kv : sessionEnvironment(homeDir, rundir, extraEnv).toStringList())
+        envStore.append(kv.toLocal8Bit());
     std::vector<char *> argv, envp;
     for (QByteArray &a : argvStore) argv.push_back(a.data());
     argv.push_back(nullptr);
     for (QByteArray &e : envStore) envp.push_back(e.data());
     envp.push_back(nullptr);
 
-    int report[2];   // the child writes its errno here if the program can't be started; the pipe closes by itself when it can
+    int report[2]; // the child writes its errno here if the program can't be started; the pipe closes by itself when it
+                   // can
     if (::pipe2(report, O_CLOEXEC) != 0) return false;
     const pid_t first = ::fork();
     if (first < 0) {
@@ -170,7 +179,8 @@ bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const 
             ::dup2(nul, 2);
         }
         int err = 0;
-        if (drop && !becomeUser(uid, gid)) err = EPERM;
+        if (drop && !becomeUser(uid, gid))
+            err = EPERM;
         else {
             ::execve(argv[0], argv.data(), envp.data());
             err = errno;
@@ -181,14 +191,17 @@ bool startAsUser(uint uid, const QString &rundir, const QStringList &cmd, const 
     }
     ::close(report[1]);
     int status = 0;
-    while (::waitpid(first, &status, 0) < 0 && errno == EINTR) {}
+    while (::waitpid(first, &status, 0) < 0 && errno == EINTR) {
+    }
     int err = 0;
-    const ssize_t got = ::read(report[0], &err, sizeof err);   // returns when the program has been started (the pipe closes on exec)
+    const ssize_t got =
+        ::read(report[0], &err, sizeof err); // returns when the program has been started (the pipe closes on exec)
     ::close(report[0]);
     return WIFEXITED(status) && WEXITSTATUS(status) == 0 && got <= 0;
 }
 
-std::optional<tools::Output> runAsUser(uint uid, const QString &rundir, const QStringList &cmd, const QStringList &extraEnv, int timeoutMs) {
+std::optional<tools::Output> runAsUser(uint uid, const QString &rundir, const QStringList &cmd,
+                                       const QStringList &extraEnv, int timeoutMs) {
     if (cmd.isEmpty()) return std::nullopt;
     const passwd *pw = ::getpwuid(uid);
     const QString homeDir = home(uid);
@@ -201,7 +214,8 @@ std::optional<tools::Output> runAsUser(uint uid, const QString &rundir, const QS
     return tools::runToEnd(p, program, cmd.mid(1), timeoutMs);
 }
 
-void runAsUserAsync(uint uid, const QString &rundir, const QStringList &cmd, int timeoutMs, std::function<void(bool ok)> done) {
+void runAsUserAsync(uint uid, const QString &rundir, const QStringList &cmd, int timeoutMs,
+                    std::function<void(bool ok)> done) {
     const passwd *pw = ::getpwuid(uid);
     const QString homeDir = home(uid);
     const QString program = cmd.isEmpty() ? QString() : QStandardPaths::findExecutable(cmd.first());
@@ -209,7 +223,8 @@ void runAsUserAsync(uint uid, const QString &rundir, const QStringList &cmd, int
         QTimer::singleShot(0, [done] { done(false); });
         return;
     }
-    auto *p = new QProcess(QCoreApplication::instance());   // the app owns it: stopping the service while a tool runs frees (and kills) it
+    auto *p = new QProcess(
+        QCoreApplication::instance()); // the app owns it: stopping the service while a tool runs frees (and kills) it
     auto finished = std::make_shared<bool>(false);
     auto finish = [p, finished, done](bool ok) {
         if (*finished) return;
@@ -221,9 +236,13 @@ void runAsUserAsync(uint uid, const QString &rundir, const QStringList &cmd, int
     p->setStandardInputFile(QProcess::nullDevice());
     p->setProcessChannelMode(QProcess::MergedChannels);
     if (const auto drop = dropToUser(uid, pw->pw_gid)) p->setChildProcessModifier(drop);
-    QObject::connect(p, &QProcess::readyRead, p, [p] { p->readAll(); });   // never let a full pipe hold it up
-    QObject::connect(p, &QProcess::finished, p, [p, finish](int code, QProcess::ExitStatus st) { finish(st == QProcess::NormalExit && code == 0); });
-    QObject::connect(p, &QProcess::errorOccurred, p, [finish](QProcess::ProcessError e) { if (e == QProcess::FailedToStart) finish(false); });
+    QObject::connect(p, &QProcess::readyRead, p, [p] { p->readAll(); }); // never let a full pipe hold it up
+    QObject::connect(p, &QProcess::finished, p, [p, finish](int code, QProcess::ExitStatus st) {
+        finish(st == QProcess::NormalExit && code == 0);
+    });
+    QObject::connect(p, &QProcess::errorOccurred, p, [finish](QProcess::ProcessError e) {
+        if (e == QProcess::FailedToStart) finish(false);
+    });
     QTimer::singleShot(timeoutMs, p, [p, finish] {
         if (p->state() != QProcess::NotRunning) p->kill();
         finish(false);
@@ -234,7 +253,8 @@ void runAsUserAsync(uint uid, const QString &rundir, const QStringList &cmd, int
 std::optional<tools::Output> hyprctl(uint uid, const QString &rundir, const QStringList &args) {
     const auto sig = hyprSignature(rundir);
     if (!sig) return std::nullopt;
-    return runAsUser(uid, rundir, QStringList{QStringLiteral("hyprctl")} + args, {QStringLiteral("HYPRLAND_INSTANCE_SIGNATURE=") + *sig});
+    return runAsUser(uid, rundir, QStringList{QStringLiteral("hyprctl")} + args,
+                     {QStringLiteral("HYPRLAND_INSTANCE_SIGNATURE=") + *sig});
 }
 
-}  // namespace session
+} // namespace session

@@ -15,7 +15,9 @@
 
 namespace displays {
 
-std::optional<tools::Output> run(const Desktop &s, const QStringList &cmd, int timeoutMs) { return session::runAsUser(s.uid, s.rundir, cmd, s.env, timeoutMs); }
+std::optional<tools::Output> run(const Desktop &s, const QStringList &cmd, int timeoutMs) {
+    return session::runAsUser(s.uid, s.rundir, cmd, s.env, timeoutMs);
+}
 
 std::optional<QString> output(const Desktop &s, const QStringList &cmd) {
     const auto r = run(s, cmd);
@@ -39,8 +41,9 @@ QString fixed2(double v) {
 
 namespace {
 
-// The environment of the first of uid's programs called one of `names` (any program when empty) that has the variable `having`: that's where a
-// session keeps its DISPLAY and XAUTHORITY. The fake /proc of the tests sits under COOLPILOT_SYSFS_ROOT.
+// The environment of the first of uid's programs called one of `names` (any program when empty) that has the variable
+// `having`: that's where a session keeps its DISPLAY and XAUTHORITY. The fake /proc of the tests sits under
+// COOLPILOT_SYSFS_ROOT.
 std::optional<QHash<QString, QString>> processEnv(uint uid, const QStringList &names, const QString &having = {}) {
     const QString proc = sysfs::abs(QStringLiteral("proc"));
     QStringList pids;
@@ -49,7 +52,8 @@ std::optional<QHash<QString, QString>> processEnv(uint uid, const QStringList &n
         n.toLongLong(&isNumber);
         if (isNumber) pids.append(n);
     }
-    std::sort(pids.begin(), pids.end(), [](const QString &a, const QString &b) { return a.toLongLong() < b.toLongLong(); });
+    std::sort(pids.begin(), pids.end(),
+              [](const QString &a, const QString &b) { return a.toLongLong() < b.toLongLong(); });
     for (const QString &pid : pids) {
         const QString dir = proc + QLatin1Char('/') + pid;
         if (QFileInfo(dir).ownerId() != uid) continue;
@@ -73,28 +77,41 @@ QStringList picked(const QHash<QString, QString> &env, const QStringList &keys) 
     return out;
 }
 
-}  // namespace
+} // namespace
 
 std::optional<Found> find() {
     for (const auto &s : session::sessions()) {
         const uint uid = s.first;
         const QString rundir = s.second;
         if (session::hyprSignature(rundir)) return Found{&hyprland, {uid, rundir, {}}};
-        QFileInfoList socks = QDir(rundir).entryInfoList({QStringLiteral("sway-ipc.*.sock")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot);
+        QFileInfoList socks = QDir(rundir).entryInfoList({QStringLiteral("sway-ipc.*.sock")},
+                                                         QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot);
         if (!socks.isEmpty()) {
-            std::sort(socks.begin(), socks.end(), [](const QFileInfo &a, const QFileInfo &b) { return a.lastModified() < b.lastModified(); });
-            return Found{&sway, {uid, rundir, QStringList{QStringLiteral("SWAYSOCK=") + socks.last().absoluteFilePath()} + wayland(rundir)}};
+            std::sort(socks.begin(), socks.end(),
+                      [](const QFileInfo &a, const QFileInfo &b) { return a.lastModified() < b.lastModified(); });
+            return Found{
+                &sway,
+                {uid, rundir,
+                 QStringList{QStringLiteral("SWAYSOCK=") + socks.last().absoluteFilePath()} + wayland(rundir)}};
         }
-        if (processEnv(uid, {QStringLiteral("gnome-shell"), QStringLiteral("mutter")}) && tools::onPath(QStringLiteral("gdbus"))) return Found{&gnome, {uid, rundir, {}}};
-        if (const auto env = processEnv(uid, {QStringLiteral("plasmashell"), QStringLiteral("kwin_wayland"), QStringLiteral("kwin_x11")});
+        if (processEnv(uid, {QStringLiteral("gnome-shell"), QStringLiteral("mutter")}) &&
+            tools::onPath(QStringLiteral("gdbus")))
+            return Found{&gnome, {uid, rundir, {}}};
+        if (const auto env = processEnv(
+                uid, {QStringLiteral("plasmashell"), QStringLiteral("kwin_wayland"), QStringLiteral("kwin_x11")});
             env && tools::onPath(QStringLiteral("kscreen-doctor")))
-            return Found{&kde, {uid, rundir, wayland(rundir) + picked(*env, {QStringLiteral("WAYLAND_DISPLAY"), QStringLiteral("DISPLAY"), QStringLiteral("XAUTHORITY")})}};
-        if (wayland(rundir).isEmpty() && tools::onPath(QStringLiteral("xrandr"))) {   // on Wayland, xrandr only sees a pretend X server
+            return Found{&kde,
+                         {uid, rundir,
+                          wayland(rundir) + picked(*env, {QStringLiteral("WAYLAND_DISPLAY"), QStringLiteral("DISPLAY"),
+                                                          QStringLiteral("XAUTHORITY")})}};
+        if (wayland(rundir).isEmpty() &&
+            tools::onPath(QStringLiteral("xrandr"))) { // on Wayland, xrandr only sees a pretend X server
             if (const auto env = processEnv(uid, {}, QStringLiteral("DISPLAY")))
-                return Found{&x11, {uid, rundir, picked(*env, {QStringLiteral("DISPLAY"), QStringLiteral("XAUTHORITY")})}};
+                return Found{&x11,
+                             {uid, rundir, picked(*env, {QStringLiteral("DISPLAY"), QStringLiteral("XAUTHORITY")})}};
         }
     }
     return std::nullopt;
 }
 
-}  // namespace displays
+} // namespace displays

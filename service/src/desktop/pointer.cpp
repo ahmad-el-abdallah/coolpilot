@@ -20,9 +20,13 @@ namespace {
 
 const QStringList KINDS{"touchpad", "mouse"};
 const double MIN = -1.0, MAX = 1.0;
-const markedBlock::Markers HYPR_BLOCK{QStringLiteral("-- BEGIN COOLPILOT POINTER (managed by CoolPilot - edits only this block) --"), QStringLiteral("-- END COOLPILOT POINTER --")};
+const markedBlock::Markers HYPR_BLOCK{
+    QStringLiteral("-- BEGIN COOLPILOT POINTER (managed by CoolPilot - edits only this block) --"),
+    QStringLiteral("-- END COOLPILOT POINTER --")};
 // in Sway's config and in Xorg's
-const markedBlock::Markers CONF_BLOCK{QStringLiteral("# BEGIN COOLPILOT POINTER (managed by CoolPilot - edits only this block) #"), QStringLiteral("# END COOLPILOT POINTER #")};
+const markedBlock::Markers CONF_BLOCK{
+    QStringLiteral("# BEGIN COOLPILOT POINTER (managed by CoolPilot - edits only this block) #"),
+    QStringLiteral("# END COOLPILOT POINTER #")};
 
 struct Found {
     uint uid;
@@ -34,20 +38,32 @@ QString readFile(const QString &path, uint uid) { return userFiles::read(path, u
 
 bool procRunning(uint uid, const QString &name) {
     if (!tools::onPath(QStringLiteral("pgrep"))) return false;
-    return tools::status(QStringLiteral("pgrep"), {QStringLiteral("-u"), QString::number(uid), QStringLiteral("-x"), name}, 3000) == 0;
+    return tools::status(QStringLiteral("pgrep"),
+                         {QStringLiteral("-u"), QString::number(uid), QStringLiteral("-x"), name}, 3000) == 0;
 }
 
 using tools::onPath;
 
-QString kdeWriteTool() { return onPath(QStringLiteral("kwriteconfig6")) ? QStringLiteral("kwriteconfig6") : onPath(QStringLiteral("kwriteconfig5")) ? QStringLiteral("kwriteconfig5") : QString(); }
-QString kdeReadTool() { return onPath(QStringLiteral("kreadconfig6")) ? QStringLiteral("kreadconfig6") : onPath(QStringLiteral("kreadconfig5")) ? QStringLiteral("kreadconfig5") : QString(); }
+QString kdeWriteTool() {
+    return onPath(QStringLiteral("kwriteconfig6"))   ? QStringLiteral("kwriteconfig6")
+           : onPath(QStringLiteral("kwriteconfig5")) ? QStringLiteral("kwriteconfig5")
+                                                     : QString();
+}
+QString kdeReadTool() {
+    return onPath(QStringLiteral("kreadconfig6"))   ? QStringLiteral("kreadconfig6")
+           : onPath(QStringLiteral("kreadconfig5")) ? QStringLiteral("kreadconfig5")
+                                                    : QString();
+}
 
 QString detect(uint uid, const QString &rundir) {
     if (session::hyprSignature(rundir)) return QStringLiteral("hyprland");
     if (procRunning(uid, QStringLiteral("sway"))) return QStringLiteral("sway");
-    if (procRunning(uid, QStringLiteral("gnome-shell")) && onPath(QStringLiteral("gsettings"))) return QStringLiteral("gnome");
+    if (procRunning(uid, QStringLiteral("gnome-shell")) && onPath(QStringLiteral("gsettings")))
+        return QStringLiteral("gnome");
     if (procRunning(uid, QStringLiteral("plasmashell")) && !kdeWriteTool().isEmpty()) return QStringLiteral("kde");
-    if ((procRunning(uid, QStringLiteral("Xorg")) || procRunning(uid, QStringLiteral("Xwayland"))) && onPath(QStringLiteral("xinput"))) return QStringLiteral("x11");
+    if ((procRunning(uid, QStringLiteral("Xorg")) || procRunning(uid, QStringLiteral("Xwayland"))) &&
+        onPath(QStringLiteral("xinput")))
+        return QStringLiteral("x11");
     return {};
 }
 
@@ -63,7 +79,7 @@ void writeBlock(const QString &path, const markedBlock::Markers &markers, const 
     userFiles::write(path, markedBlock::put(readFile(path, uid), markers, body), uid);
 }
 
-using Saved = QList<QPair<QString, double>>;   // (device, sensitivity) in file order
+using Saved = QList<QPair<QString, double>>; // (device, sensitivity) in file order
 
 // The saved block of a file read back; `entry` captures a device's name and its value
 Saved savedIn(const QString &path, uint uid, const markedBlock::Markers &markers, const QRegularExpression &entry) {
@@ -98,14 +114,16 @@ QMap<QString, QString> hyprDevices(uint uid, const QString &rundir) {
     if (err.error != QJsonParseError::NoError || !doc.isObject()) return out;
     for (const QJsonValue &m : doc.object()["mice"].toArray()) {
         const QString name = m.toObject()["name"].toString();
-        const QString kind = name.toLower().contains(QStringLiteral("touchpad")) ? QStringLiteral("touchpad") : QStringLiteral("mouse");
+        const QString kind =
+            name.toLower().contains(QStringLiteral("touchpad")) ? QStringLiteral("touchpad") : QStringLiteral("mouse");
         if (!out.contains(kind)) out.insert(kind, name);
     }
     return out;
 }
 
 Saved hyprSaved(uint uid) {
-    static const QRegularExpression entry(QStringLiteral("name\\s*=\\s*\"([^\"]+)\"\\s*,\\s*sensitivity\\s*=\\s*(-?[\\d.]+)"));
+    static const QRegularExpression entry(
+        QStringLiteral("name\\s*=\\s*\"([^\"]+)\"\\s*,\\s*sensitivity\\s*=\\s*(-?[\\d.]+)"));
     return savedIn(hyprInputPath(uid), uid, HYPR_BLOCK, entry);
 }
 
@@ -114,7 +132,8 @@ std::optional<double> hyprGet(uint uid, const QString &rundir, const QString &ki
     if (!name.isEmpty())
         for (const auto &p : hyprSaved(uid))
             if (p.first == name) return p.second;
-    const auto r = session::hyprctl(uid, rundir, {QStringLiteral("-j"), QStringLiteral("getoption"), QStringLiteral("input:sensitivity")});
+    const auto r = session::hyprctl(
+        uid, rundir, {QStringLiteral("-j"), QStringLiteral("getoption"), QStringLiteral("input:sensitivity")});
     if (!r || r->exitCode != 0) return std::nullopt;
     const QJsonDocument doc = QJsonDocument::fromJson(r->out.toUtf8());
     if (!doc.isObject() || !doc.object().contains(QStringLiteral("float"))) return std::nullopt;
@@ -128,10 +147,13 @@ void hyprSet(uint uid, const QString &rundir, const QString &kind, double value)
     auto saved = hyprSaved(uid);
     put(saved, name, value);
     QString body;
-    for (const auto &p : saved) body += QStringLiteral("hl.device({ name = \"%1\", sensitivity = %2 })\n").arg(p.first, py::floatRepr(p.second));
+    for (const auto &p : saved)
+        body +=
+            QStringLiteral("hl.device({ name = \"%1\", sensitivity = %2 })\n").arg(p.first, py::floatRepr(p.second));
     writeBlock(hyprInputPath(uid), HYPR_BLOCK, body, uid);
     const auto r = session::hyprctl(uid, rundir, {QStringLiteral("reload")});
-    if (!r || r->exitCode != 0) throw Failure{QStringLiteral("saved, but Hyprland didn't reload - it will apply next login")};
+    if (!r || r->exitCode != 0)
+        throw Failure{QStringLiteral("saved, but Hyprland didn't reload - it will apply next login")};
 }
 
 // ---- Sway
@@ -139,19 +161,24 @@ QString swayConfigPath(uint uid) { return QDir(session::home(uid)).filePath(QStr
 
 QMap<QString, QString> swayInputs(uint uid, const QString &rundir) {
     QMap<QString, QString> out;
-    const auto r = session::runAsUser(uid, rundir, {QStringLiteral("swaymsg"), QStringLiteral("-t"), QStringLiteral("get_inputs"), QStringLiteral("-r")});
+    const auto r = session::runAsUser(
+        uid, rundir,
+        {QStringLiteral("swaymsg"), QStringLiteral("-t"), QStringLiteral("get_inputs"), QStringLiteral("-r")});
     if (!r || r->exitCode != 0) return out;
     const QJsonDocument doc = QJsonDocument::fromJson(r->out.toUtf8());
     for (const QJsonValue &d : doc.array()) {
         const QString type = d.toObject()["type"].toString(), id = d.toObject()["identifier"].toString();
-        const QString kind = type == QLatin1String("touchpad") ? QStringLiteral("touchpad") : type == QLatin1String("pointer") ? QStringLiteral("mouse") : QString();
+        const QString kind = type == QLatin1String("touchpad")  ? QStringLiteral("touchpad")
+                             : type == QLatin1String("pointer") ? QStringLiteral("mouse")
+                                                                : QString();
         if (!kind.isEmpty() && !id.isEmpty() && !out.contains(kind)) out.insert(kind, id);
     }
     return out;
 }
 
 Saved swaySaved(uint uid) {
-    static const QRegularExpression entry(QStringLiteral("input\\s+\"([^\"]+)\"\\s*\\{[^}]*pointer_accel\\s+(-?[\\d.]+)"));
+    static const QRegularExpression entry(
+        QStringLiteral("input\\s+\"([^\"]+)\"\\s*\\{[^}]*pointer_accel\\s+(-?[\\d.]+)"));
     return savedIn(swayConfigPath(uid), uid, CONF_BLOCK, entry);
 }
 
@@ -169,15 +196,19 @@ void swaySet(uint uid, const QString &rundir, const QString &kind, double value)
     auto saved = swaySaved(uid);
     put(saved, id, value);
     QString body;
-    for (const auto &p : saved) body += QStringLiteral("input \"%1\" {\n  pointer_accel %2\n  accel_profile flat\n}\n").arg(p.first, py::floatRepr(p.second));
+    for (const auto &p : saved)
+        body += QStringLiteral("input \"%1\" {\n  pointer_accel %2\n  accel_profile flat\n}\n")
+                    .arg(p.first, py::floatRepr(p.second));
     writeBlock(swayConfigPath(uid), CONF_BLOCK, body, uid);
     const auto r = session::runAsUser(uid, rundir, {QStringLiteral("swaymsg"), QStringLiteral("reload")});
-    if (!r || r->exitCode != 0) throw Failure{QStringLiteral("saved, but sway didn't reload - it will apply next login")};
+    if (!r || r->exitCode != 0)
+        throw Failure{QStringLiteral("saved, but sway didn't reload - it will apply next login")};
 }
 
 // ---- GNOME
 QString gnomeSchema(const QString &kind) {
-    return kind == QLatin1String("touchpad") ? QStringLiteral("org.gnome.desktop.peripherals.touchpad") : QStringLiteral("org.gnome.desktop.peripherals.mouse");
+    return kind == QLatin1String("touchpad") ? QStringLiteral("org.gnome.desktop.peripherals.touchpad")
+                                             : QStringLiteral("org.gnome.desktop.peripherals.mouse");
 }
 
 std::optional<double> number(const QString &text) {
@@ -187,12 +218,15 @@ std::optional<double> number(const QString &text) {
 }
 
 std::optional<double> gnomeGet(uint uid, const QString &rundir, const QString &kind) {
-    const auto r = session::runAsUser(uid, rundir, {QStringLiteral("gsettings"), QStringLiteral("get"), gnomeSchema(kind), QStringLiteral("speed")});
+    const auto r = session::runAsUser(
+        uid, rundir, {QStringLiteral("gsettings"), QStringLiteral("get"), gnomeSchema(kind), QStringLiteral("speed")});
     return r && r->exitCode == 0 ? number(r->out) : std::nullopt;
 }
 
 void gnomeSet(uint uid, const QString &rundir, const QString &kind, double value) {
-    const auto r = session::runAsUser(uid, rundir, {QStringLiteral("gsettings"), QStringLiteral("set"), gnomeSchema(kind), QStringLiteral("speed"), py::floatRepr(value)});
+    const auto r = session::runAsUser(uid, rundir,
+                                      {QStringLiteral("gsettings"), QStringLiteral("set"), gnomeSchema(kind),
+                                       QStringLiteral("speed"), py::floatRepr(value)});
     if (!r || r->exitCode != 0) throw Failure{QStringLiteral("gsettings set failed")};
 }
 
@@ -200,7 +234,10 @@ void gnomeSet(uint uid, const QString &rundir, const QString &kind, double value
 std::optional<double> kdeGet(uint uid, const QString &rundir, const QString &) {
     const QString tool = kdeReadTool();
     if (tool.isEmpty()) return std::nullopt;
-    const auto r = session::runAsUser(uid, rundir, {tool, QStringLiteral("--file"), QStringLiteral("kcminputrc"), QStringLiteral("--group"), QStringLiteral("Mouse"), QStringLiteral("--key"), QStringLiteral("XLbInptAccelSpeed")});
+    const auto r =
+        session::runAsUser(uid, rundir,
+                           {tool, QStringLiteral("--file"), QStringLiteral("kcminputrc"), QStringLiteral("--group"),
+                            QStringLiteral("Mouse"), QStringLiteral("--key"), QStringLiteral("XLbInptAccelSpeed")});
     if (!r || r->exitCode != 0 || r->out.trimmed().isEmpty()) return std::nullopt;
     return number(r->out);
 }
@@ -208,27 +245,36 @@ std::optional<double> kdeGet(uint uid, const QString &rundir, const QString &) {
 void kdeSet(uint uid, const QString &rundir, const QString &, double value) {
     const QString tool = kdeWriteTool();
     if (tool.isEmpty()) throw Failure{QStringLiteral("kwriteconfig not found")};
-    const auto r = session::runAsUser(uid, rundir, {tool, QStringLiteral("--file"), QStringLiteral("kcminputrc"), QStringLiteral("--group"), QStringLiteral("Mouse"), QStringLiteral("--key"), QStringLiteral("XLbInptAccelSpeed"), py::floatRepr(value)});
+    const auto r = session::runAsUser(uid, rundir,
+                                      {tool, QStringLiteral("--file"), QStringLiteral("kcminputrc"),
+                                       QStringLiteral("--group"), QStringLiteral("Mouse"), QStringLiteral("--key"),
+                                       QStringLiteral("XLbInptAccelSpeed"), py::floatRepr(value)});
     if (!r || r->exitCode != 0) throw Failure{QStringLiteral("kwriteconfig failed")};
-    session::runAsUser(uid, rundir, {QStringLiteral("qdbus"), QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"), QStringLiteral("reconfigure")});
+    session::runAsUser(uid, rundir,
+                       {QStringLiteral("qdbus"), QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+                        QStringLiteral("reconfigure")});
 }
 
 // ---- X11
 QString x11Conf() {
     const QByteArray over = qgetenv("COOLPILOT_X11_CONF");
-    return over.isEmpty() ? QStringLiteral("/etc/X11/xorg.conf.d/91-coolpilot-pointer.conf") : QString::fromLocal8Bit(over);
+    return over.isEmpty() ? QStringLiteral("/etc/X11/xorg.conf.d/91-coolpilot-pointer.conf")
+                          : QString::fromLocal8Bit(over);
 }
 
 QString x11DeviceName(uint uid, const QString &rundir, const QString &kind) {
-    const auto r = session::runAsUser(uid, rundir, {QStringLiteral("xinput"), QStringLiteral("list"), QStringLiteral("--name-only")});
+    const auto r = session::runAsUser(
+        uid, rundir, {QStringLiteral("xinput"), QStringLiteral("list"), QStringLiteral("--name-only")});
     if (!r || r->exitCode != 0) return {};
     QStringList names;
     for (const QString &n : r->out.split(QLatin1Char('\n')))
         if (!n.trimmed().isEmpty()) names.append(n);
     for (const QString &n : names) {
         const QString low = n.toLower();
-        if (kind == QLatin1String("touchpad") ? low.contains(QStringLiteral("touchpad"))
-                                              : !low.contains(QStringLiteral("touchpad")) && !low.contains(QStringLiteral("keyboard")) && !low.contains(QStringLiteral("virtual")))
+        if (kind == QLatin1String("touchpad")
+                ? low.contains(QStringLiteral("touchpad"))
+                : !low.contains(QStringLiteral("touchpad")) && !low.contains(QStringLiteral("keyboard")) &&
+                      !low.contains(QStringLiteral("virtual")))
             return n;
     }
     return {};
@@ -245,20 +291,26 @@ std::optional<double> x11Get(uint uid, const QString &rundir, const QString &kin
 }
 
 Saved x11Saved() {
-    static const QRegularExpression entry(QStringLiteral("MatchProduct\\s+\"([^\"]+)\".*?Option\\s+\"AccelSpeed\"\\s+\"(-?[\\d.]+)\""), QRegularExpression::DotMatchesEverythingOption);
+    static const QRegularExpression entry(
+        QStringLiteral("MatchProduct\\s+\"([^\"]+)\".*?Option\\s+\"AccelSpeed\"\\s+\"(-?[\\d.]+)\""),
+        QRegularExpression::DotMatchesEverythingOption);
     return savedIn(x11Conf(), 0, CONF_BLOCK, entry);
 }
 
 void x11Set(uint uid, const QString &rundir, const QString &kind, double value) {
     const QString name = x11DeviceName(uid, rundir, kind);
     if (name.isEmpty()) throw Failure{QStringLiteral("no %1 device found").arg(kind)};
-    const auto r = session::runAsUser(uid, rundir, {QStringLiteral("xinput"), QStringLiteral("set-prop"), name, QStringLiteral("libinput Accel Speed"), py::floatRepr(value)});
+    const auto r = session::runAsUser(uid, rundir,
+                                      {QStringLiteral("xinput"), QStringLiteral("set-prop"), name,
+                                       QStringLiteral("libinput Accel Speed"), py::floatRepr(value)});
     if (!r || r->exitCode != 0) throw Failure{QStringLiteral("xinput set-prop failed")};
     auto saved = x11Saved();
     put(saved, name, value);
     QString body;
     for (const auto &p : saved)
-        body += QStringLiteral("Section \"InputClass\"\n  Identifier \"CoolPilot %1\"\n  MatchProduct \"%1\"\n  Driver \"libinput\"\n  Option \"AccelSpeed\" \"%2\"\nEndSection\n").arg(p.first, py::floatRepr(p.second));
+        body += QStringLiteral("Section \"InputClass\"\n  Identifier \"CoolPilot %1\"\n  MatchProduct \"%1\"\n  Driver "
+                               "\"libinput\"\n  Option \"AccelSpeed\" \"%2\"\nEndSection\n")
+                    .arg(p.first, py::floatRepr(p.second));
     writeBlock(x11Conf(), CONF_BLOCK, body, 0);
 }
 
@@ -271,21 +323,29 @@ std::optional<double> getValue(const Found &f, const QString &kind) {
 }
 
 void setValue(const Found &f, const QString &kind, double v) {
-    if (f.name == QLatin1String("hyprland")) hyprSet(f.uid, f.rundir, kind, v);
-    else if (f.name == QLatin1String("sway")) swaySet(f.uid, f.rundir, kind, v);
-    else if (f.name == QLatin1String("gnome")) gnomeSet(f.uid, f.rundir, kind, v);
-    else if (f.name == QLatin1String("kde")) kdeSet(f.uid, f.rundir, kind, v);
-    else x11Set(f.uid, f.rundir, kind, v);
+    if (f.name == QLatin1String("hyprland"))
+        hyprSet(f.uid, f.rundir, kind, v);
+    else if (f.name == QLatin1String("sway"))
+        swaySet(f.uid, f.rundir, kind, v);
+    else if (f.name == QLatin1String("gnome"))
+        gnomeSet(f.uid, f.rundir, kind, v);
+    else if (f.name == QLatin1String("kde"))
+        kdeSet(f.uid, f.rundir, kind, v);
+    else
+        x11Set(f.uid, f.rundir, kind, v);
 }
 
-}  // namespace
+} // namespace
 
 QJsonObject describe() {
     const auto found = findSession();
     auto entry = [](const std::optional<double> &v) {
         return QJsonObject{{"available", v.has_value()}, {"value", json::orNull(v)}, {"min", MIN}, {"max", MAX}};
     };
-    if (!found) return {{"desktop", QJsonValue(QJsonValue::Null)}, {"touchpad", entry(std::nullopt)}, {"mouse", entry(std::nullopt)}};
+    if (!found)
+        return {{"desktop", QJsonValue(QJsonValue::Null)},
+                {"touchpad", entry(std::nullopt)},
+                {"mouse", entry(std::nullopt)}};
     QJsonObject out{{"desktop", found->name}};
     for (const QString &kind : KINDS) out[kind] = entry(getValue(*found, kind));
     return out;
@@ -293,7 +353,9 @@ QJsonObject describe() {
 
 QJsonObject set(const QString &kind, double value) {
     if (!KINDS.contains(kind)) throw Failure{QStringLiteral("unknown kind '%1'").arg(kind)};
-    if (!(MIN <= value && value <= MAX)) throw Failure{QStringLiteral("sensitivity must be between %1 and %2").arg(py::floatRepr(MIN), py::floatRepr(MAX))};
+    if (!(MIN <= value && value <= MAX))
+        throw Failure{
+            QStringLiteral("sensitivity must be between %1 and %2").arg(py::floatRepr(MIN), py::floatRepr(MAX))};
     const auto found = findSession();
     if (!found) throw Failure{QStringLiteral("no desktop session found to apply this to")};
     try {
@@ -307,7 +369,9 @@ QJsonObject set(const QString &kind, double value) {
 
 QJsonObject inputLua() {
     const auto found = findSession();
-    if (!found || found->name != QLatin1String("hyprland")) return {{"available", false}, {"content", QJsonValue(QJsonValue::Null)}, {"path", QJsonValue(QJsonValue::Null)}};
+    if (!found || found->name != QLatin1String("hyprland"))
+        return {
+            {"available", false}, {"content", QJsonValue(QJsonValue::Null)}, {"path", QJsonValue(QJsonValue::Null)}};
     const QString path = hyprInputPath(found->uid);
     const auto content = userFiles::read(path, found->uid);
     if (!content) return {{"available", false}, {"content", QJsonValue(QJsonValue::Null)}, {"path", path}};
@@ -316,7 +380,8 @@ QJsonObject inputLua() {
 
 QJsonObject setInputLua(const QJsonValue &contentValue) {
     const auto found = findSession();
-    if (!found || found->name != QLatin1String("hyprland")) throw Failure{QStringLiteral("no Hyprland session found to apply this to")};
+    if (!found || found->name != QLatin1String("hyprland"))
+        throw Failure{QStringLiteral("no Hyprland session found to apply this to")};
     const QString content = py::str(contentValue);
     if (content.trimmed().isEmpty()) throw Failure{QStringLiteral("input.lua can't be empty")};
     const uint uid = found->uid;
@@ -343,15 +408,18 @@ QJsonObject setInputLua(const QJsonValue &contentValue) {
             if (const auto old = userFiles::read(backup, uid)) {
                 try {
                     userFiles::write(path, *old, uid);
-                } catch (const userFiles::FileFailure &) { /* the failure is reported below, as before */ }
+                } catch (const userFiles::FileFailure &) { /* the failure is reported below, as before */
+                }
             }
             session::hyprctl(uid, rundir, {QStringLiteral("reload")});
         }
-        throw Failure{QStringLiteral("that input.lua has a problem, so it wasn't applied - your previous file was restored (%1)").arg(newErrors.isEmpty() ? QStringLiteral("Hyprland didn't reload") : newErrors)};
+        throw Failure{
+            QStringLiteral("that input.lua has a problem, so it wasn't applied - your previous file was restored (%1)")
+                .arg(newErrors.isEmpty() ? QStringLiteral("Hyprland didn't reload") : newErrors)};
     }
     QJsonObject result = inputLua();
     result["backup"] = json::nullIfEmpty(backup);
     return result;
 }
 
-}  // namespace pointer
+} // namespace pointer

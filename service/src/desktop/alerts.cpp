@@ -28,10 +28,15 @@ struct Kind {
 
 const QList<Kind> &kinds() {
     static const QList<Kind> k{
-        {"cpu_hot", "CPU too hot", "When the CPU stays at or above this temperature for a few seconds.", "°C", 90, 70, 105, true},
-        {"battery_low", "Battery low", "When the battery drops to this level while the charger is unplugged.", "%", 20, 5, 50, true},
-        {"stability_off", "Stability mode switched off", "When Stability mode turns off, so the freeze protection isn't active any more.", "", 0, 0, 0, false},
-        {"crash", "Freeze or unexpected restart", "After the laptop comes back from a freeze or reset, with a link to what the black box recorded.", "", 0, 0, 0, false}};
+        {"cpu_hot", "CPU too hot", "When the CPU stays at or above this temperature for a few seconds.", "°C", 90, 70,
+         105, true},
+        {"battery_low", "Battery low", "When the battery drops to this level while the charger is unplugged.", "%", 20,
+         5, 50, true},
+        {"stability_off", "Stability mode switched off",
+         "When Stability mode turns off, so the freeze protection isn't active any more.", "", 0, 0, 0, false},
+        {"crash", "Freeze or unexpected restart",
+         "After the laptop comes back from a freeze or reset, with a link to what the black box recorded.", "", 0, 0, 0,
+         false}};
     return k;
 }
 
@@ -42,48 +47,57 @@ QJsonObject settings() {
     QJsonObject items;
     for (const Kind &k : kinds()) {
         const QJsonObject user = userItems[k.id].toObject();
-        QJsonObject item{{"enabled", !(user.contains(QStringLiteral("enabled")) && user["enabled"].isBool() && !user["enabled"].toBool())}};
+        QJsonObject item{{"enabled", !(user.contains(QStringLiteral("enabled")) && user["enabled"].isBool() &&
+                                       !user["enabled"].toBool())}};
         if (k.hasThreshold) {
             qint64 t = k.threshold;
-            const bool whole = py::wholeNumber(user.contains(QStringLiteral("threshold")) ? user["threshold"] : QJsonValue(k.threshold), &t);
+            const bool whole = py::wholeNumber(
+                user.contains(QStringLiteral("threshold")) ? user["threshold"] : QJsonValue(k.threshold), &t);
             item["threshold"] = whole && t >= k.min && t <= k.max ? t : static_cast<qint64>(k.threshold);
         }
         items[k.id] = item;
     }
-    return {{"enabled", !(stored.contains(QStringLiteral("enabled")) && stored["enabled"].isBool() && !stored["enabled"].toBool())}, {"items", items}};
+    return {{"enabled", !(stored.contains(QStringLiteral("enabled")) && stored["enabled"].isBool() &&
+                          !stored["enabled"].toBool())},
+            {"items", items}};
 }
 
 // ---- showing an alert on the desktop
 
-const int SHOW_MS = 15000;           // how long a normal pop-up stays
+const int SHOW_MS = 15000; // how long a normal pop-up stays
 const int RECENT_MAX = 30;
-const double PENDING_MAX_AGE = 3600;  // an alert that found no desktop is retried for an hour
+const double PENDING_MAX_AGE = 3600; // an alert that found no desktop is retried for an hour
 
-// The notification tools to try, in order. Omarchy hides notifications in quiet mode, except critical ones from a sender named exactly
-// "notify-send": a low battery must not be swallowed by that. (COOLPILOT_OMARCHY_SHELL replaces the folder that says it is Omarchy, for tests.)
+// The notification tools to try, in order. Omarchy hides notifications in quiet mode, except critical ones from a
+// sender named exactly "notify-send": a low battery must not be swallowed by that. (COOLPILOT_OMARCHY_SHELL replaces
+// the folder that says it is Omarchy, for tests.)
 QList<QStringList> commands(const QString &title, const QString &body, bool critical, bool bypassQuiet) {
     QString app = QStringLiteral("CoolPilot");
     const QByteArray omarchy = qgetenv("COOLPILOT_OMARCHY_SHELL");
-    if (bypassQuiet && critical && QFileInfo(omarchy.isNull() ? QStringLiteral("/usr/share/omarchy/shell") : QString::fromUtf8(omarchy)).isDir())
+    if (bypassQuiet && critical &&
+        QFileInfo(omarchy.isNull() ? QStringLiteral("/usr/share/omarchy/shell") : QString::fromUtf8(omarchy)).isDir())
         app = QStringLiteral("notify-send");
     const QString urgency = critical ? QStringLiteral("critical") : QStringLiteral("normal");
-    const QString timeout = critical ? QStringLiteral("0") : QString::number(SHOW_MS);   // 0 = stays until dismissed (freedesktop spec)
+    const QString timeout =
+        critical ? QStringLiteral("0") : QString::number(SHOW_MS); // 0 = stays until dismissed (freedesktop spec)
     const QString level = critical ? QStringLiteral("2") : QStringLiteral("1");
     QList<QStringList> cmds;
     if (tools::onPath(QStringLiteral("notify-send")))
         cmds.append({"notify-send", "-a", app, "-i", "coolpilot", "-u", urgency, "-t", timeout, title, body});
     if (tools::onPath(QStringLiteral("gdbus")))
-        cmds.append({"gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications",
-                     "--method", "org.freedesktop.Notifications.Notify", app, "0", "coolpilot", title, body, "[]",
-                     QStringLiteral("{'urgency': <byte %1>}").arg(level), timeout});
+        cmds.append({"gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path",
+                     "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.Notify", app, "0",
+                     "coolpilot", title, body, "[]", QStringLiteral("{'urgency': <byte %1>}").arg(level), timeout});
     if (tools::onPath(QStringLiteral("busctl")))
-        cmds.append({"busctl", "--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
-                     "Notify", "susssasa{sv}i", app, "0", "coolpilot", title, body, "0", "1", "urgency", "y", level, timeout});
+        cmds.append({"busctl", "--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                     "org.freedesktop.Notifications", "Notify", "susssasa{sv}i", app, "0", "coolpilot", title, body,
+                     "0", "1", "urgency", "y", level, timeout});
     return cmds;
 }
 
 // Show one notification on one user's desktop: the tool that worked, or empty
-QString sendOne(uint uid, const QString &rundir, const QString &title, const QString &body, bool critical, bool bypassQuiet) {
+QString sendOne(uint uid, const QString &rundir, const QString &title, const QString &body, bool critical,
+                bool bypassQuiet) {
     for (const QStringList &cmd : commands(title, body, critical, bypassQuiet)) {
         const auto r = session::runAsUser(uid, rundir, cmd);
         if (r && r->exitCode == 0) return cmd.first();
@@ -126,19 +140,24 @@ void sendOneAsync(uint uid, const QString &rundir, QList<QStringList> cmds, std:
     }
     const QStringList cmd = cmds.takeFirst();
     session::runAsUserAsync(uid, rundir, cmd, 5000, [=](bool ok) {
-        if (ok) done(cmd.first());
-        else sendOneAsync(uid, rundir, cmds, done);
+        if (ok)
+            done(cmd.first());
+        else
+            sendOneAsync(uid, rundir, cmds, done);
     });
 }
 
 // Every desktop in turn; `done(sent)` when the last one answered
-void deliverAsync(QList<QPair<uint, QString>> sessionsLeft, QJsonObject alert, int sent, std::function<void(int)> done) {
+void deliverAsync(QList<QPair<uint, QString>> sessionsLeft, QJsonObject alert, int sent,
+                  std::function<void(int)> done) {
     if (sessionsLeft.isEmpty()) {
         done(sent);
         return;
     }
     const auto s = sessionsLeft.takeFirst();
-    sendOneAsync(s.first, s.second, commands(alert["title"].toString(), alert["body"].toString(), alert["critical"].toBool(), alert["kind"].toString() == QLatin1String("battery_low")),
+    sendOneAsync(s.first, s.second,
+                 commands(alert["title"].toString(), alert["body"].toString(), alert["critical"].toBool(),
+                          alert["kind"].toString() == QLatin1String("battery_low")),
                  [=](QString tool) { deliverAsync(sessionsLeft, alert, sent + (tool.isEmpty() ? 0 : 1), done); });
 }
 
@@ -170,12 +189,18 @@ void retryPending() {
 // Record an alert in the short list the window shows, and show it on the desktop
 void fire(const watch::Alert &a) {
     const QString id = QStringLiteral("%1-%2").arg(a.kind).arg(static_cast<qint64>(a.ts * 1000));
-    const QJsonObject alert{{"id", id}, {"kind", a.kind}, {"ts", a.ts}, {"title", a.title}, {"body", a.body}, {"critical", a.critical}, {"sent", QJsonValue::Null}};
+    const QJsonObject alert{{"id", id},
+                            {"kind", a.kind},
+                            {"ts", a.ts},
+                            {"title", a.title},
+                            {"body", a.body},
+                            {"critical", a.critical},
+                            {"sent", QJsonValue::Null}};
     remember(alert);
     deliverLater(alert);
 }
 
-}  // namespace
+} // namespace
 
 bool isKind(const QString &kind) {
     for (const Kind &k : kinds())
@@ -199,14 +224,19 @@ QJsonObject normalize(const QJsonObject &body) {
         const QJsonObject u = it.value().toObject();
         QJsonObject item = items[it.key()].toObject();
         if (u.contains(QStringLiteral("enabled"))) {
-            if (!u["enabled"].isBool()) throw Failure{QStringLiteral("%1: enabled must be true or false").arg(spec->label)};
+            if (!u["enabled"].isBool())
+                throw Failure{QStringLiteral("%1: enabled must be true or false").arg(spec->label)};
             item["enabled"] = u["enabled"];
         }
         if (u.contains(QStringLiteral("threshold"))) {
             if (!spec->hasThreshold) throw Failure{QStringLiteral("%1 has no threshold").arg(spec->label)};
             qint64 t = 0;
             if (!py::wholeNumber(u["threshold"], &t) || t < spec->min || t > spec->max)
-                throw Failure{QStringLiteral("%1: threshold must be %2-%3 %4").arg(spec->label).arg(spec->min).arg(spec->max).arg(spec->unit)};
+                throw Failure{QStringLiteral("%1: threshold must be %2-%3 %4")
+                                  .arg(spec->label)
+                                  .arg(spec->min)
+                                  .arg(spec->max)
+                                  .arg(spec->unit)};
             item["threshold"] = t;
         }
         items[it.key()] = item;
@@ -220,7 +250,12 @@ QJsonObject state() {
     QJsonArray items;
     for (const Kind &k : kinds()) {
         QJsonObject o{{"kind", k.id}, {"label", k.label}, {"help", k.help}};
-        if (k.hasThreshold) { o["threshold"] = k.threshold; o["min"] = k.min; o["max"] = k.max; o["unit"] = k.unit; }
+        if (k.hasThreshold) {
+            o["threshold"] = k.threshold;
+            o["min"] = k.min;
+            o["max"] = k.max;
+            o["unit"] = k.unit;
+        }
         json::merge(o, s["items"].toObject()[k.id].toObject());
         items.append(o);
     }
@@ -228,8 +263,11 @@ QJsonObject state() {
     for (const char *t : {"notify-send", "gdbus", "busctl"})
         if (::tools::onPath(QLatin1String(t))) tools.append(QLatin1String(t));
     QJsonValue recent = config::get()["alerts_recent"];
-    return {{"enabled", s["enabled"]}, {"items", items}, {"recent", recent.isArray() ? recent : QJsonValue(QJsonArray())},
-            {"desktops", static_cast<int>(session::sessions().size())}, {"tools", tools}};
+    return {{"enabled", s["enabled"]},
+            {"items", items},
+            {"recent", recent.isArray() ? recent : QJsonValue(QJsonArray())},
+            {"desktops", static_cast<int>(session::sessions().size())},
+            {"tools", tools}};
 }
 
 QJsonObject update(const QJsonObject &body) {
@@ -245,9 +283,11 @@ bool isOn(const QString &kind) {
 }
 
 QJsonObject test() {
-    QJsonObject r = deliver(QStringLiteral("CoolPilot test alert"), QStringLiteral("Desktop alerts work. You can change them on the Alerts page."));
+    QJsonObject r = deliver(QStringLiteral("CoolPilot test alert"),
+                            QStringLiteral("Desktop alerts work. You can change them on the Alerts page."));
     if (r["sent"].toInt() == 0)
-        r["error"] = session::sessions().isEmpty() ? QStringLiteral("no logged-in desktop session found") : QStringLiteral("no desktop session could show it");
+        r["error"] = session::sessions().isEmpty() ? QStringLiteral("no logged-in desktop session found")
+                                                   : QStringLiteral("no desktop session could show it");
     return r;
 }
 
@@ -268,8 +308,12 @@ void watchReading(const QJsonObject &s) {
     r.onAc = py::truthy(s["ac"]);
     r.stabilityOn = py::truthy(s["stability"]);
     for (const watch::Alert &a : watcher.check(r, s["ts"].toDouble(), rules)) fire(a);
-    static double lastRetry = 0;   // a minute (COOLPILOT_ALERT_RETRY_SECONDS replaces it, for tests)
-    static const double every = [] { bool ok = false; const double v = qEnvironmentVariable("COOLPILOT_ALERT_RETRY_SECONDS").toDouble(&ok); return ok ? qMax(0.05, v) : 60.0; }();
+    static double lastRetry = 0; // a minute (COOLPILOT_ALERT_RETRY_SECONDS replaces it, for tests)
+    static const double every = [] {
+        bool ok = false;
+        const double v = qEnvironmentVariable("COOLPILOT_ALERT_RETRY_SECONDS").toDouble(&ok);
+        return ok ? qMax(0.05, v) : 60.0;
+    }();
     const double t = timestamp::now();
     if (lastRetry > 0 && std::floor(t / every) != std::floor(lastRetry / every)) retryPending();
     lastRetry = t;
@@ -285,4 +329,4 @@ void crashHappened(const QJsonObject &event) {
     fire(*a);
 }
 
-}  // namespace alerts
+} // namespace alerts

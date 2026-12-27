@@ -1,6 +1,6 @@
 #pragma once
-// Values and errors in the words Python uses for them. The first version of the service was written in Python, and the messages,
-// the saved files and the tests kept its wording.
+// Values and errors in the words Python uses for them. The first version of the service was written in Python, and the
+// messages, the saved files and the tests kept its wording.
 #include <QJsonValue>
 #include <QString>
 #include <QStringList>
@@ -29,4 +29,4 @@ bool intFromText(const QString &text, qint64 *out, QString *error);
 // int(value) of a JSON value (a number is cut to whole, true is 1, text is read, anything else is Python's TypeError)
 bool intFromValue(const QJsonValue &v, qint64 *out, QString *error);
 
-}  // namespace py
+} // namespace py

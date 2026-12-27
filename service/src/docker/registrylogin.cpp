@@ -17,12 +17,13 @@ QString hostOf(QString url) {
     return url.section(QLatin1Char('/'), 0, 0);
 }
 
-QString indexName(const QString &name) {   // docker.utils: "https://index.docker.io/v1/" and "index.docker.io" are "docker.io"
+QString
+indexName(const QString &name) { // docker.utils: "https://index.docker.io/v1/" and "index.docker.io" are "docker.io"
     const QString host = hostOf(name);
     return host == QLatin1String("index.docker.io") ? QStringLiteral("docker.io") : host;
 }
 
-}  // namespace
+} // namespace
 
 bool registryOf(const QString &repository, QString *registry, QString *error) {
     if (repository.contains(QLatin1String("://"))) {
@@ -33,7 +34,8 @@ bool registryOf(const QString &repository, QString *registry, QString *error) {
     QString index = QStringLiteral("docker.io");
     if (slash >= 0) {
         const QString first = repository.left(slash);
-        if (first.contains(QLatin1Char('.')) || first.contains(QLatin1Char(':')) || first == QLatin1String("localhost")) index = first;
+        if (first.contains(QLatin1Char('.')) || first.contains(QLatin1Char(':')) || first == QLatin1String("localhost"))
+            index = first;
     }
     if (index.startsWith(QLatin1Char('-')) || index.endsWith(QLatin1Char('-'))) {
         *error = QStringLiteral("Invalid index name (%1). Cannot begin or end with a hyphen.").arg(index);
@@ -57,12 +59,14 @@ QJsonObject registryLogin(const QString &registry) {
     }
     auto entryOf = [](const QString &key, const QJsonObject &entry) -> QJsonObject {
         if (entry.contains(QStringLiteral("identitytoken"))) return {{"IdentityToken", entry["identitytoken"]}};
-        if (!entry.contains(QStringLiteral("auth"))) return {};       // "look in the credential store"
+        if (!entry.contains(QStringLiteral("auth"))) return {}; // "look in the credential store"
         const QByteArray plain = QByteArray::fromBase64(entry["auth"].toString().toLatin1());
         const int colon = plain.indexOf(':');
         if (colon < 0) return {};
-        return {{"username", QString::fromUtf8(plain.left(colon))}, {"password", QString::fromUtf8(plain.mid(colon + 1))},
-                {"email", get(entry, "email")}, {"serveraddress", key}};
+        return {{"username", QString::fromUtf8(plain.left(colon))},
+                {"password", QString::fromUtf8(plain.mid(colon + 1))},
+                {"email", get(entry, "email")},
+                {"serveraddress", key}};
     };
     if (auths.contains(registry)) return entryOf(registry, auths[registry].toObject());
     for (auto it = auths.begin(); it != auths.end(); ++it)
@@ -70,4 +74,4 @@ QJsonObject registryLogin(const QString &registry) {
     return {};
 }
 
-}  // namespace docker
+} // namespace docker

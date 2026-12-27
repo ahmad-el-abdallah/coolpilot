@@ -11,12 +11,12 @@ namespace sysfs {
 void setRoot(const QString &root);
 QString abs(const QString &rel);
 
-std::optional<QString> read(const QString &rel);                 // stripped, none if it can't be read
+std::optional<QString> read(const QString &rel); // stripped, none if it can't be read
 std::optional<qint64> readInt(const QString &rel);
 // Writes `value`. Returns an empty string when it worked, otherwise the system's words for what went wrong.
 QString write(const QString &rel, const QString &value);
 bool exists(const QString &rel);
-QStringList glob(const QString &pattern);                       // relative paths, sorted
+QStringList glob(const QString &pattern); // relative paths, sorted
 
 QStringList cpuPolicies(const QString &file);
 std::optional<QString> findHwmon(const QString &name);
@@ -28,7 +28,7 @@ bool onAc();
 std::optional<QString> firstBacklight();
 std::optional<QString> kbdBacklightDir();
 
-qint64 numberAfterColon(const QString &line);        // of a line such as "MemTotal:  16384 kB", 0 without a number
-QHash<QString, qint64> meminfo();                    // /proc/meminfo in kB
+qint64 numberAfterColon(const QString &line); // of a line such as "MemTotal:  16384 kB", 0 without a number
+QHash<QString, qint64> meminfo();             // /proc/meminfo in kB
 
-}  // namespace sysfs
+} // namespace sysfs

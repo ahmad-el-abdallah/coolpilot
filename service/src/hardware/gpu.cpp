@@ -8,7 +8,8 @@ namespace gpu {
 
 namespace {
 
-const char *const FIELDS = "name,temperature.gpu,power.draw,clocks.gr,clocks.mem,utilization.gpu,memory.used,memory.total,pstate,driver_version";
+const char *const FIELDS = "name,temperature.gpu,power.draw,clocks.gr,clocks.mem,utilization.gpu,memory.used,memory."
+                           "total,pstate,driver_version";
 
 std::optional<QString> pciDevice() {
     for (const QString &d : sysfs::glob(QStringLiteral("sys/bus/pci/devices/*"))) {
@@ -25,7 +26,7 @@ QJsonValue number(const QString &s) {
     return ok ? QJsonValue(d) : QJsonValue(QJsonValue::Null);
 }
 
-}  // namespace
+} // namespace
 
 std::optional<QString> powerState() {
     const auto d = pciDevice();
@@ -37,7 +38,10 @@ QJsonObject snapshot() {
     const auto state = powerState();
     QJsonObject out{{"present", state.has_value()}, {"state", json::orNull(state)}};
     if ((state && *state == QLatin1String("suspended")) || !tools::onPath(QStringLiteral("nvidia-smi"))) return out;
-    const auto answer = tools::runSeparate(QStringLiteral("nvidia-smi"), {QStringLiteral("--query-gpu=") + QLatin1String(FIELDS), QStringLiteral("--format=csv,noheader,nounits")}, 3000);
+    const auto answer = tools::runSeparate(
+        QStringLiteral("nvidia-smi"),
+        {QStringLiteral("--query-gpu=") + QLatin1String(FIELDS), QStringLiteral("--format=csv,noheader,nounits")},
+        3000);
     if (!answer) {
         out["error"] = QStringLiteral("nvidia-smi failed");
         return out;
@@ -45,11 +49,18 @@ QJsonObject snapshot() {
     QStringList vals = answer->out.trimmed().split(QLatin1Char(','));
     for (QString &v : vals) v = v.trimmed();
     if (answer->exitCode == 0 && vals.size() == 10) {
-        out["name"] = vals[0]; out["temp"] = number(vals[1]); out["watts"] = number(vals[2]); out["mhz"] = number(vals[3]);
-        out["mem_mhz"] = number(vals[4]); out["usage"] = number(vals[5]); out["vram_used"] = number(vals[6]);
-        out["vram_total"] = number(vals[7]); out["pstate"] = vals[8]; out["driver"] = vals[9];
+        out["name"] = vals[0];
+        out["temp"] = number(vals[1]);
+        out["watts"] = number(vals[2]);
+        out["mhz"] = number(vals[3]);
+        out["mem_mhz"] = number(vals[4]);
+        out["usage"] = number(vals[5]);
+        out["vram_used"] = number(vals[6]);
+        out["vram_total"] = number(vals[7]);
+        out["pstate"] = vals[8];
+        out["driver"] = vals[9];
     }
     return out;
 }
 
-}  // namespace gpu
+} // namespace gpu

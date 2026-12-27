@@ -16,8 +16,7 @@ constexpr quint32 NTFS_READ_ONLY = 0x1, NTFS_HIDDEN = 0x2, NTFS_COMPRESSED = 0x8
 const char *const NTFS_ATTRIBUTE = "system.ntfs_attrib";
 
 void addRange(QVector<Range> &ranges, qint64 start, qint64 end) {
-    if (end <= start)
-        return;
+    if (end <= start) return;
     if (!ranges.isEmpty() && start <= ranges.last().end)
         ranges.last().end = qMax(ranges.last().end, end);
     else
@@ -37,10 +36,8 @@ bool readLayout(int fd, qint64 size, bool flush, Layout *layout) {
     const ssize_t length = flistxattr(fd, names, sizeof(names));
     for (ssize_t at = 0; at < length; at += strlen(names + at) + 1)
         layout->traits.attributes |= strncmp(names + at, "user.", 5) == 0;
-    if (length < 0 && errno == ERANGE)
-        layout->traits.attributes = true;
-    if (size <= 0)
-        return true;
+    if (length < 0 && errno == ERANGE) layout->traits.attributes = true;
+    if (size <= 0) return true;
 
     constexpr int batch = 128;
     alignas(fiemap) char buffer[sizeof(fiemap) + batch * sizeof(fiemap_extent)];
@@ -54,13 +51,11 @@ bool readLayout(int fd, qint64 size, bool flush, Layout *layout) {
         map->fm_flags = flush ? FIEMAP_FLAG_SYNC : 0;
         map->fm_extent_count = batch;
         if (ioctl(fd, FS_IOC_FIEMAP, map) != 0) {
-            if (errno == EIO || errno == EINTR)
-                return false;
+            if (errno == EIO || errno == EINTR) return false;
             supported = false;
             break;
         }
-        if (map->fm_mapped_extents == 0)
-            break;
+        if (map->fm_mapped_extents == 0) break;
         for (quint32 i = 0; i < map->fm_mapped_extents; ++i) {
             const fiemap_extent &extent = map->fm_extents[i];
             layout->traits.compressed |= bool(extent.fe_flags & FIEMAP_EXTENT_ENCODED);
@@ -70,30 +65,25 @@ bool readLayout(int fd, qint64 size, bool flush, Layout *layout) {
             const quint64 end = extent.fe_logical + extent.fe_length;
             if (extent.fe_logical < quint64(size))
                 addRange(layout->ranges, qint64(extent.fe_logical), qint64(qMin(end, quint64(size))));
-            if (end <= offset)
-                last = true; // A driver that doesn't advance would loop forever.
+            if (end <= offset) last = true; // A driver that doesn't advance would loop forever.
             offset = end;
         }
     }
-    if (supported && !layout->ranges.isEmpty())
-        return true;
+    if (supported && !layout->ranges.isEmpty()) return true;
 
     // FAT, exFAT, tmpfs and FUSE have no extent map. Finding the holes is
     // enough there: none of them compresses or shares. A file with contents
     // but no extents keeps them in the filesystem's own records.
-    if (flush && fdatasync(fd) != 0)
-        return false;
+    if (flush && fdatasync(fd) != 0) return false;
     layout->ranges.clear();
     for (qint64 at = 0; at < size;) {
         const qint64 data = lseek(fd, at, SEEK_DATA);
         if (data < 0) {
-            if (errno != ENXIO)
-                layout->ranges = {{0, size}};
+            if (errno != ENXIO) layout->ranges = {{0, size}};
             break;
         }
         qint64 hole = lseek(fd, data, SEEK_HOLE);
-        if (hole <= data)
-            hole = size;
+        if (hole <= data) hole = size;
         addRange(layout->ranges, data, qMin(hole, size));
         at = hole;
     }
@@ -116,8 +106,7 @@ DosFlags readDosFlags(int fd) {
 
 bool clearDosReadOnly(int fd) {
     quint32 flags = 0;
-    if (fgetxattr(fd, NTFS_ATTRIBUTE, &flags, sizeof(flags)) != sizeof(flags) || !(flags & NTFS_READ_ONLY))
-        return true;
+    if (fgetxattr(fd, NTFS_ATTRIBUTE, &flags, sizeof(flags)) != sizeof(flags) || !(flags & NTFS_READ_ONLY)) return true;
     flags &= ~NTFS_READ_ONLY;
     return fsetxattr(fd, NTFS_ATTRIBUTE, &flags, sizeof(flags), 0) == 0;
 }
@@ -127,16 +116,11 @@ bool statOf(int folder, const char *name, struct statx *info) {
                  STATX_BASIC_STATS | STATX_BTIME | STATX_MNT_ID, info) == 0;
 }
 
-qint64 nanoseconds(const statx_timestamp &time) {
-    return time.tv_sec * 1000000000LL + time.tv_nsec;
-}
+qint64 nanoseconds(const statx_timestamp &time) { return time.tv_sec * 1000000000LL + time.tv_nsec; }
 
-QByteArray procPath(int fd) {
-    return "/proc/self/fd/" + QByteArray::number(fd);
-}
+QByteArray procPath(int fd) { return "/proc/self/fd/" + QByteArray::number(fd); }
 
 void Fd::reset(int fd) {
-    if (m_fd >= 0)
-        close(m_fd);
+    if (m_fd >= 0) close(m_fd);
     m_fd = fd;
 }

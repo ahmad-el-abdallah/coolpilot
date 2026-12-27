@@ -8,6 +8,7 @@
 namespace docker {
 
 void containerLogs(const QString &ref, qint64 tail, const QString &since, const QString &until, const api::Done &done);
-void execInContainer(const QString &ref, const QJsonValue &cmd, bool detach, bool tty, const QString &user, const api::Done &done);
+void execInContainer(const QString &ref, const QJsonValue &cmd, bool detach, bool tty, const QString &user,
+                     const api::Done &done);
 
-}  // namespace docker
+} // namespace docker

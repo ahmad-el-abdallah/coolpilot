@@ -6,4 +6,4 @@ namespace docker {
 
 void containerStats(const api::Done &done);
 
-}  // namespace docker
+} // namespace docker

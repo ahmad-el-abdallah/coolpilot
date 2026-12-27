@@ -25,18 +25,23 @@ namespace crashdiag {
 
 namespace {
 
-const QRegularExpression CLEAN_END(
-    QStringLiteral("Journal stopped|Stopped target|Unmounted|powering down|Reached target (System )?(Shutdown|Power-Off|Reboot)|systemd-shutdown|Hibernat"),
-    QRegularExpression::CaseInsensitiveOption);
-const QRegularExpression BOOT_LINE(
-    QStringLiteral("^\\s*(-?\\d+)\\s+([0-9a-f]{32})\\s+\\w{3},? (\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}).*?\\w{3},? (\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})"));
+const QRegularExpression
+    CLEAN_END(QStringLiteral("Journal stopped|Stopped target|Unmounted|powering down|Reached target (System "
+                             ")?(Shutdown|Power-Off|Reboot)|systemd-shutdown|Hibernat"),
+              QRegularExpression::CaseInsensitiveOption);
+const QRegularExpression
+    BOOT_LINE(QStringLiteral("^\\s*(-?\\d+)\\s+([0-9a-f]{32})\\s+\\w{3},? (\\d{4}-\\d{2}-\\d{2} "
+                             "\\d{2}:\\d{2}:\\d{2}).*?\\w{3},? (\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})"));
 
-QHash<QString, QString> g_bootCache;  // how each finished boot ended: asked of the journal once
+QHash<QString, QString> g_bootCache; // how each finished boot ended: asked of the journal once
 
-// journalctl --list-boots as objects {index, boot_id, first_entry, last_entry} (microseconds). JSON output needs systemd 251;
-// older systemd only prints text.
+// journalctl --list-boots as objects {index, boot_id, first_entry, last_entry} (microseconds). JSON output needs
+// systemd 251; older systemd only prints text.
 QList<QJsonObject> listBoots() {
-    if (const auto json = tools::run(QStringLiteral("journalctl"), {QStringLiteral("--list-boots"), QStringLiteral("-o"), QStringLiteral("json"), QStringLiteral("--no-pager")}, 15000)) {
+    if (const auto json = tools::run(QStringLiteral("journalctl"),
+                                     {QStringLiteral("--list-boots"), QStringLiteral("-o"), QStringLiteral("json"),
+                                      QStringLiteral("--no-pager")},
+                                     15000)) {
         QJsonParseError err;
         const QJsonDocument doc = QJsonDocument::fromJson(json->toUtf8(), &err);
         if (err.error == QJsonParseError::NoError && doc.isArray()) {
@@ -46,23 +51,29 @@ QList<QJsonObject> listBoots() {
             return out;
         }
     }
-    const auto text = tools::run(QStringLiteral("journalctl"), {QStringLiteral("--list-boots"), QStringLiteral("--no-pager")}, 15000);
+    const auto text =
+        tools::run(QStringLiteral("journalctl"), {QStringLiteral("--list-boots"), QStringLiteral("--no-pager")}, 15000);
     if (!text) return {};
     QList<QJsonObject> out;
     for (const QString &line : text->split(QLatin1Char('\n'))) {
         const QRegularExpressionMatch m = BOOT_LINE.match(line);
         if (!m.hasMatch()) continue;
         const auto at = [](const QString &s) {
-            return timestamp::local(QDate::fromString(s.left(10), QStringLiteral("yyyy-MM-dd")), QTime::fromString(s.mid(11), QStringLiteral("HH:mm:ss")));
+            return timestamp::local(QDate::fromString(s.left(10), QStringLiteral("yyyy-MM-dd")),
+                                    QTime::fromString(s.mid(11), QStringLiteral("HH:mm:ss")));
         };
-        out.append({{"index", m.captured(1).toInt()}, {"boot_id", m.captured(2)}, {"first_entry", at(m.captured(3)) * 1e6}, {"last_entry", at(m.captured(4)) * 1e6}});
+        out.append({{"index", m.captured(1).toInt()},
+                    {"boot_id", m.captured(2)},
+                    {"first_entry", at(m.captured(3)) * 1e6},
+                    {"last_entry", at(m.captured(4)) * 1e6}});
     }
     return out;
 }
 
 const QStringList TESTS{"idle", "cpu", "ram", "gpu", "disk", "all"};
-const QList<QPair<QString, QString>> AREAS{{"1", "top-left"}, {"2", "top-middle"}, {"3", "top-right"}, {"4", "palm-left"}, {"5", "touchpad"},
-                                           {"6", "palm-right"}, {"7", "hinge-left"}, {"8", "hinge-right"}, {"9", "lift/tilt"}, {"0", "not-touching"}};
+const QList<QPair<QString, QString>> AREAS{
+    {"1", "top-left"},   {"2", "top-middle"}, {"3", "top-right"},   {"4", "palm-left"}, {"5", "touchpad"},
+    {"6", "palm-right"}, {"7", "hinge-left"}, {"8", "hinge-right"}, {"9", "lift/tilt"}, {"0", "not-touching"}};
 const QRegularExpression LOG_NAME(QStringLiteral("^[0-9]{8}-[0-9]{6}-[a-z]+(\\.kernel)?\\.log$"));
 
 QString g_diagDir, g_user, g_home;
@@ -75,7 +86,7 @@ struct Run {
     QProcess *proc = nullptr;
     QString test;
     QJsonValue minutes, started;
-    QStringList output;   // the last 300 lines
+    QStringList output; // the last 300 lines
     QByteArray partial;
 };
 Run g_run;
@@ -111,7 +122,7 @@ QString findIn(const QString &program, const QString &dirs) {
     return {};
 }
 
-}  // namespace
+} // namespace
 
 QJsonArray crashHistory(int limit) {
     if (!tools::onPath(QStringLiteral("journalctl"))) return blackbox::bootsFromSamples(limit);
@@ -127,12 +138,21 @@ QJsonArray crashHistory(int limit) {
         } else if (g_bootCache.contains(id)) {
             ending = g_bootCache[id];
         } else {
-            const auto t = tools::run(QStringLiteral("journalctl"), {QStringLiteral("-b"), id, QStringLiteral("-n"), QStringLiteral("80"), QStringLiteral("-o"), QStringLiteral("cat"), QStringLiteral("--no-pager")}, 15000);
-            ending = !t ? QStringLiteral("unknown") : CLEAN_END.match(*t).hasMatch() ? QStringLiteral("clean") : QStringLiteral("crash");
+            const auto t = tools::run(QStringLiteral("journalctl"),
+                                      {QStringLiteral("-b"), id, QStringLiteral("-n"), QStringLiteral("80"),
+                                       QStringLiteral("-o"), QStringLiteral("cat"), QStringLiteral("--no-pager")},
+                                      15000);
+            ending = !t                               ? QStringLiteral("unknown")
+                     : CLEAN_END.match(*t).hasMatch() ? QStringLiteral("clean")
+                                                      : QStringLiteral("crash");
             g_bootCache[id] = ending;
         }
-        out.prepend(QJsonObject{{"index", json::orNull(b["index"])}, {"boot_id", json::orNull(b["boot_id"])},
-                                {"start", start}, {"end", end}, {"ending", ending}, {"minutes", py::round((end - start) / 60, 1)}});
+        out.prepend(QJsonObject{{"index", json::orNull(b["index"])},
+                                {"boot_id", json::orNull(b["boot_id"])},
+                                {"start", start},
+                                {"end", end},
+                                {"ending", ending},
+                                {"minutes", py::round((end - start) / 60, 1)}});
     }
     return out;
 }
@@ -157,8 +177,14 @@ QJsonObject status() {
     for (const auto &a : AREAS) areas[a.first] = a.second;
     QJsonArray tests;
     for (const QString &t : TESTS) tests.append(t);
-    return {{"available", available()}, {"running", running()}, {"test", json::nullIfEmpty(g_run.test)},
-            {"minutes", json::orNull(g_run.minutes)}, {"started", json::orNull(g_run.started)}, {"output", out}, {"tests", tests}, {"areas", areas}};
+    return {{"available", available()},
+            {"running", running()},
+            {"test", json::nullIfEmpty(g_run.test)},
+            {"minutes", json::orNull(g_run.minutes)},
+            {"started", json::orNull(g_run.started)},
+            {"output", out},
+            {"tests", tests},
+            {"areas", areas}};
 }
 
 QJsonObject start(const QString &test, qint64 minutes) {
@@ -171,14 +197,19 @@ QJsonObject start(const QString &test, qint64 minutes) {
     auto *p = new QProcess;
     p->setProcessChannelMode(QProcess::MergedChannels);
     p->setWorkingDirectory(g_diagDir);
-    p->setChildProcessModifier([] { ::setsid(); });   // its own session: Ctrl+C reaches the script and everything it started
-    const QStringList vars{QStringLiteral("HOME=%1").arg(g_home), QStringLiteral("USER=%1").arg(g_user), QStringLiteral("LOGNAME=%1").arg(g_user),
-                           QStringLiteral("XDG_RUNTIME_DIR=/run/user/%1").arg(g_uid), QStringLiteral("PATH=/usr/local/bin:/usr/bin:/bin")};
+    p->setChildProcessModifier(
+        [] { ::setsid(); }); // its own session: Ctrl+C reaches the script and everything it started
+    const QStringList vars{QStringLiteral("HOME=%1").arg(g_home), QStringLiteral("USER=%1").arg(g_user),
+                           QStringLiteral("LOGNAME=%1").arg(g_user),
+                           QStringLiteral("XDG_RUNTIME_DIR=/run/user/%1").arg(g_uid),
+                           QStringLiteral("PATH=/usr/local/bin:/usr/bin:/bin")};
     const QString bash = findIn(QStringLiteral("bash"), QStringLiteral("/usr/local/bin:/usr/bin:/bin"));
     const QStringList args{script(), QStringLiteral("test"), test, QString::number(minutes)};
     if (::geteuid() == 0) {
         // as the desktop user, not root, so the logs belong to them
-        p->start(QStandardPaths::findExecutable(QStringLiteral("runuser")), QStringList{QStringLiteral("-u"), g_user, QStringLiteral("--"), QStringLiteral("env")} + vars + QStringList{bash.isEmpty() ? QStringLiteral("bash") : bash} + args);
+        p->start(QStandardPaths::findExecutable(QStringLiteral("runuser")),
+                 QStringList{QStringLiteral("-u"), g_user, QStringLiteral("--"), QStringLiteral("env")} + vars +
+                     QStringList{bash.isEmpty() ? QStringLiteral("bash") : bash} + args);
     } else {
         QProcessEnvironment e = QProcessEnvironment::systemEnvironment();
         for (const QString &kv : vars) e.insert(kv.section(QLatin1Char('='), 0, 0), kv.section(QLatin1Char('='), 1));
@@ -209,7 +240,8 @@ QJsonObject mark(const QString &area) {
 
 QJsonObject stop() {
     if (!running()) return status();
-    ::kill(-static_cast<pid_t>(g_run.proc->processId()), SIGINT);   // the script's trap stops the load and logs "survived"
+    ::kill(-static_cast<pid_t>(g_run.proc->processId()),
+           SIGINT); // the script's trap stops the load and logs "survived"
     if (!g_run.proc->waitForFinished(15000)) {
         ::kill(-static_cast<pid_t>(g_run.proc->processId()), SIGKILL);
         g_run.proc->waitForFinished(2000);
@@ -227,8 +259,12 @@ QJsonArray logs() {
         int marks = 0;
         for (const QString &l : lines) marks += l.contains(QLatin1String("MARK")) ? 1 : 0;
         const bool many = lines.size() > 1;
-        out.append(QJsonObject{{"name", name}, {"test", name.section(QLatin1Char('-'), 2).section(QLatin1Char('.'), 0, 0)}, {"lines", static_cast<int>(lines.size())}, {"marks", marks},
-                               {"first", many ? QJsonValue(lines[1].left(10)) : QJsonValue(QJsonValue::Null)}, {"last", many ? QJsonValue(lines.last().left(10)) : QJsonValue(QJsonValue::Null)}});
+        out.append(QJsonObject{{"name", name},
+                               {"test", name.section(QLatin1Char('-'), 2).section(QLatin1Char('.'), 0, 0)},
+                               {"lines", static_cast<int>(lines.size())},
+                               {"marks", marks},
+                               {"first", many ? QJsonValue(lines[1].left(10)) : QJsonValue(QJsonValue::Null)},
+                               {"last", many ? QJsonValue(lines.last().left(10)) : QJsonValue(QJsonValue::Null)}});
     }
     return out;
 }
@@ -255,9 +291,10 @@ QJsonArray results() {
 QString report() {
     if (!available()) throw Failure{QStringLiteral("%1 not found").arg(script())};
     // as root (it only reads): the kernel log sections need journal access, which a normal user doesn't have everywhere
-    const auto r = tools::runSeparate(QStringLiteral("bash"), {script(), QStringLiteral("report")}, 30000, g_diagDir, {QStringLiteral("HOME=%1").arg(g_home)});
+    const auto r = tools::runSeparate(QStringLiteral("bash"), {script(), QStringLiteral("report")}, 30000, g_diagDir,
+                                      {QStringLiteral("HOME=%1").arg(g_home)});
     if (!r) throw Failure{QStringLiteral("the report could not be made")};
     return r->out + r->err;
 }
 
-}  // namespace crashdiag
+} // namespace crashdiag

@@ -21,8 +21,9 @@ void oneContainer(const QString &ref, std::function<void(QJsonObject, QString)> 
 void listContainers(bool all, const api::Done &done);
 void inspectContainer(const QString &ref, const api::Done &done);
 void containerDetails(const QString &ref, const api::Done &done);
-void simpleAction(const QString &ref, const QString &action, const engine::Query &query, int idleMs, const api::Done &done);
+void simpleAction(const QString &ref, const QString &action, const engine::Query &query, int idleMs,
+                  const api::Done &done);
 void setRestartPolicy(const QString &ref, const QString &policy, const api::Done &done);
 void updateContainer(const QString &ref, const QJsonObject &changes, const api::Done &done);
 
-}  // namespace docker
+} // namespace docker

@@ -20,17 +20,23 @@ QJsonObject memory() {
     const QHash<QString, qint64> mem = sysfs::meminfo();
     const qint64 total = mem.value(QStringLiteral("MemTotal"), 0), avail = mem.value(QStringLiteral("MemAvailable"), 0);
     if (!total) return {{"used_gb", QJsonValue::Null}, {"total_gb", QJsonValue::Null}};
-    return {{"used_gb", py::round(static_cast<double>(total - avail) / 1048576, 1)}, {"total_gb", py::round(static_cast<double>(total) / 1048576, 1)}};
+    return {{"used_gb", py::round(static_cast<double>(total - avail) / 1048576, 1)},
+            {"total_gb", py::round(static_cast<double>(total) / 1048576, 1)}};
 }
 
 QJsonValue batteryHealth(const QString &bat) {
-    const auto full = sysfs::readInt(bat + QStringLiteral("/energy_full")).value_or(0) ? sysfs::readInt(bat + QStringLiteral("/energy_full")) : sysfs::readInt(bat + QStringLiteral("/charge_full"));
-    const auto design = sysfs::readInt(bat + QStringLiteral("/energy_full_design")).value_or(0) ? sysfs::readInt(bat + QStringLiteral("/energy_full_design")) : sysfs::readInt(bat + QStringLiteral("/charge_full_design"));
-    if (full && design && *full && *design) return py::round(100.0 * static_cast<double>(*full) / static_cast<double>(*design), 1);
+    const auto full = sysfs::readInt(bat + QStringLiteral("/energy_full")).value_or(0)
+                          ? sysfs::readInt(bat + QStringLiteral("/energy_full"))
+                          : sysfs::readInt(bat + QStringLiteral("/charge_full"));
+    const auto design = sysfs::readInt(bat + QStringLiteral("/energy_full_design")).value_or(0)
+                            ? sysfs::readInt(bat + QStringLiteral("/energy_full_design"))
+                            : sysfs::readInt(bat + QStringLiteral("/charge_full_design"));
+    if (full && design && *full && *design)
+        return py::round(100.0 * static_cast<double>(*full) / static_cast<double>(*design), 1);
     return QJsonValue(QJsonValue::Null);
 }
 
-}  // namespace
+} // namespace
 
 std::optional<double> readMilli(const QString &rel) {
     const auto v = sysfs::readInt(rel);
@@ -39,7 +45,8 @@ std::optional<double> readMilli(const QString &rel) {
 
 std::optional<double> cpuTemp() {
     for (const char *driver : {"k10temp", "zenpower", "coretemp"})
-        if (const auto dir = sysfs::findHwmon(QString::fromLatin1(driver))) return readMilli(*dir + QStringLiteral("/temp1_input"));
+        if (const auto dir = sysfs::findHwmon(QString::fromLatin1(driver)))
+            return readMilli(*dir + QStringLiteral("/temp1_input"));
     return std::nullopt;
 }
 
@@ -65,7 +72,8 @@ std::optional<double> CpuUsage::sinceLastCall() {
     if (parts.size() > 5) now.idle = parts[4].toLongLong() + parts[5].toLongLong();
     const auto prev = std::exchange(m_prev, now);
     if (!prev || now.total == prev->total) return std::nullopt;
-    return py::round(100.0 * (1.0 - static_cast<double>(now.idle - prev->idle) / static_cast<double>(now.total - prev->total)), 1);
+    return py::round(
+        100.0 * (1.0 - static_cast<double>(now.idle - prev->idle) / static_cast<double>(now.total - prev->total)), 1);
 }
 
 QJsonObject cpuMhz() {
@@ -77,8 +85,12 @@ QJsonObject cpuMhz() {
     if (freqs.isEmpty()) return {{"avg", QJsonValue::Null}, {"max", QJsonValue::Null}};
     double sum = 0;
     qint64 max = 0;
-    for (const qint64 f : freqs) { sum += static_cast<double>(f); max = std::max(max, f); }
-    return {{"avg", std::nearbyint(sum / static_cast<double>(freqs.size()) / 1000)}, {"max", std::nearbyint(static_cast<double>(max) / 1000)}};
+    for (const qint64 f : freqs) {
+        sum += static_cast<double>(f);
+        max = std::max(max, f);
+    }
+    return {{"avg", std::nearbyint(sum / static_cast<double>(freqs.size()) / 1000)},
+            {"max", std::nearbyint(static_cast<double>(max) / 1000)}};
 }
 
 std::pair<std::optional<qint64>, std::optional<qint64>> batteryVoltPower(const QString &bat) {
@@ -96,11 +108,14 @@ QJsonObject snapshot() {
     const auto [volt, power] = batteryVoltPower(bat);
 
     QJsonArray load;
-    const QStringList l = sysfs::read(QStringLiteral("proc/loadavg")).value_or(QStringLiteral("0 0 0")).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const QStringList l = sysfs::read(QStringLiteral("proc/loadavg"))
+                              .value_or(QStringLiteral("0 0 0"))
+                              .split(QLatin1Char(' '), Qt::SkipEmptyParts);
     for (int i = 0; i < 3 && i < l.size(); ++i) load.append(l[i].toDouble());
 
     QJsonArray ramTemps;
-    for (const QString &d : sysfs::findAllHwmon(QStringLiteral("spd5118"))) ramTemps.append(json::orNull(readMilli(d + QStringLiteral("/temp1_input"))));
+    for (const QString &d : sysfs::findAllHwmon(QStringLiteral("spd5118")))
+        ramTemps.append(json::orNull(readMilli(d + QStringLiteral("/temp1_input"))));
 
     const QJsonObject mhz = cpuMhz();
     static CpuUsage usage;
@@ -111,23 +126,26 @@ QJsonObject snapshot() {
 
     return {
         {"time", timestamp::now()},
-        {"cpu", QJsonObject{
-                    {"temp", json::orNull(cpuTemp())},
-                    {"mhz", mhz["avg"]}, {"mhz_max", mhz["max"]},
-                    {"usage", json::orNull(usage.sinceLastCall())}, {"load", load}, {"cores", QThread::idealThreadCount()}}},
+        {"cpu", QJsonObject{{"temp", json::orNull(cpuTemp())},
+                            {"mhz", mhz["avg"]},
+                            {"mhz_max", mhz["max"]},
+                            {"usage", json::orNull(usage.sinceLastCall())},
+                            {"load", load},
+                            {"cores", QThread::idealThreadCount()}}},
         {"ram", json::merged({{"temps", ramTemps}}, memory())},
         {"ssd", QJsonObject{{"temp", json::orNull(ssdTemp())}}},
         {"fans", fanSpeeds()},
-        {"battery", QJsonObject{
-                        {"percent", json::orNull(capacity)},
-                        {"status", json::orNull(status)},
-                        {"volts", volt && *volt ? QJsonValue(py::round(static_cast<double>(*volt) / 1e6, 2)) : QJsonValue(QJsonValue::Null)},
-                        {"watts", power && *power ? QJsonValue(py::round(static_cast<double>(*power) / 1e6, 1)) : QJsonValue(QJsonValue::Null)},
-                        {"ac", sysfs::onAc()},
-                        {"health", batteryHealth(bat)}}},
+        {"battery", QJsonObject{{"percent", json::orNull(capacity)},
+                                {"status", json::orNull(status)},
+                                {"volts", volt && *volt ? QJsonValue(py::round(static_cast<double>(*volt) / 1e6, 2))
+                                                        : QJsonValue(QJsonValue::Null)},
+                                {"watts", power && *power ? QJsonValue(py::round(static_cast<double>(*power) / 1e6, 1))
+                                                          : QJsonValue(QJsonValue::Null)},
+                                {"ac", sysfs::onAc()},
+                                {"health", batteryHealth(bat)}}},
         {"gpu", gpu::snapshot()},
         {"profile", json::orNull(profile)},
     };
 }
 
-}  // namespace sensors
+} // namespace sensors

@@ -20,4 +20,4 @@ double local(const QDate &date, const QTime &time) {
     return static_cast<double>(std::mktime(&tm));
 }
 
-}  // namespace timestamp
+} // namespace timestamp

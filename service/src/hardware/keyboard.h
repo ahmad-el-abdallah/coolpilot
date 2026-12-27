@@ -7,8 +7,8 @@
 
 namespace keyboard {
 bool available();
-QJsonObject enforce();                                                          // put the saved colours back (boot, resume)
-QJsonObject checkSaved(const QJsonValue &saved);                                 // a saved setup from a backup, or throws HardwareError
+QJsonObject enforce();                           // put the saved colours back (boot, resume)
+QJsonObject checkSaved(const QJsonValue &saved); // a saved setup from a backup, or throws HardwareError
 QJsonObject state();
-void set(const QString &mode, const QJsonArray &rgb, const QJsonValue &speed);  // throws HardwareError
-}  // namespace keyboard
+void set(const QString &mode, const QJsonArray &rgb, const QJsonValue &speed); // throws HardwareError
+} // namespace keyboard

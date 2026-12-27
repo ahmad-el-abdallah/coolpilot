@@ -10,14 +10,15 @@ namespace displayLayout {
 
 namespace {
 
-const double STEPS[] = {1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0, 3.5, 4.0};   // what Windows offers
+const double STEPS[] = {1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0, 3.5, 4.0}; // what Windows offers
 
 // Halves go to the even number
 int roundHalfEven(double x) { return static_cast<int>(std::nearbyint(x)); }
 
 // How much two boxes share along x and along y; negative: the hole between them
 QPair<int, int> overlap(const Box &a, const Box &b) {
-    return {std::min(a[0] + a[2], b[0] + b[2]) - std::max(a[0], b[0]), std::min(a[1] + a[3], b[1] + b[3]) - std::max(a[1], b[1])};
+    return {std::min(a[0] + a[2], b[0] + b[2]) - std::max(a[0], b[0]),
+            std::min(a[1] + a[3], b[1] + b[3]) - std::max(a[1], b[1])};
 }
 
 // How much of an edge has to touch for the mouse to find the way across
@@ -86,7 +87,9 @@ void moveBeside(Box &box, const Boxes &placed) {
     long long bestDistance = std::numeric_limits<long long>::max();
     for (const auto &p : placed)
         for (const auto &s : beside(box, p.second)) {
-            const bool taken = std::any_of(placed.begin(), placed.end(), [&](const auto &q) { return collide({s.first, s.second, box[2], box[3]}, q.second); });
+            const bool taken = std::any_of(placed.begin(), placed.end(), [&](const auto &q) {
+                return collide({s.first, s.second, box[2], box[3]}, q.second);
+            });
             if (taken) continue;
             const long long dx = s.first - box[0], dy = s.second - box[1];
             const long long d = dx * dx + dy * dy;
@@ -100,7 +103,7 @@ void moveBeside(Box &box, const Boxes &placed) {
     box[1] = bestSpot->second;
 }
 
-}  // namespace
+} // namespace
 
 bool isInternal(const QString &name) {
     static const QRegularExpression re(QStringLiteral("^(eDP|LVDS|DSI)"), QRegularExpression::CaseInsensitiveOption);
@@ -127,7 +130,9 @@ std::optional<QString> closestMode(const QStringList &modes, int width, int heig
         const Mode p = parseMode(m);
         if (p.width != width || p.height != height) continue;
         const QPair<double, QString> candidate{std::fabs(p.rate - rate.value_or(0.0)), m};
-        if (!best || candidate.first < best->first || (candidate.first == best->first && candidate.second < best->second)) best = candidate;
+        if (!best || candidate.first < best->first ||
+            (candidate.first == best->first && candidate.second < best->second))
+            best = candidate;
     }
     return best ? std::optional<QString>(best->second) : std::nullopt;
 }
@@ -138,7 +143,7 @@ std::optional<double> cleanScale(int width, int height, double wanted) {
     for (int k = 60; k <= 600; ++k) {
         if ((static_cast<long long>(width) * 120) % k != 0 || (static_cast<long long>(height) * 120) % k != 0) continue;
         const double d = std::fabs(k / 120.0 - wanted);
-        if (d < bestDistance) {   // the first of equals
+        if (d < bestDistance) { // the first of equals
             bestDistance = d;
             best = k;
         }
@@ -191,7 +196,8 @@ Boxes settle(const Boxes &boxes, const QString &anchor) {
         top = std::min(top, p.second[1]);
     }
     Boxes out;
-    for (const auto &p : placed) out.append({p.first, {p.second[0] - left, p.second[1] - top, p.second[2], p.second[3]}});
+    for (const auto &p : placed)
+        out.append({p.first, {p.second[0] - left, p.second[1] - top, p.second[2], p.second[3]}});
     return out;
 }
 
@@ -205,7 +211,8 @@ Layout tidy(const Layout &input, bool scaled) {
     if (showing.isEmpty()) throw LayoutError{QStringLiteral("at least one display has to stay on")};
     for (const Item &m : layout)
         if (!m.mirrorOf.isEmpty() && (!names.contains(m.mirrorOf) || !showing.contains(m.mirrorOf)))
-            throw LayoutError{QStringLiteral("%1 can't duplicate %2: that display isn't showing anything itself").arg(m.name, m.mirrorOf)};
+            throw LayoutError{QStringLiteral("%1 can't duplicate %2: that display isn't showing anything itself")
+                                  .arg(m.name, m.mirrorOf)};
     QString main;
     for (const Item &m : layout)
         if (m.primary && showing.contains(m.name)) {
@@ -215,7 +222,9 @@ Layout tidy(const Layout &input, bool scaled) {
     if (main.isEmpty()) {
         // the laptop's own screen, else the first by name
         for (const QString &n : showing)
-            if (main.isEmpty() || (isInternal(n) ? 0 : 1) < (isInternal(main) ? 0 : 1) || ((isInternal(n) ? 0 : 1) == (isInternal(main) ? 0 : 1) && n < main)) main = n;
+            if (main.isEmpty() || (isInternal(n) ? 0 : 1) < (isInternal(main) ? 0 : 1) ||
+                ((isInternal(n) ? 0 : 1) == (isInternal(main) ? 0 : 1) && n < main))
+                main = n;
     }
     Boxes boxes;
     for (const Item &m : layout)
@@ -237,7 +246,8 @@ Layout tidy(const Layout &input, bool scaled) {
         }
     }
     std::stable_sort(layout.begin(), layout.end(), [](const Item &a, const Item &b) {
-        const auto ka = std::make_tuple(!a.primary, !a.mirrorOf.isEmpty(), a.x), kb = std::make_tuple(!b.primary, !b.mirrorOf.isEmpty(), b.x);
+        const auto ka = std::make_tuple(!a.primary, !a.mirrorOf.isEmpty(), a.x),
+                   kb = std::make_tuple(!b.primary, !b.mirrorOf.isEmpty(), b.x);
         if (ka != kb) return ka < kb;
         return a.name < b.name;
     });
@@ -270,7 +280,8 @@ Layout project(const Layout &input, const QString &mode, const std::optional<QSt
     if (mode == QLatin1String("only")) {
         bool known = false;
         for (const Item &m : layout) known = known || (name && m.name == *name);
-        if (!known) throw LayoutError{QStringLiteral("unknown display '%1'").arg(name ? *name : QStringLiteral("None"))};
+        if (!known)
+            throw LayoutError{QStringLiteral("unknown display '%1'").arg(name ? *name : QStringLiteral("None"))};
         for (Item &m : layout) {
             m.enabled = m.name == *name;
             m.mirrorOf.clear();
@@ -297,7 +308,7 @@ Layout withCommonModes(const Layout &input, const QList<QPair<QString, QStringLi
         for (int i = 0; i < layout.size(); ++i)
             if (layout[i].mirrorOf == layout[si].name) group.append(i);
         if (group.size() == 1) continue;
-        QList<QPair<int, int>> common;   // sizes that every one of the group offers (kept in the first one's order)
+        QList<QPair<int, int>> common; // sizes that every one of the group offers (kept in the first one's order)
         bool first = true;
         for (const int gi : group) {
             QList<QPair<int, int>> sizes;
@@ -315,13 +326,16 @@ Layout withCommonModes(const Layout &input, const QList<QPair<QString, QStringLi
                 common = keep;
             }
         }
-        if (common.isEmpty()) throw LayoutError{QStringLiteral("these displays have no resolution in common, so they can't show the same picture")};
+        if (common.isEmpty())
+            throw LayoutError{
+                QStringLiteral("these displays have no resolution in common, so they can't show the same picture")};
         const Mode current = parseMode(layout[si].mode);
         QPair<int, int> chosen{current.width, current.height};
         if (!common.contains(chosen)) {
             chosen = common.first();
             for (const auto &s : common)
-                if (static_cast<long long>(s.first) * s.second > static_cast<long long>(chosen.first) * chosen.second) chosen = s;
+                if (static_cast<long long>(s.first) * s.second > static_cast<long long>(chosen.first) * chosen.second)
+                    chosen = s;
         }
         const double scale = layout[si].scale;
         const int transform = layout[si].transform;
@@ -334,7 +348,7 @@ Layout withCommonModes(const Layout &input, const QList<QPair<QString, QStringLi
                 for (const QString &x : offered(m.name)) {
                     const Mode p = parseMode(x);
                     if (p.width != chosen.first || p.height != chosen.second) continue;
-                    if (!best || p.rate > bestRate) {   // the first of equals
+                    if (!best || p.rate > bestRate) { // the first of equals
                         best = x;
                         bestRate = p.rate;
                     }
@@ -349,4 +363,4 @@ Layout withCommonModes(const Layout &input, const QList<QPair<QString, QStringLi
     return layout;
 }
 
-}  // namespace displayLayout
+} // namespace displayLayout

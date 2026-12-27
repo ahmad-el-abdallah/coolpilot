@@ -15,7 +15,7 @@ namespace {
 
 QString g_root = QStringLiteral("/");
 
-}  // namespace
+} // namespace
 
 void setRoot(const QString &root) {
     g_root = root.isEmpty() ? QStringLiteral("/") : root;
@@ -54,9 +54,7 @@ QString write(const QString &rel, const QString &value) {
     return {};
 }
 
-bool exists(const QString &rel) {
-    return ::access(QFile::encodeName(abs(rel)).constData(), F_OK) == 0;
-}
+bool exists(const QString &rel) { return ::access(QFile::encodeName(abs(rel)).constData(), F_OK) == 0; }
 
 QStringList glob(const QString &pattern) {
     glob_t g{};
@@ -92,7 +90,8 @@ std::optional<QString> findHwmon(const QString &name) {
 std::optional<QString> powerSupply(const QString &kind, const QString &want) {
     QStringList found;
     for (const QString &d : glob(QStringLiteral("sys/class/power_supply/*")))
-        if (read(d + QStringLiteral("/type")) == kind && read(d + QStringLiteral("/scope")) != QLatin1String("Device")) found << d;
+        if (read(d + QStringLiteral("/type")) == kind && read(d + QStringLiteral("/scope")) != QLatin1String("Device"))
+            found << d;
     if (!want.isEmpty())
         std::stable_sort(found.begin(), found.end(), [&](const QString &a, const QString &b) {
             return exists(a + QLatin1Char('/') + want) && !exists(b + QLatin1Char('/') + want);
@@ -100,7 +99,9 @@ std::optional<QString> powerSupply(const QString &kind, const QString &want) {
     return found.isEmpty() ? std::nullopt : std::optional<QString>(found.first());
 }
 
-std::optional<QString> battery() { return powerSupply(QStringLiteral("Battery"), QStringLiteral("charge_control_end_threshold")); }
+std::optional<QString> battery() {
+    return powerSupply(QStringLiteral("Battery"), QStringLiteral("charge_control_end_threshold"));
+}
 
 bool onAc() {
     const auto ac = powerSupply(QStringLiteral("Mains"));
@@ -128,8 +129,9 @@ qint64 numberAfterColon(const QString &line) {
 QHash<QString, qint64> meminfo() {
     QHash<QString, qint64> out;
     for (const QString &line : read(QStringLiteral("proc/meminfo")).value_or(QString()).split(QLatin1Char('\n')))
-        if (line.contains(QLatin1Char(':'))) out[line.section(QLatin1Char(':'), 0, 0).trimmed()] = numberAfterColon(line);
+        if (line.contains(QLatin1Char(':')))
+            out[line.section(QLatin1Char(':'), 0, 0).trimmed()] = numberAfterColon(line);
     return out;
 }
 
-}  // namespace sysfs
+} // namespace sysfs

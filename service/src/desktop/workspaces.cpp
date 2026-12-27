@@ -36,7 +36,7 @@ void dispatch(const QPair<uint, QString> &s, const QString &expr) {
     if (!r || r->exitCode != 0) throw Failure{QStringLiteral("hyprctl dispatch failed")};
 }
 
-}  // namespace
+} // namespace
 
 QJsonObject describe() {
     const auto found = session::findHyprland();
@@ -45,7 +45,8 @@ QJsonObject describe() {
     const QString rundir = found->second;
     QHash<qint64, QJsonObject> known;
     for (const QJsonValue &w : ask(uid, rundir, QStringLiteral("workspaces")).toArray())
-        if (w.isObject() && w.toObject().contains(QStringLiteral("id"))) known.insert(w.toObject()["id"].toInteger(), w.toObject());
+        if (w.isObject() && w.toObject().contains(QStringLiteral("id")))
+            known.insert(w.toObject()["id"].toInteger(), w.toObject());
     const QJsonArray clients = ask(uid, rundir, QStringLiteral("clients")).toArray();
     qint64 activeId = -1;
     for (const QJsonValue &m : ask(uid, rundir, QStringLiteral("monitors")).toArray())
@@ -61,10 +62,16 @@ QJsonObject describe() {
             if (c["workspace"].toObject()["id"].toInteger(-1) != n) continue;
             QString title = c["title"].toString();
             if (title.isEmpty()) title = c["class"].toString();
-            windows.append(QJsonObject{{"address", c["address"]}, {"title", title}, {"class", c["class"]}, {"floating", c["floating"].toBool(false)}});
+            windows.append(QJsonObject{{"address", c["address"]},
+                                       {"title", title},
+                                       {"class", c["class"]},
+                                       {"floating", c["floating"].toBool(false)}});
         }
         const bool has = known.contains(n);
-        out.append(QJsonObject{{"id", n}, {"monitor", has ? known[n]["monitor"] : QJsonValue(QJsonValue::Null)}, {"active", n == activeId}, {"windows", windows}});
+        out.append(QJsonObject{{"id", n},
+                               {"monitor", has ? known[n]["monitor"] : QJsonValue(QJsonValue::Null)},
+                               {"active", n == activeId},
+                               {"windows", windows}});
     }
     return {{"available", true}, {"workspaces", out}};
 }
@@ -82,8 +89,9 @@ QJsonObject move(const QString &address, qint64 workspace, bool follow) {
     const auto s = needSession();
     // window="address:<addr>" is the selector: a bare address= field is silently ignored by Hyprland
     dispatch(s, QStringLiteral("hl.dsp.window.move({workspace=\"%1\", follow=%2, window=\"address:%3\"})")
-                    .arg(workspace).arg(follow ? QStringLiteral("true") : QStringLiteral("false"), address));
+                    .arg(workspace)
+                    .arg(follow ? QStringLiteral("true") : QStringLiteral("false"), address));
     return describe();
 }
 
-}  // namespace workspaces
+} // namespace workspaces

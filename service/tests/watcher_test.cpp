@@ -1,4 +1,5 @@
-// The alert rules, one reading at a time. (The contract tests watch a whole service; these are the cases that would take minutes there.)
+// The alert rules, one reading at a time. (The contract tests watch a whole service; these are the cases that would
+// take minutes there.)
 #include "records/watcher.h"
 
 #include <QtTest>
@@ -8,8 +9,17 @@ using namespace watch;
 class WatcherTest : public QObject {
     Q_OBJECT
 
-    static Reading hot(double t) { Reading r; r.cpuTemp = t; return r; }
-    static Reading battery(qint64 pct, bool ac = false) { Reading r; r.batteryPercent = pct; r.onAc = ac; return r; }
+    static Reading hot(double t) {
+        Reading r;
+        r.cpuTemp = t;
+        return r;
+    }
+    static Reading battery(qint64 pct, bool ac = false) {
+        Reading r;
+        r.batteryPercent = pct;
+        r.onAc = ac;
+        return r;
+    }
 
 private slots:
     void aShortSpikeIsNotAnAlert() {
@@ -18,7 +28,7 @@ private slots:
         double now = 1000;
         QCOMPARE(w.check(hot(95), now += 2, rules).size(), 0);
         QCOMPARE(w.check(hot(95), now += 2, rules).size(), 0);
-        QCOMPARE(w.check(hot(70), now += 2, rules).size(), 0);   // the run starts again
+        QCOMPARE(w.check(hot(70), now += 2, rules).size(), 0); // the run starts again
         QCOMPARE(w.check(hot(95), now += 2, rules).size(), 0);
         QCOMPARE(w.check(hot(95), now += 2, rules).size(), 0);
     }
@@ -32,20 +42,22 @@ private slots:
         const auto fired = w.check(hot(94.5), now += 2, rules);
         QCOMPARE(fired.size(), 1);
         QCOMPARE(fired[0].kind, QStringLiteral("cpu_hot"));
-        QCOMPARE(fired[0].title, QStringLiteral("CPU is very hot: 94°C"));   // 94.5 rounds to the even 94, as Python did
+        QCOMPARE(fired[0].title, QStringLiteral("CPU is very hot: 94°C")); // 94.5 rounds to the even 94, as Python did
         QVERIFY(fired[0].critical);
-        for (int i = 0; i < 20; ++i) QCOMPARE(w.check(hot(99), now += 2, rules).size(), 0);   // stays hot: no repeats
+        for (int i = 0; i < 20; ++i) QCOMPARE(w.check(hot(99), now += 2, rules).size(), 0); // stays hot: no repeats
     }
 
     void itRearmsOnlyAfterCoolingFiveDegreesAndTheCooldown() {
         Watcher w;
-        const Rules rules;                                          // limit 90
+        const Rules rules; // limit 90
         double now = 1000;
         for (int i = 0; i < 3; ++i) w.check(hot(95), now += 2, rules);
-        for (int i = 0; i < 3; ++i) QCOMPARE(w.check(hot(87), now += 2, rules).size(), 0);   // 3 °C cooler: not cool enough
-        for (int i = 0; i < 3; ++i) QCOMPARE(w.check(hot(95), now += 2, rules).size(), 0);   // still not armed
-        for (int i = 0; i < 2; ++i) w.check(hot(84), now += 2, rules);                       // more than 5 °C below: armed
-        for (int i = 0; i < 3; ++i) QCOMPARE(w.check(hot(95), now += 2, rules).size(), 0);   // armed, but inside the ten minutes
+        for (int i = 0; i < 3; ++i)
+            QCOMPARE(w.check(hot(87), now += 2, rules).size(), 0); // 3 °C cooler: not cool enough
+        for (int i = 0; i < 3; ++i) QCOMPARE(w.check(hot(95), now += 2, rules).size(), 0); // still not armed
+        for (int i = 0; i < 2; ++i) w.check(hot(84), now += 2, rules); // more than 5 °C below: armed
+        for (int i = 0; i < 3; ++i)
+            QCOMPARE(w.check(hot(95), now += 2, rules).size(), 0); // armed, but inside the ten minutes
         now += 700;
         w.check(hot(84), now += 2, rules);
         w.check(hot(95), now += 2, rules);
@@ -59,13 +71,13 @@ private slots:
         rules.cpuHot = false;
         double now = 1000;
         for (int i = 0; i < 5; ++i) QCOMPARE(w.check(hot(99), now += 2, rules).size(), 0);
-        rules.cpuHot = true;                                       // switched on while hot: the next reading raises it
+        rules.cpuHot = true; // switched on while hot: the next reading raises it
         QCOMPARE(w.check(hot(99), now += 2, rules).size(), 1);
     }
 
     void batteryLowOncePerDischargeThenTheFinalWarning() {
         Watcher w;
-        const Rules rules;                                         // 20 %
+        const Rules rules; // 20 %
         double now = 1000;
         QCOMPARE(w.check(battery(40), now += 2, rules).size(), 0);
         auto fired = w.check(battery(20), now += 2, rules);
@@ -83,7 +95,7 @@ private slots:
         Watcher w;
         const Rules rules;
         double now = 1000;
-        const auto fired = w.check(battery(8), now += 2, rules);   // already below both levels: one alert, not two
+        const auto fired = w.check(battery(8), now += 2, rules); // already below both levels: one alert, not two
         QCOMPARE(fired.size(), 1);
         QCOMPARE(fired[0].title, QStringLiteral("Battery low: 8%"));
         QCOMPARE(w.check(battery(7), now += 2, rules).size(), 0);
@@ -94,8 +106,8 @@ private slots:
         const Rules rules;
         double now = 1000;
         QCOMPARE(w.check(battery(15), now += 2, rules).size(), 1);
-        QCOMPARE(w.check(battery(14, true), now += 2, rules).size(), 0);   // on the charger: quiet
-        QCOMPARE(w.check(battery(13), now += 2, rules).size(), 1);         // unplugged again, still low: a new discharge
+        QCOMPARE(w.check(battery(14, true), now += 2, rules).size(), 0); // on the charger: quiet
+        QCOMPARE(w.check(battery(13), now += 2, rules).size(), 1);       // unplugged again, still low: a new discharge
     }
 
     void climbingThreePercentAboveTheLimitRearmsIt() {
@@ -103,7 +115,7 @@ private slots:
         const Rules rules;
         double now = 1000;
         QCOMPARE(w.check(battery(20), now += 2, rules).size(), 1);
-        QCOMPARE(w.check(battery(23), now += 2, rules).size(), 0);         // 20 + 3 is not above it
+        QCOMPARE(w.check(battery(23), now += 2, rules).size(), 0); // 20 + 3 is not above it
         QCOMPARE(w.check(battery(20), now += 2, rules).size(), 0);
         QCOMPARE(w.check(battery(24), now += 2, rules).size(), 0);
         QCOMPARE(w.check(battery(20), now += 2, rules).size(), 1);
@@ -126,7 +138,7 @@ private slots:
         const Rules rules;
         double now = 1000;
         Reading off;
-        QCOMPARE(w.check(off, now += 2, rules).size(), 0);          // already off when the service started
+        QCOMPARE(w.check(off, now += 2, rules).size(), 0); // already off when the service started
         Reading on;
         on.stabilityOn = true;
         QCOMPARE(w.check(on, now += 2, rules).size(), 0);
@@ -149,11 +161,11 @@ private slots:
         QVERIFY(a);
         QCOMPARE(a->title, QStringLiteral("The laptop froze or restarted"));
         QVERIFY(a->critical);
-        QVERIFY(!crashAlert("b1", end, now, true, "b1", QString()));        // told already
-        QVERIFY(!crashAlert("b1", end, now, true, QString(), "b1"));        // the person saw it in the window
-        QVERIFY(!crashAlert("b1", end, now, false, QString(), QString()));  // switched off
-        QVERIFY(!crashAlert("b1", end, end + 86401, true, QString(), QString()));   // too old
-        QVERIFY(crashAlert("b2", end, now, true, "b1", "b0"));              // another crash
+        QVERIFY(!crashAlert("b1", end, now, true, "b1", QString()));              // told already
+        QVERIFY(!crashAlert("b1", end, now, true, QString(), "b1"));              // the person saw it in the window
+        QVERIFY(!crashAlert("b1", end, now, false, QString(), QString()));        // switched off
+        QVERIFY(!crashAlert("b1", end, end + 86401, true, QString(), QString())); // too old
+        QVERIFY(crashAlert("b2", end, now, true, "b1", "b0"));                    // another crash
     }
 };
 

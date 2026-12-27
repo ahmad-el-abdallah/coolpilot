@@ -13,12 +13,12 @@ struct TrashItem {
     QByteArray path;     // the trashed item itself (inside files/, or a $R file)
     QByteArray infoPath; // the record that goes with it: .trashinfo, or the $I file
     QString name;
-    QString origin;      // where it was deleted from, when the record says
-    QString deleted;     // ISO date and time, when the record says
-    QString where;       // "home", or the drive's mount point, or the SID's folder
-    QString kind;        // "freedesktop" or "windows"
-    QString type;        // file, folder, link or special
-    qint64 bytes = 0;    // a file's size; a folder's contents are not added up
+    QString origin;   // where it was deleted from, when the record says
+    QString deleted;  // ISO date and time, when the record says
+    QString where;    // "home", or the drive's mount point, or the SID's folder
+    QString kind;     // "freedesktop" or "windows"
+    QString type;     // file, folder, link or special
+    qint64 bytes = 0; // a file's size; a folder's contents are not added up
 };
 
 struct TrashListing {

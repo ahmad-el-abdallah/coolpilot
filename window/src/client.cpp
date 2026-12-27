@@ -31,7 +31,8 @@ void Client::post(const QString &path, const QJsonObject &body, QObject *context
 
 // One connection for each request: the service answers a connection's requests in order, so a pull or a stop
 // that takes a minute would otherwise hold up every poll behind it.
-void Client::sendSocket(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context, const Done &done, int timeoutMs) {
+void Client::sendSocket(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context,
+                        const Done &done, int timeoutMs) {
     QPointer<QObject> alive(context);
     auto *socket = new QLocalSocket(this);
     auto *timer = new QTimer(socket);
@@ -39,25 +40,22 @@ void Client::sendSocket(const QByteArray &method, const QString &path, const QBy
     auto answer = std::make_shared<QByteArray>();
     auto over = std::make_shared<bool>(false);
     auto finish = [=](const QJsonValue &data, const QString &error) {
-        if (*over)
-            return;
+        if (*over) return;
         *over = true;
         socket->disconnect();
         socket->abort();
         socket->deleteLater();
-        if (alive)
-            done(data, error);
+        if (alive) done(data, error);
     };
     connect(socket, &QLocalSocket::connected, this, [=] {
-        QJsonObject request{{QStringLiteral("method"), QString::fromLatin1(method)}, {QStringLiteral("path"), QStringLiteral("/api") + path}};
-        if (!body.isEmpty())
-            request[QStringLiteral("body")] = QJsonDocument::fromJson(body).object();
+        QJsonObject request{{QStringLiteral("method"), QString::fromLatin1(method)},
+                            {QStringLiteral("path"), QStringLiteral("/api") + path}};
+        if (!body.isEmpty()) request[QStringLiteral("body")] = QJsonDocument::fromJson(body).object();
         socket->write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
     });
     connect(socket, &QLocalSocket::readyRead, this, [=, this] {
         answer->append(socket->readAll());
-        if (!answer->contains('\n'))
-            return;
+        if (!answer->contains('\n')) return;
         const QJsonObject reply = QJsonDocument::fromJson(answer->left(answer->indexOf('\n'))).object();
         const int status = reply.value(QStringLiteral("status")).toInt();
         const QJsonValue data = reply.value(QStringLiteral("body"));
@@ -69,21 +67,24 @@ void Client::sendSocket(const QByteArray &method, const QString &path, const QBy
         finish(data.isArray() ? data : QJsonValue(data.toObject()), {});
     });
     connect(socket, &QLocalSocket::errorOccurred, this, [=, this] { finish({}, notRunning(socket->errorString())); });
-    connect(socket, &QLocalSocket::disconnected, this, [=, this] { finish({}, notRunning(QStringLiteral("the service closed the connection"))); });
-    connect(timer, &QTimer::timeout, this, [=, this] { finish({}, notRunning(QStringLiteral("no answer in %1 s").arg(timeoutMs / 1000))); });
+    connect(socket, &QLocalSocket::disconnected, this,
+            [=, this] { finish({}, notRunning(QStringLiteral("the service closed the connection"))); });
+    connect(timer, &QTimer::timeout, this,
+            [=, this] { finish({}, notRunning(QStringLiteral("no answer in %1 s").arg(timeoutMs / 1000))); });
     timer->start(timeoutMs);
     socket->connectToServer(m_socket);
 }
 
-void Client::send(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context, const Done &done, int timeoutMs) {
-    // Vibe, Omo Agent and Wipe files act as the user, so the window does them itself (src/tools/); the service doesn't serve them
+void Client::send(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context,
+                  const Done &done, int timeoutMs) {
+    // Vibe, Omo Agent and Wipe files act as the user, so the window does them itself (src/tools/); the service doesn't
+    // serve them
     {
         QPointer<QObject> alive(context);
         const QJsonDocument parsed = QJsonDocument::fromJson(body);
         const QJsonValue value = parsed.isObject() ? QJsonValue(parsed.object()) : QJsonValue(QJsonValue::Null);
         if (usertools::handle(QString::fromLatin1(method), path, value, [alive, done](const usertools::Reply &r) {
-                if (!alive)
-                    return;
+                if (!alive) return;
                 if (r.status >= 400) {
                     const QString text = r.body.toObject().value(QStringLiteral("error")).toString();
                     done({}, text.isEmpty() ? QStringLiteral("HTTP %1").arg(r.status) : text);
@@ -96,10 +97,10 @@ void Client::send(const QByteArray &method, const QString &path, const QByteArra
     sendSocket(method, path, body, context, done, timeoutMs);
 }
 
-void Client::call(QObject *owner, const QString &method, const QString &path, const QVariant &body, const QJSValue &done) {
+void Client::call(QObject *owner, const QString &method, const QString &path, const QVariant &body,
+                  const QJSValue &done) {
     auto finish = [this, done](const QJsonValue &data, const QString &error) mutable {
-        if (!done.isCallable() || !m_engine)
-            return;
+        if (!done.isCallable() || !m_engine) return;
         done.call({m_engine->toScriptValue(data.toVariant()), QJSValue(error)});
     };
     if (method == QLatin1String("POST"))
@@ -112,6 +113,4 @@ void Client::call(QObject *owner, const QString &method, const QString &path, co
 
 bool Client::wipeRunning() const { return usertools::wipe::busy(); }
 
-void Client::openInBrowser(const QString &url) {
-    QProcess::startDetached(QStringLiteral("xdg-open"), {url});
-}
+void Client::openInBrowser(const QString &url) { QProcess::startDetached(QStringLiteral("xdg-open"), {url}); }

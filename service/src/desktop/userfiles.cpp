@@ -34,14 +34,14 @@ public:
         if (::geteuid() != 0 || uid == 0) return;
         const passwd *pw = ::getpwuid(uid);
         if (!pw) {
-            m_failed = true;   // a user we can't name: refuse, never carry on as root
+            m_failed = true; // a user we can't name: refuse, never carry on as root
             return;
         }
         m_active = true;
         const int n = ::getgroups(0, nullptr);
         m_groups.resize(n > 0 ? static_cast<size_t>(n) : 0);
         if (n > 0) m_groups.resize(static_cast<size_t>(::getgroups(n, m_groups.data())));
-        ::setgroups(0, nullptr);   // root's own groups don't open the user's files
+        ::setgroups(0, nullptr); // root's own groups don't open the user's files
         m_gid = static_cast<gid_t>(::setfsgid(pw->pw_gid));
         m_uid = static_cast<uid_t>(::setfsuid(uid));
     }
@@ -67,7 +67,8 @@ void makeFolders(const QString &folder) {
     if (folder.isEmpty() || QFileInfo(folder).isDir()) return;
     const QString up = QFileInfo(folder).absolutePath();
     if (up != folder) makeFolders(up);
-    if (::mkdir(QFile::encodeName(folder).constData(), 0777 & ~022) != 0 && errno != EEXIST) throw failure(errno, folder);
+    if (::mkdir(QFile::encodeName(folder).constData(), 0777 & ~022) != 0 && errno != EEXIST)
+        throw failure(errno, folder);
 }
 
 std::optional<QByteArray> slurp(int fd) {
@@ -100,7 +101,7 @@ void writeAll(int fd, const QByteArray &bytes, const QString &path) {
     ::close(fd);
 }
 
-}  // namespace
+} // namespace
 
 std::optional<QString> read(const QString &path, uint uid) {
     AsUser rights(uid);
@@ -134,15 +135,16 @@ QString backUp(const QString &path, uint uid) {
     const int in = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_CLOEXEC);
     if (in < 0) throw failure(errno, path);
     const auto data = slurp(in);
-    struct stat st {};
+    struct stat st{};
     ::fstat(in, &st);
     ::close(in);
     if (!data) throw failure(EIO, path);
-    const int out = ::open(QFile::encodeName(copy).constData(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, st.st_mode & 0777);
+    const int out =
+        ::open(QFile::encodeName(copy).constData(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, st.st_mode & 0777);
     if (out < 0) throw failure(errno, copy);
-    ::fchmod(out, st.st_mode & 0777);   // the copy keeps the original's mode, whatever the umask said
+    ::fchmod(out, st.st_mode & 0777); // the copy keeps the original's mode, whatever the umask said
     writeAll(out, *data, copy);
     return copy;
 }
 
-}  // namespace userFiles
+} // namespace userFiles

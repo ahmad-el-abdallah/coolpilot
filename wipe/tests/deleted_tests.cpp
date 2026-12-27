@@ -13,10 +13,8 @@ namespace {
 
 bool write(const QString &path, const QByteArray &contents, bool executable = false) {
     QFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size())
-        return false;
-    if (executable)
-        file.setPermissions(file.permissions() | QFile::ExeOwner);
+    if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size()) return false;
+    if (executable) file.setPermissions(file.permissions() | QFile::ExeOwner);
     return true;
 }
 
@@ -49,8 +47,8 @@ struct FakeTools {
 };
 
 QByteArray line(const QString &name, const QString &inode, qint64 size, const QString &mode = "r/rrw-r--r--") {
-    return "0|" + name.toUtf8() + " (deleted)|" + inode.toUtf8() + "|" + mode.toUtf8() + "|1000|1000|" + QByteArray::number(size)
-           + "|1|1|1|1\n";
+    return "0|" + name.toUtf8() + " (deleted)|" + inode.toUtf8() + "|" + mode.toUtf8() + "|1000|1000|" +
+           QByteArray::number(size) + "|1|1|1|1\n";
 }
 
 } // namespace
@@ -77,8 +75,9 @@ private slots:
 
     void statesFollowTheTags() {
         FakeTools tools;
-        tools.listing(line("/a/intact.txt", "10", 20000) + line("/a/gone.bin", "11", 20000) + line("/a/mixed.bin", "12", 20000)
-                      + line("/a/zeros.bin", "13", 20000) + line("/a/tiny.txt", "14", 9));
+        tools.listing(line("/a/intact.txt", "10", 20000) + line("/a/gone.bin", "11", 20000) +
+                      line("/a/mixed.bin", "12", 20000) + line("/a/zeros.bin", "13", 20000) +
+                      line("/a/tiny.txt", "14", 9));
         tools.data("10", QByteArray(20000, 'x'));
         tools.data("11", wiped(20000));
         QByteArray mixed = wiped(20000);
@@ -108,9 +107,10 @@ private slots:
 
     void onlyRealDeletedFilesAreListed() {
         FakeTools tools;
-        tools.listing(line("/folder", "20", 4096, "d/drwxr-xr-x") + line("/empty", "21", 0) + line("/.coolpilot-wipe-free-abc123/fill-00000", "22", 5000000)
-                      + line("/$OrphanFiles/x", "23", 100).replace("(deleted)", "(deleted-realloc)") + line("/ok.txt", "24", 5000)
-                      + "garbage line\n" + line("/bad", "x; rm -rf /", 100));
+        tools.listing(line("/folder", "20", 4096, "d/drwxr-xr-x") + line("/empty", "21", 0) +
+                      line("/.coolpilot-wipe-free-abc123/fill-00000", "22", 5000000) +
+                      line("/$OrphanFiles/x", "23", 100).replace("(deleted)", "(deleted-realloc)") +
+                      line("/ok.txt", "24", 5000) + "garbage line\n" + line("/bad", "x; rm -rf /", 100));
         tools.data("24", QByteArray(5000, 'k'));
         const DeletedScanResult result = tools.scan();
         QCOMPARE(result.total, 1);
@@ -157,7 +157,10 @@ private slots:
         FakeTools tools;
         tools.listing(line("/a", "10", 5000));
         tools.data("10", QByteArray(5000, 'x'));
-        auto contents = [&] { QFile in(tools.image); return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray("(unreadable)"); };
+        auto contents = [&] {
+            QFile in(tools.image);
+            return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray("(unreadable)");
+        };
         const QByteArray before = contents();
         const qint64 modified = QFileInfo(tools.image).lastModified().toMSecsSinceEpoch();
         tools.scan();
@@ -171,7 +174,8 @@ private slots:
         find.start(APP_BINARY, {"find", "relative.img", "--json"});
         QVERIFY(find.waitForFinished());
         QCOMPARE(find.exitCode(), 1);
-        QVERIFY(QJsonDocument::fromJson(find.readAllStandardOutput()).object()["error"].toString().contains("disk image"));
+        QVERIFY(
+            QJsonDocument::fromJson(find.readAllStandardOutput()).object()["error"].toString().contains("disk image"));
         find.start(APP_BINARY, {"find"});
         QVERIFY(find.waitForFinished());
         QCOMPARE(find.exitCode(), 1);

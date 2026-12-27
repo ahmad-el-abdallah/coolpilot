@@ -3,8 +3,8 @@
 #include <QObject>
 
 // One JSON object per line each way over a Unix socket.
-//   request: {"method": "POST", "path": "/api/fans/mode", "body": {...}}   ("text" instead of "body" for a body that isn't JSON)
-//   answer:  {"status": 200, "body": {...}}
+//   request: {"method": "POST", "path": "/api/fans/mode", "body": {...}}   ("text" instead of "body" for a body that
+//   isn't JSON) answer:  {"status": 200, "body": {...}}
 // Only root and the user CoolPilot was installed for may ask (SO_PEERCRED).
 class Server : public QObject {
     Q_OBJECT

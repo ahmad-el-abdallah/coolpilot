@@ -20,7 +20,7 @@ std::optional<QString> rgbFile() {
     return std::nullopt;
 }
 
-const QStringList MODES{"static", "breathing", "color_cycle", "strobe"};   // the position is the number the driver wants
+const QStringList MODES{"static", "breathing", "color_cycle", "strobe"}; // the position is the number the driver wants
 
 void check(const QString &mode, const QJsonArray &rgb, const QJsonValue &speed) {
     if (!MODES.contains(mode)) {
@@ -37,7 +37,7 @@ void check(const QString &mode, const QJsonArray &rgb, const QJsonValue &speed) 
     if (!inRange(speed, 2)) throw HardwareError{QStringLiteral("speed must be 0, 1 or 2")};
 }
 
-}  // namespace
+} // namespace
 
 bool available() { return rgbFile().has_value(); }
 
@@ -51,7 +51,12 @@ void set(const QString &mode, const QJsonArray &rgb, const QJsonValue &speed) {
     if (!available()) throw HardwareError{QStringLiteral("keyboard RGB isn't exposed by this kernel")};
     check(mode, rgb, speed);
     const auto whole = [](const QJsonValue &v) { return static_cast<qint64>(v.toDouble()); };
-    const QString err = sysfs::write(*rgbFile(), QStringLiteral("1 %1 %2 %3 %4 %5").arg(MODES.indexOf(mode)).arg(whole(rgb[0])).arg(whole(rgb[1])).arg(whole(rgb[2])).arg(whole(speed)));
+    const QString err = sysfs::write(*rgbFile(), QStringLiteral("1 %1 %2 %3 %4 %5")
+                                                     .arg(MODES.indexOf(mode))
+                                                     .arg(whole(rgb[0]))
+                                                     .arg(whole(rgb[1]))
+                                                     .arg(whole(rgb[2]))
+                                                     .arg(whole(speed)));
     if (!err.isEmpty()) throw HardwareError{QStringLiteral("kbd_rgb_mode: write failed (%1)").arg(err)};
     config::update({{"keyboard_rgb", QJsonObject{{"mode", mode}, {"rgb", rgb}, {"speed", whole(speed)}}}});
 }
@@ -71,14 +76,15 @@ QJsonObject enforce() {
     const QJsonObject saved = config::get().value(QStringLiteral("keyboard_rgb")).toObject();
     if (saved.isEmpty()) return {};
     try {
-        if (!saved.contains(QStringLiteral("mode")) || !saved.contains(QStringLiteral("rgb")) || !saved.contains(QStringLiteral("speed")))
+        if (!saved.contains(QStringLiteral("mode")) || !saved.contains(QStringLiteral("rgb")) ||
+            !saved.contains(QStringLiteral("speed")))
             return {{"keyboard_rgb", QStringLiteral("error: 'mode'")}};
         set(saved["mode"].toString(), saved["rgb"].toArray(), saved["speed"]);
-        config::update({{"keyboard_rgb", saved}});   // set() saves what it was given: put back exactly what was there
+        config::update({{"keyboard_rgb", saved}}); // set() saves what it was given: put back exactly what was there
         return {{"keyboard_rgb", QStringLiteral("ok")}};
     } catch (const HardwareError &e) {
         return {{"keyboard_rgb", QStringLiteral("error: ") + e.message}};
     }
 }
 
-}  // namespace keyboard
+} // namespace keyboard

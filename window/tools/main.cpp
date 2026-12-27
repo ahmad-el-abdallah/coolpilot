@@ -1,6 +1,6 @@
-// coolpilot-tools: the window's own routes (Vibe, Omo Agent, Wipe files) on a Unix socket, the way the service answers: one JSON line in, one out.
-// Not installed. It exists so the contract tests (tests/contract/test_vibe_app.py, test_omo_agent.py, test_wipe_files.py) can
-// ask these routes like any other.   coolpilot-tools --socket PATH
+// coolpilot-tools: the window's own routes (Vibe, Omo Agent, Wipe files) on a Unix socket, the way the service answers:
+// one JSON line in, one out. Not installed. It exists so the contract tests (tests/contract/test_vibe_app.py,
+// test_omo_agent.py, test_wipe_files.py) can ask these routes like any other.   coolpilot-tools --socket PATH
 #include "usertools.h"
 
 #include <QCoreApplication>
@@ -27,7 +27,10 @@ int main(int argc, char **argv) {
     QObject::connect(&server, &QLocalServer::newConnection, &app, [&server] {
         while (QLocalSocket *socket = server.nextPendingConnection()) {
             auto *buffer = new QByteArray;
-            QObject::connect(socket, &QLocalSocket::disconnected, socket, [socket, buffer] { delete buffer; socket->deleteLater(); });
+            QObject::connect(socket, &QLocalSocket::disconnected, socket, [socket, buffer] {
+                delete buffer;
+                socket->deleteLater();
+            });
             QObject::connect(socket, &QLocalSocket::readyRead, socket, [socket, buffer] {
                 buffer->append(socket->readAll());
                 int end;
@@ -37,16 +40,21 @@ int main(int argc, char **argv) {
                     const QJsonObject req = QJsonDocument::fromJson(line).object();
                     QJsonValue body = req.value(QStringLiteral("body"));
                     if (req.contains(QStringLiteral("text"))) {
-                        const QJsonDocument inner = QJsonDocument::fromJson(req.value(QStringLiteral("text")).toString().toUtf8());
+                        const QJsonDocument inner =
+                            QJsonDocument::fromJson(req.value(QStringLiteral("text")).toString().toUtf8());
                         body = inner.isObject() ? QJsonValue(inner.object()) : QJsonValue(QJsonValue::Null);
                     }
                     QString p = req.value(QStringLiteral("path")).toString();
                     if (p.startsWith(QLatin1String("/api/"))) p = p.mid(4);
                     QPointer<QLocalSocket> alive(socket);
                     auto send = [alive](int status, const QJsonValue &answer) {
-                        if (alive) alive->write(QJsonDocument(QJsonObject{{"status", status}, {"body", answer}}).toJson(QJsonDocument::Compact) + '\n');
+                        if (alive)
+                            alive->write(QJsonDocument(QJsonObject{{"status", status}, {"body", answer}})
+                                             .toJson(QJsonDocument::Compact) +
+                                         '\n');
                     };
-                    if (!usertools::handle(req.value(QStringLiteral("method")).toString(), p, body, [send](const usertools::Reply &r) { send(r.status, r.body); }))
+                    if (!usertools::handle(req.value(QStringLiteral("method")).toString(), p, body,
+                                           [send](const usertools::Reply &r) { send(r.status, r.body); }))
                         send(404, QJsonObject{{"error", "not found"}});
                 }
             });

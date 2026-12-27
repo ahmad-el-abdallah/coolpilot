@@ -33,14 +33,14 @@ using displayLayout::Item;
 using displayLayout::Layout;
 using displayLayout::LayoutError;
 using displays::Backend;
-using displays::DisplayError;
 using displays::Desktop;
+using displays::DisplayError;
 using Mon = QJsonObject;
 using Mons = QList<Mon>;
 
 const int MAX_SAVED = 20;
 const double MIN_SCALE = 0.5, MAX_SCALE = 5.0;
-const qint64 MAX_POSITION = 1000000;   // far beyond any screen
+const qint64 MAX_POSITION = 1000000; // far beyond any screen
 
 // COOLPILOT_DISPLAY_* replace the waits, for the tests (a real run never sets them)
 double seconds(const char *name, double fallback) {
@@ -48,12 +48,18 @@ double seconds(const char *name, double fallback) {
     const double v = qEnvironmentVariable(name).toDouble(&ok);
     return ok && v >= 0 ? v : fallback;
 }
-double confirmSeconds() { static const double v = seconds("COOLPILOT_DISPLAY_CONFIRM_SECONDS", 15); return v; }
-double settleSeconds() { static const double v = seconds("COOLPILOT_DISPLAY_SETTLE_SECONDS", 4.0); return v; }
+double confirmSeconds() {
+    static const double v = seconds("COOLPILOT_DISPLAY_CONFIRM_SECONDS", 15);
+    return v;
+}
+double settleSeconds() {
+    static const double v = seconds("COOLPILOT_DISPLAY_SETTLE_SECONDS", 4.0);
+    return v;
+}
 
 double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-double roundTo(double v, int digits) {   // round(v, digits), the exact way
+double roundTo(double v, int digits) { // round(v, digits), the exact way
     char buf[64];
     std::snprintf(buf, sizeof buf, "%.*f", digits, v);
     return std::strtod(buf, nullptr);
@@ -87,7 +93,9 @@ QJsonObject saved() {
 
 QString setKey(const Mons &monitors) {
     QStringList parts;
-    for (const Mon &m : monitors) parts.append(py::str(m["name"]) + QLatin1Char('=') + (py::truthy(m["description"]) ? py::str(m["description"]) : QString()));
+    for (const Mon &m : monitors)
+        parts.append(py::str(m["name"]) + QLatin1Char('=') +
+                     (py::truthy(m["description"]) ? py::str(m["description"]) : QString()));
     std::sort(parts.begin(), parts.end());
     return parts.join(QLatin1Char('|'));
 }
@@ -123,7 +131,8 @@ QJsonObject scalesBySize(const QStringList &modes) {
 QString labelOf(const Mon &m) {
     if (displayLayout::isInternal(m["name"].toString())) return QStringLiteral("Laptop screen");
     QStringList parts;
-    for (const QString &p : {trimmedPart(m["make"]), trimmedPart(m["model"])}) if (!p.isEmpty()) parts.append(p);
+    for (const QString &p : {trimmedPart(m["make"]), trimmedPart(m["model"])})
+        if (!p.isEmpty()) parts.append(p);
     if (!parts.isEmpty()) return parts.join(QLatin1Char(' '));
     const QString description = py::truthy(m["description"]) ? py::str(m["description"]) : QString();
     return description.isEmpty() ? m["name"].toString() : description;
@@ -136,7 +145,10 @@ QStringList modesOf(const Mon &m) {
         if (x.isString() && modeOk(x.toString())) modes.append(x.toString());
     if (modes.isEmpty() && py::truthy(m["width"])) {
         const double rate = py::truthy(m["refresh_rate"]) ? m["refresh_rate"].toDouble() : 60.0;
-        modes.append(QStringLiteral("%1x%2@%3Hz").arg(m["width"].toInteger()).arg(m["height"].toInteger()).arg(displays::fixed2(rate)));
+        modes.append(QStringLiteral("%1x%2@%3Hz")
+                         .arg(m["width"].toInteger())
+                         .arg(m["height"].toInteger())
+                         .arg(displays::fixed2(rate)));
     }
     return modes;
 }
@@ -152,9 +164,13 @@ void complete(Mon &m) {
     std::optional<double> rate;
     if (m["refresh_rate"].isDouble()) rate = m["refresh_rate"].toDouble();
     std::optional<QString> mode;
-    if (m["width"].isDouble()) mode = displayLayout::closestMode(modes, static_cast<int>(m["width"].toInteger()), static_cast<int>(m["height"].toInteger()), rate);
-    if (mode) m["mode"] = *mode;
-    else m["mode"] = modes.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(modes.first());
+    if (m["width"].isDouble())
+        mode = displayLayout::closestMode(modes, static_cast<int>(m["width"].toInteger()),
+                                          static_cast<int>(m["height"].toInteger()), rate);
+    if (mode)
+        m["mode"] = *mode;
+    else
+        m["mode"] = modes.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(modes.first());
     if (!m.contains(QStringLiteral("scales"))) m["scales"] = scalesBySize(modes);
 }
 
@@ -174,13 +190,16 @@ void markMain(Mons &monitors) {
     QList<int> showing;
     for (int i = 0; i < monitors.size(); ++i)
         if (!py::truthy(monitors[i]["disabled"]) && !py::truthy(monitors[i]["mirror_of"])) showing.append(i);
-    const bool anyPrimary = std::any_of(showing.begin(), showing.end(), [&](int i) { return py::truthy(monitors[i]["primary"]); });
+    const bool anyPrimary =
+        std::any_of(showing.begin(), showing.end(), [&](int i) { return py::truthy(monitors[i]["primary"]); });
     if (!showing.isEmpty() && !anyPrimary) {
         const auto main = chosenMain();
-        const auto at = std::find_if(showing.begin(), showing.end(), [&](int i) { return main && monitors[i]["name"].toString() == *main; });
+        const auto at = std::find_if(showing.begin(), showing.end(),
+                                     [&](int i) { return main && monitors[i]["name"].toString() == *main; });
         monitors[at != showing.end() ? *at : showing.first()]["primary"] = true;
     }
-    for (int i = 0; i < monitors.size(); ++i) monitors[i]["primary"] = py::truthy(monitors[i]["primary"]) && showing.contains(i);
+    for (int i = 0; i < monitors.size(); ++i)
+        monitors[i]["primary"] = py::truthy(monitors[i]["primary"]) && showing.contains(i);
 }
 
 Mons readMonitors(const Backend &backend, const Desktop &s) {
@@ -188,8 +207,9 @@ Mons readMonitors(const Backend &backend, const Desktop &s) {
     for (const Mon &m : backend.read(s))
         if (nameOk(py::str(m["name"]))) monitors.append(m);
     std::stable_sort(monitors.begin(), monitors.end(), [](const Mon &a, const Mon &b) {
-        const bool ia = displayLayout::isInternal(a["name"].toString()), ib = displayLayout::isInternal(b["name"].toString());
-        if (ia != ib) return ia;   // the laptop's own screen first
+        const bool ia = displayLayout::isInternal(a["name"].toString()),
+                   ib = displayLayout::isInternal(b["name"].toString());
+        if (ia != ib) return ia; // the laptop's own screen first
         return a["name"].toString() < b["name"].toString();
     });
     int number = 0;
@@ -203,7 +223,8 @@ Mons readMonitors(const Backend &backend, const Desktop &s) {
 
 bool isScaled(const Backend &backend, const Mons &monitors) {
     if (monitors.isEmpty()) return true;
-    return monitors.first().contains(QStringLiteral("scaled")) ? py::truthy(monitors.first()["scaled"]) : backend.traits.scaled;
+    return monitors.first().contains(QStringLiteral("scaled")) ? py::truthy(monitors.first()["scaled"])
+                                                               : backend.traits.scaled;
 }
 
 QString modeOf(const QJsonValue &v) { return v.isString() ? v.toString() : QString(); }
@@ -229,19 +250,27 @@ Layout layoutOf(const Mons &monitors) {
 QJsonArray layoutJson(const Layout &layout) {
     QJsonArray out;
     for (const Item &m : layout)
-        out.append(QJsonObject{{"name", m.name}, {"enabled", m.enabled}, {"x", m.x}, {"y", m.y}, {"mode", json::nullIfEmpty(m.mode)}, {"scale", m.scale},
-                               {"transform", m.transform}, {"primary", m.primary}, {"mirror_of", json::nullIfEmpty(m.mirrorOf)}});
+        out.append(QJsonObject{{"name", m.name},
+                               {"enabled", m.enabled},
+                               {"x", m.x},
+                               {"y", m.y},
+                               {"mode", json::nullIfEmpty(m.mode)},
+                               {"scale", m.scale},
+                               {"transform", m.transform},
+                               {"primary", m.primary},
+                               {"mirror_of", json::nullIfEmpty(m.mirrorOf)}});
     return out;
 }
 
 // ---- changing it
 // A full layout from what the page sent: every field valid, whatever is missing taken from how it is now
 Layout checked(const QJsonValue &itemsValue, const Mons &monitors) {
-    if (!itemsValue.isArray() || itemsValue.toArray().isEmpty()) fail(QStringLiteral("at least one monitor is required"));
+    if (!itemsValue.isArray() || itemsValue.toArray().isEmpty())
+        fail(QStringLiteral("at least one monitor is required"));
     const QJsonArray items = itemsValue.toArray();
     for (const QJsonValue &v : items)
         if (!v.isObject()) fail(QStringLiteral("each monitor must be an object"));
-    QHash<QString, int> known;   // name -> index in monitors and layout
+    QHash<QString, int> known; // name -> index in monitors and layout
     for (int i = 0; i < monitors.size(); ++i) known.insert(monitors[i]["name"].toString(), i);
     Layout layout = layoutOf(monitors);
     bool anyPrimary = false;
@@ -251,23 +280,28 @@ Layout checked(const QJsonValue &itemsValue, const Mons &monitors) {
     for (const QJsonValue &iv : items) {
         const QJsonObject item = iv.toObject();
         const QJsonValue nameV = item.value(QStringLiteral("name"));
-        if (!nameV.isString() || !known.contains(nameV.toString())) fail(QStringLiteral("unknown monitor '%1'").arg(py::str(json::orNull(nameV))));
+        if (!nameV.isString() || !known.contains(nameV.toString()))
+            fail(QStringLiteral("unknown monitor '%1'").arg(py::str(json::orNull(nameV))));
         const QString name = nameV.toString();
         const int index = known[name];
         const Mon &knownMon = monitors[index];
         Item &m = layout[index];
-        const QJsonValue mirrorV = item.contains(QStringLiteral("mirror_of")) ? item["mirror_of"] : json::nullIfEmpty(m.mirrorOf);
+        const QJsonValue mirrorV =
+            item.contains(QStringLiteral("mirror_of")) ? item["mirror_of"] : json::nullIfEmpty(m.mirrorOf);
         QString mirror;
         if (py::truthy(mirrorV)) {
             mirror = py::str(mirrorV);
-            if (!mirrorV.isString() || !known.contains(mirror) || mirror == name) fail(QStringLiteral("unknown monitor to mirror '%1'").arg(py::str(mirrorV)));
+            if (!mirrorV.isString() || !known.contains(mirror) || mirror == name)
+                fail(QStringLiteral("unknown monitor to mirror '%1'").arg(py::str(mirrorV)));
         }
         m.mirrorOf = mirror;
-        m.enabled = item.contains(QStringLiteral("enabled")) ? py::truthy(item["enabled"]) : (m.enabled || !mirror.isEmpty());
+        m.enabled =
+            item.contains(QStringLiteral("enabled")) ? py::truthy(item["enabled"]) : (m.enabled || !mirror.isEmpty());
         m.primary = item.contains(QStringLiteral("primary")) ? py::truthy(item["primary"]) : m.primary;
         if (!m.enabled) m.mirrorOf.clear();
         const QJsonValue modeV = item.value(QStringLiteral("mode"));
-        if (!(modeV.isUndefined() || modeV.isNull() || (modeV.isString() && modeV.toString() == QLatin1String("preferred")))) {
+        if (!(modeV.isUndefined() || modeV.isNull() ||
+              (modeV.isString() && modeV.toString() == QLatin1String("preferred")))) {
             try {
                 const auto asked = displayLayout::parseMode(py::str(modeV));
                 QStringList offered;
@@ -294,11 +328,14 @@ Layout checked(const QJsonValue &itemsValue, const Mons &monitors) {
         if (!m.mode.isEmpty()) {
             const auto p = displayLayout::parseMode(m.mode);
             QList<double> offered;
-            for (const QJsonValue &v : knownMon["scales"].toObject().value(QStringLiteral("%1x%2").arg(p.width).arg(p.height)).toArray()) offered.append(v.toDouble());
+            for (const QJsonValue &v :
+                 knownMon["scales"].toObject().value(QStringLiteral("%1x%2").arg(p.width).arg(p.height)).toArray())
+                offered.append(v.toDouble());
             if (offered.isEmpty()) offered.append(1.0);
             // keep an unusual scale the user set elsewhere, as long as it gives whole pixels
             std::optional<double> clean;
-            if (!offered.contains(scale) && scale == knownMon["scale"].toDouble(1.0)) clean = displayLayout::cleanScale(p.width, p.height, scale);
+            if (!offered.contains(scale) && scale == knownMon["scale"].toDouble(1.0))
+                clean = displayLayout::cleanScale(p.width, p.height, scale);
             if (clean && *clean != 0) {
                 m.scale = *clean;
             } else {
@@ -310,20 +347,22 @@ Layout checked(const QJsonValue &itemsValue, const Mons &monitors) {
         }
         const QJsonValue t = item.contains(QStringLiteral("transform")) ? item["transform"] : QJsonValue(m.transform);
         qint64 transform = 0;
-        if (!py::wholeNumber(t, &transform) || transform < 0 || transform > 3) fail(QStringLiteral("invalid transform for %1").arg(name));
+        if (!py::wholeNumber(t, &transform) || transform < 0 || transform > 3)
+            fail(QStringLiteral("invalid transform for %1").arg(name));
         m.transform = static_cast<int>(transform);
     }
     return layout;
 }
 
 struct How {
-    int kind = 0;   // 0 off, 1 copy, 2 shows
+    int kind = 0; // 0 off, 1 copy, 2 shows
     QString copyOf;
     int w = 0, h = 0, transform = 0;
     double rate = 0, scale = 0;
     int x = 0, y = 0;
     bool operator==(const How &o) const {
-        return kind == o.kind && copyOf == o.copyOf && w == o.w && h == o.h && transform == o.transform && rate == o.rate && scale == o.scale && x == o.x && y == o.y;
+        return kind == o.kind && copyOf == o.copyOf && w == o.w && h == o.h && transform == o.transform &&
+               rate == o.rate && scale == o.scale && x == o.x && y == o.y;
     }
 };
 
@@ -398,7 +437,8 @@ bool isExtended(const Layout &layout) {
 void remember(const Layout &layout, const Mons &monitors, const Layout &before) {
     const QJsonObject current = saved();
     const QString key = setKey(monitors);
-    // a JSON object keeps its keys sorted, not in the order they were saved: which old ones go is by name, but never the new one
+    // a JSON object keeps its keys sorted, not in the order they were saved: which old ones go is by name, but never
+    // the new one
     const auto withThis = [&](const QString &name, const QJsonValue &value) {
         QJsonObject kept = current[name].toObject();
         if (!value.isNull()) kept.remove(key);
@@ -409,15 +449,19 @@ void remember(const Layout &layout, const Mons &monitors, const Layout &before) 
         return kept;
     };
     QJsonValue extended = QJsonValue::Null;
-    if (isExtended(layout)) extended = layoutJson(layout);
-    else if (isExtended(before)) extended = layoutJson(before);
+    if (isExtended(layout))
+        extended = layoutJson(layout);
+    else if (isExtended(before))
+        extended = layoutJson(before);
     QJsonValue main = QJsonValue::Null;
     for (const Item &m : layout)
         if (m.primary) {
             main = m.name;
             break;
         }
-    config::update({{"displays", QJsonObject{{"main", main}, {"layouts", withThis(QStringLiteral("layouts"), layoutJson(layout))}, {"extended", withThis(QStringLiteral("extended"), extended)}}}});
+    config::update({{"displays", QJsonObject{{"main", main},
+                                             {"layouts", withThis(QStringLiteral("layouts"), layoutJson(layout))},
+                                             {"extended", withThis(QStringLiteral("extended"), extended)}}}});
 }
 
 void forgetPending() {
@@ -442,11 +486,11 @@ void timeIsUp() {
 }
 
 // Apply make(monitors) -> layout. With `confirm`, it's undone again unless keep() is called in time.
-template <typename Make>
-QJsonObject change(Make make, bool confirm) {
+template <typename Make> QJsonObject change(Make make, bool confirm) {
     const Found f = found();
     const Mons monitors = readMonitors(*f.backend, f.desktop);
-    if (monitors.isEmpty()) fail(QStringLiteral("%1 didn't say which displays are connected").arg(f.backend->traits.label));
+    if (monitors.isEmpty())
+        fail(QStringLiteral("%1 didn't say which displays are connected").arg(f.backend->traits.label));
     const Layout before = layoutOf(monitors);
     Layout layout;
     try {
@@ -454,18 +498,21 @@ QJsonObject change(Make make, bool confirm) {
     } catch (const LayoutError &e) {
         fail(e.message);
     }
-    const Layout undo = g_pending ? g_pending->undo : before;   // a second change within the 15 s: back to the last kept one
+    const Layout undo =
+        g_pending ? g_pending->undo : before; // a second change within the 15 s: back to the last kept one
     forgetPending();
     Layout applied;
     try {
         applied = applyLayout(*f.backend, f.desktop, layout, monitors);
     } catch (const Failure &) {
-        if (!same(layoutOf(readMonitors(*f.backend, f.desktop)), before)) applyLayout(*f.backend, f.desktop, before, monitors);   // refused halfway through
+        if (!same(layoutOf(readMonitors(*f.backend, f.desktop)), before))
+            applyLayout(*f.backend, f.desktop, before, monitors); // refused halfway through
         throw;
     }
     if (!tookEffect(*f.backend, f.desktop, applied)) {
         applyLayout(*f.backend, f.desktop, before, monitors);
-        fail(QStringLiteral("%1 didn't switch to that, so the previous setup was put back").arg(f.backend->traits.label));
+        fail(QStringLiteral("%1 didn't switch to that, so the previous setup was put back")
+                 .arg(f.backend->traits.label));
     }
     if (confirm && !f.backend->traits.confirms) {
         auto *timer = new QTimer(QCoreApplication::instance());
@@ -516,8 +563,7 @@ Layout besideMain(const Layout &layout) {
 }
 
 // Runs what throws LayoutError for the callers that don't expect it : here it is a refusal
-template <typename F>
-auto guarded(F f) -> decltype(f()) {
+template <typename F> auto guarded(F f) -> decltype(f()) {
     try {
         return f();
     } catch (const LayoutError &e) {
@@ -530,21 +576,26 @@ QStringList connected() {
     QStringList plugged;
     for (const QString &rel : sysfs::glob(QStringLiteral("sys/class/drm/card*-*/status"))) {
         QFile f(sysfs::abs(rel));
-        if (f.open(QIODevice::ReadOnly) && QString::fromUtf8(f.readAll()).trimmed() == QLatin1String("connected")) plugged.append(rel);
+        if (f.open(QIODevice::ReadOnly) && QString::fromUtf8(f.readAll()).trimmed() == QLatin1String("connected"))
+            plugged.append(rel);
     }
     QStringList desktops;
     for (const auto &s : session::sessions()) {
-        QStringList hypr = QDir(s.second + QStringLiteral("/hypr")).entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
+        QStringList hypr = QDir(s.second + QStringLiteral("/hypr"))
+                               .entryList(QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
         for (const QString &n : hypr) desktops.append(s.second + QStringLiteral("/hypr/") + n);
-        QStringList sway = QDir(s.second).entryList({QStringLiteral("sway-ipc.*.sock")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
+        QStringList sway = QDir(s.second).entryList({QStringLiteral("sway-ipc.*.sock")},
+                                                    QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
         for (const QString &n : sway) desktops.append(s.second + QLatin1Char('/') + n);
     }
-    QStringList x11 = QDir(QStringLiteral("/tmp/.X11-unix")).entryList({QStringLiteral("X*")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
+    QStringList x11 =
+        QDir(QStringLiteral("/tmp/.X11-unix"))
+            .entryList({QStringLiteral("X*")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
     for (const QString &n : x11) desktops.append(QStringLiteral("/tmp/.X11-unix/") + n);
     return QStringList{plugged.join(QLatin1Char('\n')), QStringLiteral("--"), desktops.join(QLatin1Char('\n'))};
 }
 
-}  // namespace
+} // namespace
 
 QJsonObject describe() {
     const auto f = displays::find();
@@ -554,7 +605,11 @@ QJsonObject describe() {
     for (const Mon &m : monitors) list.append(m);
     QJsonValue confirm = QJsonValue::Null;
     if (g_pending) confirm = static_cast<qint64>(std::max(0.0, std::nearbyint(g_pending->deadline - now())));
-    return {{"available", true}, {"desktop", f->backend->traits.label}, {"scaled", isScaled(*f->backend, monitors)}, {"monitors", list}, {"confirm_seconds", confirm}};
+    return {{"available", true},
+            {"desktop", f->backend->traits.label},
+            {"scaled", isScaled(*f->backend, monitors)},
+            {"monitors", list},
+            {"confirm_seconds", confirm}};
 }
 
 QJsonObject arrange(const QJsonValue &layout, bool confirm) {
@@ -563,30 +618,37 @@ QJsonObject arrange(const QJsonValue &layout, bool confirm) {
 
 QJsonObject project(const QString &mode, const QJsonValue &name, bool confirm) {
     return guarded([&] {
-        return change([&](const Mons &monitors) -> Layout {
-            std::optional<QString> target;
-            if (!(name.isUndefined() || name.isNull())) target = py::str(name);
-            if (mode == QLatin1String("extend") && !isExtended(layoutOf(monitors))) {
-                const QJsonValue before = saved()["extended"].toObject().value(setKey(monitors));
-                try {
-                    if (py::truthy(before)) return checked(before, monitors);   // where the screens were before duplicating or switching one off
-                } catch (const Failure &) {
-                    // from another version, or a mode the monitor no longer has
-                }
-                return displayLayout::project(besideMain(layoutOf(monitors)), mode);
-            }
-            if (name.isString() && (name.toString() == QLatin1String("internal") || name.toString() == QLatin1String("external"))) {
-                const bool wantInternal = name.toString() == QLatin1String("internal");
-                target.reset();
-                for (const Mon &m : monitors)
-                    if (m["internal"].toBool() == wantInternal) {
-                        target = m["name"].toString();
-                        break;
+        return change(
+            [&](const Mons &monitors) -> Layout {
+                std::optional<QString> target;
+                if (!(name.isUndefined() || name.isNull())) target = py::str(name);
+                if (mode == QLatin1String("extend") && !isExtended(layoutOf(monitors))) {
+                    const QJsonValue before = saved()["extended"].toObject().value(setKey(monitors));
+                    try {
+                        if (py::truthy(before))
+                            return checked(before,
+                                           monitors); // where the screens were before duplicating or switching one off
+                    } catch (const Failure &) {
+                        // from another version, or a mode the monitor no longer has
                     }
-                if (!target) fail(wantInternal ? QStringLiteral("there is no laptop screen") : QStringLiteral("no external display is connected"));
-            }
-            return displayLayout::project(layoutOf(monitors), mode, target);
-        }, confirm);
+                    return displayLayout::project(besideMain(layoutOf(monitors)), mode);
+                }
+                if (name.isString() &&
+                    (name.toString() == QLatin1String("internal") || name.toString() == QLatin1String("external"))) {
+                    const bool wantInternal = name.toString() == QLatin1String("internal");
+                    target.reset();
+                    for (const Mon &m : monitors)
+                        if (m["internal"].toBool() == wantInternal) {
+                            target = m["name"].toString();
+                            break;
+                        }
+                    if (!target)
+                        fail(wantInternal ? QStringLiteral("there is no laptop screen")
+                                          : QStringLiteral("no external display is connected"));
+                }
+                return displayLayout::project(layoutOf(monitors), mode, target);
+            },
+            confirm);
     });
 }
 
@@ -602,7 +664,9 @@ QJsonObject keep() {
     });
 }
 
-QJsonObject revert() { return guarded([&] { return revertNow(); }); }
+QJsonObject revert() {
+    return guarded([&] { return revertNow(); });
+}
 
 // ---- plugging in and out
 bool restore(bool rescueOnly) {
@@ -620,7 +684,7 @@ bool restore(bool rescueOnly) {
             try {
                 layout = displayLayout::tidy(checked(savedLayout, monitors), isScaled(*f->backend, monitors));
             } catch (const Failure &) {
-            } catch (const LayoutError &) {   // saved by another version, or the monitor's modes changed
+            } catch (const LayoutError &) { // saved by another version, or the monitor's modes changed
             }
             if (layout && !same(*layout, current)) {
                 applyLayout(*f->backend, f->desktop, *layout, monitors);
@@ -629,7 +693,8 @@ bool restore(bool rescueOnly) {
             if (layout) return false;
         }
         if (dark) {
-            applyLayout(*f->backend, f->desktop, displayLayout::project(besideMain(current), QStringLiteral("extend")), monitors);
+            applyLayout(*f->backend, f->desktop, displayLayout::project(besideMain(current), QStringLiteral("extend")),
+                        monitors);
             return true;
         }
         return false;
@@ -640,19 +705,20 @@ void startWatcher(double everySeconds) {
     struct State {
         std::optional<QStringList> done, seen;
     };
-    static State state;   // lives as long as the program: a watcher is never stopped
+    static State state; // lives as long as the program: a watcher is never stopped
     auto *timer = new QTimer(QCoreApplication::instance());
     timer->setInterval(std::max(50, static_cast<int>(everySeconds * 1000)));
     QObject::connect(timer, &QTimer::timeout, [] {
         try {
             const QStringList nowSeen = connected();
-            if (!(state.done && *state.done == nowSeen) && state.seen && *state.seen == nowSeen) {   // the same twice: a monitor that's being plugged in has settled
+            if (!(state.done && *state.done == nowSeen) && state.seen &&
+                *state.seen == nowSeen) { // the same twice: a monitor that's being plugged in has settled
                 const bool firstLook = !state.done.has_value();
-                state.done = nowSeen;   // set first: a restore that fails is not tried again until something changes
-                restore(firstLook);      // when only the service started, leave a working setup alone
+                state.done = nowSeen; // set first: a restore that fails is not tried again until something changes
+                restore(firstLook);   // when only the service started, leave a working setup alone
             }
             state.seen = nowSeen;
-        } catch (const Failure &e) {   // a watcher must survive whatever a half-started desktop answers
+        } catch (const Failure &e) { // a watcher must survive whatever a half-started desktop answers
             std::fprintf(stderr, "displays: %s\n", qPrintable(e.message));
             state.done = state.seen;
         } catch (...) {
@@ -662,4 +728,4 @@ void startWatcher(double everySeconds) {
     timer->start();
 }
 
-}  // namespace monitors
+} // namespace monitors
