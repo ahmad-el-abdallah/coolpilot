@@ -127,7 +127,7 @@ def run(binary, port, *extra, env_more=None):
     env = {k: v for k, v in os.environ.items() if k not in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY", "__EGL_VENDOR_LIBRARY_FILENAMES", "__GLX_VENDOR_LIBRARY_NAME")}
     # No desktop is touched: no session bus, no compositor, and the CPU draws (a CI container has no GPU).
     env.update(DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", QT_QUICK_BACKEND="software", QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1", OMARCHY_LOOK_SCREENSHOT=shot,
-               OMARCHY_LOOK_SIZE="1280x900", OMARCHY_LOOK_DELAY_MS="2500", XDG_CONFIG_HOME=tempfile.mkdtemp(), COOLPILOT_VIBE_HOME=tempfile.mkdtemp(), COOLPILOT_OMEGA_HOME=tempfile.mkdtemp())
+               OMARCHY_LOOK_SIZE="1280x900", OMARCHY_LOOK_DELAY_MS="2500", XDG_CONFIG_HOME=tempfile.mkdtemp(), COOLPILOT_VIBE_HOME=tempfile.mkdtemp(), COOLPILOT_OMEGA_HOME=tempfile.mkdtemp(), COOLPILOT_WIPE_HELPER="/nonexistent/coolpilot-wipe", COOLPILOT_WIPE_HOME=tempfile.mkdtemp())
     env.update(env_more or {})
     where = ["--socket", port] if isinstance(port, str) else ["--port", str(port)]
     r = subprocess.run([binary, *where, *extra], env=env, capture_output=True, text=True, timeout=60)
@@ -178,7 +178,7 @@ def main(binary):
              "diagnostics": {"/api/diag", "/api/diag/logs", "/api/diag/crashes"},
              # phase 1e: the tools
              "processes": {"/api/processes"}, "vibe": set(), "omega-agent": set(),
-             "wipe": {"/api/wipe-files", "/api/wipe-files/trash", "/api/wipe-files/leftovers"},
+             "wipe": set(),
              # no stats on the first tab: they are only asked for while the Resources tab or a drawer is open
              "docker": {"/api/docker/available", "/api/docker/daemon/status", "/api/docker/containers"}}
     everything = set().union(*pages.values()) | {"/api/profiles", "/api/system", "/api/blackbox/crashes"}
@@ -196,19 +196,12 @@ def main(binary):
     ANSWERS["/api/monitors"] = real
     failed += check("a change waiting to be kept draws its sheet without warnings", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-400:])
 
-    # A list with a finished look into a disk image, and one with a wipe running: they draw their own parts without warnings.
-    real = ANSWERS["/api/wipe-files"]
-    found = {"state": "done", "path": "/x.img", "total": 2, "truncated": False, "error": "", "recoverable": 1, "partly": 0, "wiped": 1, "unreadable": 0, "unknown": 0,
-             "files": [{"name": "/Documents/a.pdf", "size": 2400000, "state": "recoverable"}, {"name": "/b.txt", "size": 9, "state": "wiped"}]}
-    ANSWERS["/api/wipe-files"] = dict(real, find=found)
-    r, shot = run(binary, port, "--page", "wipe")
-    failed += check("a finished look for deleted files draws without warnings", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-400:])
-    ANSWERS["/api/wipe-files"] = dict(real, state="wiping", job="files", scanning=0, ready=True, stopping=False,
-                                      items=[{"id": 1, "path": "/home/me/a.pdf", "verdict": "wiped", "label": "Wiped", "detail": "Overwritten in place.", "type": "file", "bytes": 5000, "files": 1}],
-                                      progress={"path": "/home/me/a.pdf", "bytesDone": 2000, "bytesTotal": 5000, "filesDone": 0, "filesTotal": 1, "speed": 1000, "elapsed": 3})
-    r, shot = run(binary, port, "--page", "wipe")
-    failed += check("a wipe in progress draws without warnings", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-400:])
-    ANSWERS["/api/wipe-files"] = real
+    # A list with a finished look into a disk image, and one with a wipe running: they draw their own parts without warnings. The window starts the
+    # wipe helper itself now, so a stand-in helper tells it what to show.
+    fake = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-wipe-helper.py")
+    for mode, name in (("find", "a finished look for deleted files draws without warnings"), ("wiping", "a wipe in progress draws without warnings")):
+        r, shot = run(binary, port, "--page", "wipe", env_more={"COOLPILOT_WIPE_HELPER": fake, "FAKE_WIPE_MODE": mode})
+        failed += check(name, r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000 and not warnings(r.stderr), r.stderr[-400:])
 
     # Docker that isn't running: the page offers to start it, and asks for no containers.
     real = ANSWERS["/api/docker/available"]

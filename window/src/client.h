@@ -41,6 +41,8 @@ public:
     Q_INVOKABLE QString pageUrl(const QString &id) const { return base() + QStringLiteral("/#/") + id; }
     // Opens a link in the user's browser. main.cpp takes the graphics settings it gave this window away
     // after the first frame, so the browser gets the user's own environment.
+    // A wipe is running (the window asks before it closes then)
+    Q_INVOKABLE bool wipeRunning() const;
     Q_INVOKABLE static void openInBrowser(const QString &url);
 
     // `context` ends the wait: nothing is called once it is gone.

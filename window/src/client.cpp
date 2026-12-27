@@ -187,6 +187,8 @@ void Client::call(QObject *owner, const QString &method, const QString &path, co
         get(path, owner, finish);
 }
 
+bool Client::wipeRunning() const { return usertools::wipe::busy(); }
+
 void Client::openInBrowser(const QString &url) {
     QProcess::startDetached(QStringLiteral("xdg-open"), {url});
 }

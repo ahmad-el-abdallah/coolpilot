@@ -413,12 +413,12 @@ the day-long comparison at the end of phase 2. The branch carries the work in st
 `wipe-files` (13). `/api/monitors/identify` answers an error until the window draws the numbers (3c). Nothing in the window opens its own page in a
 browser (`pageUrl` has no user); the only link out is ASUS's warranty checker.
 
-- [ ] **3a. The window talks over the socket.** `Client` has two ways: the C++ service's socket (one JSON line each way, **one connection per request**, so a
+- [x] **3a. The window talks over the socket.** `Client` has two ways: the C++ service's socket (one JSON line each way, **one connection per request**, so a
       pull or a stop never holds up a poll) and, until the switch, the Python service over HTTP. Picked by `--socket`, `--port`, `COOLPILOT_SOCKET`,
       `COOLPILOT_PORT`, else `/run/coolpilot/socket` when it is there, else HTTP on 8787, so the window keeps working on the laptop as it is now and
       uses the new service by itself after the switch. `smoke.py` runs the window on a fake socket too; `window/tests/e2e.py` runs every page against the
       **real** `coolpilotd` on the contract tests' fake machine (CI's Arch job). Pages that ask for Vibe, Omo Agent and Wipe files get a 404 from the service until 3b.
-- [ ] **3b. Vibe, Omo Agent and Wipe files move into the window** (they act as the user anyway). `Client` answers those paths in the window process, so no page changes;
+- [x] **3b. Vibe, Omo Agent and Wipe files move into the window** (they act as the user anyway). `Client` answers those paths in the window process, so no page changes;
       `backend/tests/test_vibe_app.py`, `test_omo_agent.py` and `test_wipe_files.py` are the spec. Closing the window while a wipe runs asks first.
 - [ ] **3c. What the GTK window did:** one window at a time (a per-user local server name: a second start tells the first and exits 0, which brings itself to the front through
       `hyprctl` or `swaymsg` as `cli.py` does), and the Identify numbers drawn by the window.

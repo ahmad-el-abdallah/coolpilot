@@ -189,7 +189,8 @@ class WipeService:
                 pw = pwd.getpwuid(uid)
             except KeyError as e:
                 raise WipeError("The desktop user can't be looked up") from e
-            env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": pw.pw_dir, "LANG": "C.UTF-8",
+            home = os.environ.get("COOLPILOT_WIPE_HOME") or pw.pw_dir   # the variable is for the contract tests: a home of their own
+            env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": home, "LANG": "C.UTF-8",
                    "XDG_RUNTIME_DIR": who[1]}
             # Only for tests, which name the drives to look in so that they never read the real ones.
             if "COOLPILOT_WIPE_TRASH_TOPS" in os.environ:
@@ -198,7 +199,7 @@ class WipeService:
             try:
                 proc = subprocess.Popen([helper, "worker"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, text=True, bufsize=1, env=env,
-                                        cwd=pw.pw_dir, start_new_session=True, **as_user)
+                                        cwd=home, start_new_session=True, **as_user)
             except OSError as e:
                 raise WipeError(f"The wipe helper can't start: {e.strerror or e}") from e
             self._proc, self._user = proc, pw.pw_name

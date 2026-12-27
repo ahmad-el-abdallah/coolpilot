@@ -55,6 +55,8 @@ namespace omo {
 bool handle(const QString &method, const QStringList &seg, const QJsonValue &body, const Done &done);
 }
 namespace wipe {
+// Is a wipe running right now? (Closing the window then asks first.)
+bool busy();
 bool handle(const QString &method, const QStringList &seg, const QString &query, const QJsonValue &body, const Done &done);
 }
 

@@ -118,5 +118,30 @@ ApplicationWindow {
     }
 
     Toasts { id: toasts }
+
+    // Closing the window while a wipe runs asks first: a wipe that is stopped at the next safe place leaves nothing half done
+    property bool closeWhenIdle: false
+    onClosing: close => {
+        if (!closeWhenIdle && client.wipeRunning()) {
+            close.accepted = false
+            closeSheet.open()
+        }
+    }
+    Confirm {
+        id: closeSheet
+        title: "A wipe is running"
+        okText: "Stop it and close"; danger: true
+        body: "Closing now stops the wipe at the next safe place and deletes its temporary files. What it has not reached stays as it was."
+        onAccepted: {
+            client.call(window, "POST", "/wipe-files/stop", {}, () => {})
+            window.closeWhenIdle = true
+            closeWatch.start()
+        }
+    }
+    Timer {
+        id: closeWatch
+        interval: 300; repeat: true
+        onTriggered: if (!client.wipeRunning()) { stop(); window.close() }
+    }
     SearchPalette { id: search }
 }

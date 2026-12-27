@@ -63,3 +63,4 @@ test_docker_registry_login.py
 test_cli_command.py
 test_vibe_app.py
 test_omo_agent.py
+test_wipe_files.py
