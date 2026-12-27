@@ -1,0 +1,25 @@
+{
+ "ac": "bool",
+ "battery": "number",
+ "charge_limit": "number",
+ "cpu_mhz": "number",
+ "cpu_temp": "number",
+ "device": "string",
+ "fan_mode": "string",
+ "fans": {
+  "list of": [
+   "number"
+  ]
+ },
+ "full_once": "bool",
+ "gpu_state": null,
+ "gpu_temp": null,
+ "new_crash": "bool",
+ "profile": "string",
+ "profiles": {
+  "list of": [
+   "string"
+  ]
+ },
+ "stability": "bool"
+}

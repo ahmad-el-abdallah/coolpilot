@@ -1,0 +1,43 @@
+{
+ "battery": {
+  "ac": "bool",
+  "health": null,
+  "percent": "number",
+  "status": null,
+  "volts": "number",
+  "watts": "number"
+ },
+ "cpu": {
+  "cores": "number",
+  "load": {
+   "list of": [
+    "number"
+   ]
+  },
+  "mhz": "number",
+  "mhz_max": "number",
+  "temp": "number",
+  "usage": null
+ },
+ "fans": {
+  "list of": [
+   "number"
+  ]
+ },
+ "gpu": {
+  "present": "bool",
+  "state": null
+ },
+ "profile": "string",
+ "ram": {
+  "temps": {
+   "list of": []
+  },
+  "total_gb": "number",
+  "used_gb": "number"
+ },
+ "ssd": {
+  "temp": null
+ },
+ "time": "number"
+}

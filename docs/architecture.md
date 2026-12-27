@@ -2,66 +2,92 @@
 
 ## Overview
 
-CoolPilot is a local web control panel for Linux laptops with a Flask backend and React frontend.
+CoolPilot is a local control panel for Linux laptops, written in C++20 and Qt 6. It is **two programs that talk over a Unix
+socket**, plus three small helpers. There is no web server, no browser page and no Python.
+
+```
+coolpilot-window   the window, as the user      Qt Quick (Controls Basic, Svg), Network, DBus
+coolpilot-cli      `coolpilot status|mode|…`    Qt Core only; `coolpilot` with no argument opens the window
+coolpilot-bar      `coolpilot bar` for bars     Qt Core only, plain AF_UNIX, no event loop (4–5 ms per run)
+   │  /run/coolpilot/socket, one JSON line each way
+   ▼
+coolpilotd         the service, as root         Qt Core + Network + SQLite. No GUI libraries
+   │
+   └─ sysfs · hwmon · nvidia-smi · the user's session (Hyprland, Sway, GNOME, KDE, X11) · the Docker Engine socket
+
+coolpilot-wipe     Wipe files helper, as the user (never root)
+```
+
+Everything is installed by `install.sh` into `/opt/coolpilot/libexec/` (one folder: the command finds the window beside itself, and
+the window finds the wipe helper there). `/usr/local/bin/coolpilot` is a small `sh` wrapper (`bar` goes to `coolpilot-bar`, the
+rest to `coolpilot-cli`).
+
+## Why two programs
+
+The service has to write to the hardware as root, record the black box and re-apply settings while no window is open. A window as
+root is unsafe, and a window that never closes isn't light. So: a small root **service** without any interface, and a **window**
+that runs as the user and is gone when closed. Set up Vibe, Omo Agent and Wipe files act as the desktop user anyway, so the window
+does them itself (`window/src/tools/`, library `usertools`); the service doesn't serve them.
+
+## The socket protocol
+
+One connection per request (a pull or a stop that takes a minute never holds up a poll). A request is one JSON line
+`{"method", "path", "body"}` (`"text"` instead of `"body"` for a body that isn't JSON); the answer is `{"status", "body"}`. The paths
+are the old API paths (`/api/sensors`, `/api/settings`, …) and are never renamed (Omo Agent stays `/api/omega-agent`). Who may
+talk is decided by the peer's user id (`SO_PEERCRED`): root and the account CoolPilot was installed for (`COOLPILOT_USER`).
 
 ## Layers
 
-### Backend (Flask + Waitress)
-- Runs as **root** for sysfs write access
-- Serves prebuilt React UI from `frontend/dist/`
-- Waitress server with 4 threads on 127.0.0.1:8787
-- Token-based authentication on all `/api` endpoints
-- `app.py` only puts the app together. The URLs live in `routes/`, one Flask blueprint per area; each route reads the
-  request, calls a function in `hw/`, `desktop/`, `tuning/`, `monitoring/` or `docker_engine/`, and answers in JSON
+### Service (`service/`, `coolpilotd`)
+- Runs as **root** for sysfs write access; `RuntimeDirectory=coolpilot` (systemd) or `checkpath` (OpenRC) makes `/run/coolpilot`
+- `main.cpp` reads the environment, opens the socket, handles SIGTERM, starts the recorder, the charge-limit watcher, the alert
+  watcher and the display watcher. `coolpilotd --apply [--reapply]` is what the boot and resume units run: it puts the saved choices
+  back and exits without opening the socket (exit 1 = something was skipped, which is expected on battery)
+- `server.*` is the socket and the caller check, `api.*` the calls; the work is in the other files (see `development.md`)
+- Files on disk keep their format: `config.json`, `profiles.json`, `stability.json`, `blackbox.db`
 
-### Frontend (React 19 + TypeScript + Vite)
-- No CSS framework — single `styles.css`
-- No router library — manual hash-based page switching in `app/App.tsx`; the pages are listed in `app/pages.tsx`
-- No state management library — plain React hooks + direct API calls
-- Prebuilt `dist/` committed to repo (install needs no Node)
-
-### Window (GTK 3 + WebKitGTK)
-- `app_window.py` shows the same UI in a native window; the page still works in any browser
-- Runs as the **desktop user**, started by `coolpilot` / `coolpilot open` and the launcher entry
-- Runs on the **system** Python (`/usr/bin/python3 -I`), because PyGObject comes from distro packages, not the venv. So it
-  imports nothing from the rest of the app
-- `cli.py` waits for it to print `ready`; if it exits with an error first, `cli.py` opens a browser instead
-- Why WebKitGTK: it is a system package on every supported distro, while Electron and Qt WebEngine each bring Chromium, and
-  a native UI would mean maintaining all 21 pages twice. GTK 3 rather than 4 because every supported distro has that build
+### Window (`window/`, `coolpilot-window`)
+- Qt Quick, all 21 pages, `Ctrl+K` search, follows the Omarchy theme and language; runs as the **desktop user**
+- `client.*` asks the service (and answers Vibe, Omo Agent and Wipe files itself); `poller.*` asks one address again and again
+  for a page, and only while the window can be seen
+- One window at a time (`instance.*`): a second start tells the first, which comes to the front
+- The numbers of "Identify" (Displays page) are drawn by the window (`IdentifySigns.qml`)
+- Rules: no private Qt API, no endless animation, sparklines are `Shape` paths and not `Canvas`, every timer is tied to the window
+  being visible
 
 ### Init Systems (Dual Support)
 - **systemd**: 3 units + 1 udev rules file
 - **OpenRC**: 3 init scripts + 1 udev rules file + elogind sleep hook
 - Installer auto-detects and installs the right one
 
-### Backend folders
+## What it costs (measured on the FA507NVR, 2026-12-26; CPU in percent of one core)
 
-| Folder | What belongs there |
-|---|---|
-| `routes/` | `/api` URLs only: read the request, call one of the folders below, answer in JSON |
-| `hw/` | The hardware, through sysfs, hwmon and `nvidia-smi`. `hw/sysfs.py` is the security boundary: the whitelist of settings |
-| `desktop/` | Settings owned by the logged-in user's session: monitors, workspaces, pointer speed, night light, which GPU draws the desktop |
-| `tuning/` | How the laptop is set up: profiles, Stability mode, fan mode, charge limit, backup, and the saved config (`config_store.py`) |
-| `monitoring/` | What the laptop is doing and has done: black box, alerts, processes, crash tests, repair report |
-| `docker_engine/` | Docker, through its Python SDK or else the `docker` command (`connection.py` decides) |
+| Part | Python + WebKitGTK | C++ and Qt |
+|---|---|---|
+| `coolpilot bar` every 5 s | 1.2% (62 ms CPU a run) | 0.08–0.10% (4–5 ms a run) |
+| Window memory | 230 MB (PSS, 3 processes) | 86–95 MB after a tour of all 21 pages (70 MB with only the Dashboard) |
+| Window CPU on the Dashboard | 2% | 0.3%, and 0 while hidden |
+| Installed size | 27 MB plus WebKitGTK (137 MB) | a few MB plus Qt |
 
-`omo_agent.py`, `vibe_app.py` and `wipe_files.py` are single-file features, so they sit next to `app.py`.
-`docs/development.md` lists every file.
+The service's own CPU and memory in C++ (the old numbers were 0.9% and 54 MB) have not been measured on the laptop: 58% of what the
+service uses is time inside the kernel (reading sensors, writing the black box), which C++ doesn't make faster.
 
-### Frontend folders
+## Decisions
 
-| Folder | What belongs there |
-|---|---|
-| `app/` | The shell around every page: page list, sidebar, search |
-| `features/<area>/` | The pages of one area and everything only they use |
-| `shared/` | What several features use: `api/` (client and types), `hooks.ts`, `format.ts`, `components/` |
-
----
+- **The browser version is gone** (decided 2026-12-26). No web server, no `http://127.0.0.1:8787`, no `coolpilot open --browser`.
+- **The look is Vibe's**, following the Omarchy theme.
+- **Only the account CoolPilot was installed for (and root) may control it.** This laptop has just one personal account.
+- **SQLite stays for the history only.** Settings are JSON files. The black box writes a row every 2 seconds and must survive a freeze in
+  the middle of a write; as JSON the whole file would be rewritten each time.
+- **Hardware writes only through the whitelist**, checked against the firmware's live limits.
+- **Phase 4 skipped the day-long comparison and the two weeks of daily use** (2026-12-27, the user's call). The C++ service had not
+  run as root on the laptop before the switch. The way back: the git tag `python-last` is the last Python version, and
+  `ci/downgrade-test.sh` shows that installing it over the new version keeps the settings, the token and the history.
 
 ## Key Design Patterns
 
 ### 1. Whitelisted Sysfs Writes (Security Boundary)
-Only explicitly defined settings in `hw/sysfs.py::SETTINGS` can be written. Each write validates against live firmware min/max.
+Only explicitly defined settings in `service/src/settings.cpp` (written through `sysfs.cpp`) can be written. Each write validates against live firmware min/max.
 
 ### 2. Firmware Reload on Mode Change
 When `platform_profile` changes, ASUS firmware reloads its own fan curves and power limits. The `coolpilot-resume` service fires on every `SUBSYSTEM=="platform-profile"` udev event to re-apply. Kernel only emits when value actually changes → no loop.
@@ -73,19 +99,14 @@ Four modes: `default` (factory), `stability` (anti-freeze curve), `performance` 
 `kbd_rgb_mode` sysfs node is 0600 (-w-------), can't be read back. CoolPilot remembers last value set and replays at boot/resume via `enforce()`.
 
 ### 5. Desktop Session Access from Root
-Backend runs as root but needs user's D-Bus/compositor socket:
-```python
-# desktop/session.py → run_as_user(uid, rundir, cmd, env={XDG_RUNTIME_DIR, DBUS_SESSION_BUS_ADDRESS})
-```
-Used by: `monitoring/alerts.py`, `wipe_files.py`, and every module in `desktop/` (the Hyprland ones through `desktop/hyprland.py`)
+The service runs as root but needs the user's D-Bus/compositor socket: `service/src/session.cpp` starts the desktop's own programs (`hyprctl`, `swaymsg`, `gdbus`, `kscreen-doctor`, `xrandr`, `notify-send`…) as the logged-in user with that user's `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`. Used by alert delivery and everything in `monitors.cpp`, `pointer.cpp`, `nightlight.cpp` and the workspaces calls.
 
 ### 6. Crash Detection Without journald (OpenRC)
-`monitoring/blackbox.py` records `shutdowns` table via SIGTERM handler (every init system sends SIGTERM on real shutdown). Boot with no clean-shutdown marker = crash. `crash_diagnostics.crash_history()` falls back to this when no `journalctl`.
+`service/src/blackbox.cpp` records the `shutdowns` table from a SIGTERM handler (every init system sends SIGTERM on real shutdown). Boot with no clean-shutdown marker = crash. `crashdiag.cpp` falls back to this when there is no `journalctl`.
 
 ### 7. Changes to the Displays Undo Themselves
-`desktop/monitors.py` holds the timer for "Keep these display settings?", not the page: the page may be on the screen that went
+`service/src/monitors.cpp` holds the timer for "Keep these display settings?", not the page: the page may be on the screen that went
 dark. A watcher thread in the service looks every 3 s at `/sys/class/drm/*/status` and the desktops' sockets (small files, no
 programs started) and puts back the arrangement remembered for that set of monitors.
 
-`desktop/display_layout.py` is pure arithmetic on plain dicts. Each module in `desktop/display_backends/` only has `read()`,
-`apply()` and `TRAITS`, so a new desktop is one new file and one line in `find()`.
+`displaylayout.cpp` is pure arithmetic on plain values (tested against `service/tests/golden/layout.json`). Each desktop backend (`hyprlanddisplays.cpp`, `swaydisplays.cpp`, `kdedisplays.cpp`, `x11displays.cpp`, `gnomedisplays.cpp`) only has `read()`, `apply()` and its traits, so a new desktop is one new file and one line in `displaybackends.cpp`.

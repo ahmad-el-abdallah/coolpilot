@@ -1,0 +1,1 @@
+[{"id": "n1", "name": "bridge", "driver": "bridge", "scope": "local", "containers": []}, {"id": "n2", "name": "shop_default", "driver": "bridge", "scope": "local", "containers": ["a1b2c3d4e5f6", "b2c3d4e5f6a1"]}]

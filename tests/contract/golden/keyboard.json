@@ -1,0 +1,10 @@
+{
+ "available": "bool",
+ "mode": "string",
+ "rgb": {
+  "list of": [
+   "number"
+  ]
+ },
+ "speed": "number"
+}

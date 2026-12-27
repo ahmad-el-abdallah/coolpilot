@@ -11,7 +11,7 @@ start() {
 	ebegin "Re-applying CoolPilot's profile"
 	sleep 2
 	local rc
-	COOLPILOT_USER="@USER@" PYTHONPATH=/opt/coolpilot/backend /opt/coolpilot/venv/bin/python -m coolpilot.apply_boot --reapply
+	COOLPILOT_USER="@USER@" /opt/coolpilot/libexec/coolpilotd --apply --reapply
 	rc=$?
 	[ "$rc" -le 1 ] && rc=0
 	eend "$rc"

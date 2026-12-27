@@ -1,0 +1,1 @@
+[{"id": "sha256:aa11bb22cc33", "repo_tags": ["nginx:alpine"], "size_mb": 48.2, "created": "2026-12-01"}, {"id": "sha256:bb22cc33dd44", "repo_tags": ["postgres:16"], "size_mb": 430.0, "created": "2026-11-20"}]

@@ -1,0 +1,14 @@
+{
+ "processes": {
+  "list of": []
+ },
+ "swap": {
+  "free_gb": "number",
+  "free_kb": "number",
+  "pct_used": "number",
+  "total_gb": "number",
+  "total_kb": "number",
+  "used_gb": "number",
+  "used_kb": "number"
+ }
+}

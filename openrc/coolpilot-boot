@@ -14,7 +14,7 @@ start() {
 	ebegin "Applying CoolPilot's boot profile"
 	sleep 3
 	local rc
-	COOLPILOT_USER="@USER@" PYTHONPATH=/opt/coolpilot/backend /opt/coolpilot/venv/bin/python -m coolpilot.apply_boot
+	COOLPILOT_USER="@USER@" /opt/coolpilot/libexec/coolpilotd --apply
 	rc=$?
 	# exit 1 = some setting was skipped (e.g. firmware-locked on battery) - expected, not a failure
 	[ "$rc" -le 1 ] && rc=0

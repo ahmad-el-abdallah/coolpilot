@@ -1,0 +1,11 @@
+{
+ "crashes_kept": "number",
+ "db_bytes": "number",
+ "enabled": "bool",
+ "error": null,
+ "interval": "number",
+ "last": null,
+ "oldest": null,
+ "running": "bool",
+ "samples": "number"
+}

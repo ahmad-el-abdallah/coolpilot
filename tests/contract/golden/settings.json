@@ -1,0 +1,269 @@
+{
+ "by key": {
+  "charge_limit": {
+   "available": "bool",
+   "default": "number",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "max": "number",
+   "min": "number",
+   "unit": "string",
+   "value": "number"
+  },
+  "cpu_boost": {
+   "available": "bool",
+   "default": "bool",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "unit": "string",
+   "value": "bool"
+  },
+  "cpu_max_mhz": {
+   "available": "bool",
+   "default": "number",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "max": "number",
+   "min": "number",
+   "unit": "string",
+   "value": "number"
+  },
+  "cpu_min_mhz": {
+   "available": "bool",
+   "default": "number",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "max": "number",
+   "min": "number",
+   "unit": "string",
+   "value": "number"
+  },
+  "epp": {
+   "available": "bool",
+   "choices": {
+    "list of": [
+     "string"
+    ]
+   },
+   "default": "string",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "unit": "string",
+   "value": "string"
+  },
+  "gpu_dynamic_boost": {
+   "available": "bool",
+   "default": "number",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "max": "number",
+   "min": "number",
+   "unit": "string",
+   "value": "number"
+  },
+  "gpu_temp_target": {
+   "available": "bool",
+   "default": "number",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "max": "number",
+   "min": "number",
+   "unit": "string",
+   "value": "number"
+  },
+  "kbd_backlight": {
+   "available": "bool",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "max": "number",
+   "min": "number",
+   "unit": "string",
+   "value": "number"
+  },
+  "panel_overdrive": {
+   "available": "bool",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "unit": "string",
+   "value": "bool"
+  },
+  "platform_profile": {
+   "available": "bool",
+   "choices": {
+    "list of": [
+     "string"
+    ]
+   },
+   "default": "string",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "unit": "string",
+   "value": "string"
+  },
+  "ppt_pl1": {
+   "available": "bool",
+   "default": "number",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "max": "number",
+   "min": "number",
+   "unit": "string",
+   "value": "number"
+  },
+  "ppt_pl2": {
+   "available": "bool",
+   "default": "number",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "max": "number",
+   "min": "number",
+   "unit": "string",
+   "value": "number"
+  },
+  "ppt_pl3": {
+   "available": "bool",
+   "default": "number",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "max": "number",
+   "min": "number",
+   "unit": "string",
+   "value": "number"
+  },
+  "screen_brightness": {
+   "available": "bool",
+   "group": "string",
+   "help": "string",
+   "key": "string",
+   "keywords": {
+    "list of": [
+     "string"
+    ]
+   },
+   "kind": "string",
+   "label": "string",
+   "locked": "bool",
+   "max": "number",
+   "min": "number",
+   "unit": "string",
+   "value": null
+  }
+ }
+}

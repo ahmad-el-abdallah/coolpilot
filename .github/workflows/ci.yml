@@ -10,45 +10,6 @@ permissions:
   contents: read
 
 jobs:
-  backend:
-    name: Backend tests (Python ${{ matrix.python }})
-    # setup-python has no Python 3.9 for the newest Ubuntu image, so 3.9 runs on the older one
-    runs-on: ${{ matrix.python == '3.9' && 'ubuntu-22.04' || 'ubuntu-latest' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-          allow-prereleases: true
-      - run: pip install flask waitress pytest
-      - run: python -m pytest -q
-        working-directory: backend
-
-  frontend:
-    name: UI type-check and build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-        working-directory: frontend
-      - run: npm run lint
-        working-directory: frontend
-      - run: npm run build
-        working-directory: frontend
-      - name: The committed prebuilt UI (frontend/dist) is up to date
-        run: |
-          git diff --stat --exit-code -- frontend/dist || {
-            echo "::error::frontend/dist is out of date - run 'npm run build' in frontend/ and commit it"; exit 1; }
-
   shell:
     name: Shell scripts (shellcheck)
     runs-on: ubuntu-latest
@@ -57,16 +18,51 @@ jobs:
       - run: shellcheck -S warning install.sh uninstall.sh crashdiag/*.sh ci/*.sh
 
   wipe-helper:
-    # The C++ helpers (wipe/ for Wipe files, bar/ for the status bar; Qt 6) are optional, so it is built and tested on one
-    # distro only: Arch has a current Qt 6. The other distros' installs are unchanged.
-    name: C++ helpers (Arch, Qt 6)
+    # The C++ programs (wipe/, bar/, cli/, window/, service/; Qt 6) are built and tested on Arch, which has a current Qt 6.
+    # Twice: as released (Release), and with the address and undefined-behaviour checkers on in every program ("sanitizers").
+    name: C++ programs (Arch, Qt 6${{ matrix.sanitize == '1' && ', sanitizers' || '' }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitize: ["0", "1"]
     steps:
       - uses: actions/checkout@v4
       - name: Allow unprivileged user namespaces (the free-space tests run in one)
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Build and test it as a normal user, on temporary files only
-        run: docker run --rm --privileged --tmpfs /tmp:exec -v "$PWD:/src:ro" archlinux:latest bash /src/ci/wipe-test.sh
+        run: docker run --rm --privileged --tmpfs /tmp:exec -e SANITIZE=${{ matrix.sanitize }} -v "$PWD:/src:ro" archlinux:latest bash /src/ci/wipe-test.sh
+
+  release-build:
+    # Release builds of every program on both CPU families, against Ubuntu 24.04's Qt 6.4 (the oldest Qt CoolPilot supports).
+    # Qt is linked dynamically, so the tarball runs where the same Qt major version is installed; install.sh builds from source anyway.
+    name: Release build (${{ matrix.arch }}, Qt 6.4)
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: x86_64, runner: ubuntu-24.04}
+          - {arch: aarch64, runner: ubuntu-24.04-arm}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the build tools and Qt 6
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cmake g++ make qt6-base-dev qt6-declarative-dev qt6-svg-dev libsqlite3-dev
+      - name: Build
+        run: |
+          for t in service:coolpilotd cli:coolpilot-cli bar:coolpilot-bar window:coolpilot-window wipe:coolpilot-wipe; do
+            cmake -S "${t%%:*}" -B "build/${t%%:*}" -DCMAKE_BUILD_TYPE=Release
+            cmake --build "build/${t%%:*}" --target "${t##*:}" -j"$(nproc)"
+            install -D -m 755 "build/${t%%:*}/${t##*:}" "dist/libexec/${t##*:}"
+          done
+          tar -C dist -czf "coolpilot-${{ matrix.arch }}.tar.gz" libexec
+          ls -l dist/libexec "coolpilot-${{ matrix.arch }}.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coolpilot-${{ matrix.arch }}
+          path: coolpilot-${{ matrix.arch }}.tar.gz
 
   distro:
     name: Install on ${{ matrix.image }}

@@ -5,9 +5,8 @@ After=suspend.target hibernate.target hybrid-sleep.target suspend-then-hibernate
 [Service]
 Type=oneshot
 Environment=COOLPILOT_USER=@USER@
-WorkingDirectory=/opt/coolpilot/backend
 ExecStartPre=/bin/sleep 2
-ExecStart=/opt/coolpilot/venv/bin/python -m coolpilot.apply_boot --reapply
+ExecStart=/opt/coolpilot/libexec/coolpilotd --apply --reapply
 SuccessExitStatus=1
 
 [Install]

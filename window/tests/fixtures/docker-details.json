@@ -1,0 +1,8 @@
+{"id": "a1b2c3d4e5f6", "name": "shop-web-1", "image": "nginx:alpine", "status": "running", "state": "Up", "created": "2026-12-20", "started_at": "2026-12-26 08:00", "finished_at": "", "exit_code": 0,
+ "restart_policy": "unless-stopped", "restart_count": 0, "ports": ["0.0.0.0:8080->80/tcp"], "labels": {"com.docker.compose.project": "shop"}, "env": ["PATH=/usr/bin", "NGINX_VERSION=1.27"],
+ "cmd": ["nginx", "-g", "daemon off;"], "entrypoint": [], "working_dir": "", "user": "",
+ "networks": {"shop_default": {"ip": "172.18.0.2", "gateway": "172.18.0.1", "mac": "02:42:ac:12:00:02"}},
+ "mounts": [{"type": "volume", "source": "/var/lib/docker/volumes/x/_data", "destination": "/data", "mode": "z", "rw": true}],
+ "health": {"status": "", "log": []},
+ "resources": {"cpus": null, "memory_limit": 0, "memory_swap_limit": 0, "cpuset_cpus": "", "cpu_shares": 1024, "blkio_weight": 0, "oom_score_adj": 0, "oom_kill_disable": false},
+ "hostname": "a1b2c3d4e5f6", "domainname": ""}

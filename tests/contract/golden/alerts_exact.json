@@ -1,0 +1,40 @@
+{
+ "desktops": 0,
+ "enabled": true,
+ "items": [
+  {
+   "enabled": true,
+   "help": "When the CPU stays at or above this temperature for a few seconds.",
+   "kind": "cpu_hot",
+   "label": "CPU too hot",
+   "max": 105,
+   "min": 70,
+   "threshold": 90,
+   "unit": "°C"
+  },
+  {
+   "enabled": true,
+   "help": "When the battery drops to this level while the charger is unplugged.",
+   "kind": "battery_low",
+   "label": "Battery low",
+   "max": 50,
+   "min": 5,
+   "threshold": 20,
+   "unit": "%"
+  },
+  {
+   "enabled": true,
+   "help": "When Stability mode turns off, so the freeze protection isn't active any more.",
+   "kind": "stability_off",
+   "label": "Stability mode switched off"
+  },
+  {
+   "enabled": true,
+   "help": "After the laptop comes back from a freeze or reset, with a link to what the black box recorded.",
+   "kind": "crash",
+   "label": "Freeze or unexpected restart"
+  }
+ ],
+ "recent": [],
+ "tools": []
+}

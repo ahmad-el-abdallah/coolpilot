@@ -5,7 +5,7 @@ the energy preference are set by each OS's own CPU driver, and the firmware forg
 limits and fan curves at every restart, so each OS has to apply them itself. The BIOS
 on these laptops has no options for any of them.
 
-- **Another Linux distro:** install CoolPilot there too. It works on any distro with systemd.
+- **Another Linux distro:** install CoolPilot there too. It works on any distro with systemd or OpenRC.
 - **Windows:** use [G-Helper](https://github.com/seerge/g-helper), a small, free, open-source
   replacement for Armoury Crate on ASUS laptops. These are the values of CoolPilot's
   **Recommended** Stability mode:

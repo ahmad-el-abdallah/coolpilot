@@ -1,0 +1,1 @@
+{"areas":{"0":"not-touching","1":"top-left","2":"top-middle","3":"top-right","4":"palm-left","5":"touchpad","6":"palm-right","7":"hinge-left","8":"hinge-right","9":"lift/tilt"},"available":false,"minutes":null,"output":[],"running":false,"started":null,"test":null,"tests":["idle","cpu","ram","gpu","disk","all"]}

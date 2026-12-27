@@ -4,7 +4,7 @@
 
 | Setting | Sysfs Path |
 |---|---|
-| Perf mode | `/sys/firmware/acpi/platform_profile` (falls back to `powerprofilesctl`) |
+| Perf mode | `/sys/firmware/acpi/platform_profile` (`powerprofilesctl` is tried first when present) |
 | CPU boost/freq/EPP | `/sys/devices/system/cpu/cpu*/cpufreq/` |
 | CPU/GPU power limits | `/sys/class/firmware-attributes/asus-armoury/attributes/` |
 | Fan curves | hwmon `pwmN_auto_pointM_{temp,pwm}`, `pwmN_enable` |
@@ -13,12 +13,12 @@
 
 ## Non-Sysfs Hardware Access
 
-These features reach into the user's desktop session via D-Bus / compositor socket (`desktop/session.py`):
+These features reach into the user's desktop session via D-Bus / compositor socket (`service/src/session.cpp`):
 
-- **Touchpad/mouse sensitivity** — `desktop/pointer.py` (Hyprland, Sway, GNOME, KDE, X11)
-- **Monitor arrangement** — `desktop/monitors.py` with one module per desktop in `desktop/display_backends/`: Hyprland (`hyprctl` + config block), Sway (`swaymsg` + config block), GNOME (`org.gnome.Mutter.DisplayConfig` over D-Bus), KDE Plasma (`kscreen-doctor`), X11 (`xrandr`)
-- **Workspaces** — `desktop/workspaces.py` (Hyprland only, live `hyprctl dispatch`)
-- **Night light** — `desktop/night_light.py` (hyprsunset daemon + config)
+- **Touchpad/mouse sensitivity** — `service/src/pointer.cpp` (Hyprland, Sway, GNOME, KDE, X11)
+- **Monitor arrangement** — `service/src/monitors.cpp` with one file per desktop (`hyprlanddisplays.cpp`, `swaydisplays.cpp`, `gnomedisplays.cpp`, `kdedisplays.cpp`, `x11displays.cpp`): Hyprland (`hyprctl` + config block), Sway (`swaymsg` + config block), GNOME (`org.gnome.Mutter.DisplayConfig` over D-Bus), KDE Plasma (`kscreen-doctor`), X11 (`xrandr`)
+- **Workspaces** — the workspaces calls in `service/src/api.cpp` (Hyprland only, live `hyprctl dispatch`)
+- **Night light** — `service/src/nightlight.cpp` (hyprsunset daemon + config)
 
 Processes (`monitoring/processes.py`) need neither: they are read from `/proc/*/status`, and caches are dropped via `/proc/sys/vm/drop_caches`.
 
@@ -34,20 +34,14 @@ Every writable setting is defined once with:
 - `to_raw`/`from_raw`: UI ↔ sysfs conversion (e.g., MHz ↔ kHz)
 - `inverted`: for Intel `no_turbo` (1 = off)
 
-Example:
-```python
-Setting(
-    key="cpu_max_mhz",
-    label="Max CPU frequency",
-    group="cpu",
-    kind="int",
-    unit="MHz",
-    paths=lambda: cpu_policies("scaling_max_freq"),
-    min=lambda: (_min_freq_khz() or 400000) // 1000,
-    max=lambda: (_max_freq_khz() or 3100000) // 1000,
-    to_raw=lambda mhz: str(int(mhz) * 1000),
-    from_raw=lambda raw: int(raw) // 1000,
-)
+Example (`service/src/settings.cpp`, shortened):
+```cpp
+{"cpu_max_mhz", "Max CPU frequency", "cpu", Kind::Int, "MHz",
+ /*paths*/ [] { return cpuPolicies("scaling_max_freq"); },
+ /*min*/   [] { return minFreqKhz() / 1000; },
+ /*max*/   [] { return maxFreqKhz() / 1000; },
+ /*toRaw*/ [](double mhz) { return QString::number(qint64(mhz) * 1000); },
+ /*fromRaw*/ [](const QString &raw) { return raw.toLongLong() / 1000.0; }},
 ```
 
 ## Firmware Range Validation
@@ -58,16 +52,7 @@ Ranges change dynamically:
 
 ## Desktop Session Access
 
-```python
-# desktop/session.py
-def run_as_user(uid: int, rundir: str, cmd: list[str], ...):
-    env = {
-        "XDG_RUNTIME_DIR": rundir,
-        "DBUS_SESSION_BUS_ADDRESS": f"unix:path={rundir}/bus",
-        "HOME": home,
-        "PATH": "/usr/local/bin:/usr/bin:/bin",
-    }
-    # runs as user when root (subprocess with user/gid)
-```
-
-Used by: `monitoring/alerts.py` (notifications), `wipe_files.py` (the wipe helper) and every module in `desktop/`
+`service/src/session.cpp` finds the logged-in users under `/run/user` and starts the desktop's own programs as that user with
+`XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS` (`unix:path=<rundir>/bus`), `HOME` and a fixed `PATH`; the service's own environment is
+never passed on. Used by alert delivery (notifications) and by everything in `monitors.cpp`, `pointer.cpp`, `nightlight.cpp` and the
+workspaces calls. Files in the user's home are written with `userfiles.*` (the user's own file rights, so nothing ends up owned by root).

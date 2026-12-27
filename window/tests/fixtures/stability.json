@@ -1,0 +1,614 @@
+{
+ "boot": true,
+ "enabled_count": 11,
+ "fans": {
+  "available": true,
+  "enabled": true,
+  "preset": "stability",
+  "presets": {
+   "balanced": [
+    [
+     40,
+     10
+    ],
+    [
+     50,
+     35
+    ],
+    [
+     60,
+     60
+    ],
+    [
+     68,
+     90
+    ],
+    [
+     75,
+     120
+    ],
+    [
+     82,
+     160
+    ],
+    [
+     88,
+     210
+    ],
+    [
+     94,
+     255
+    ]
+   ],
+   "cool": [
+    [
+     35,
+     40
+    ],
+    [
+     45,
+     70
+    ],
+    [
+     55,
+     100
+    ],
+    [
+     62,
+     130
+    ],
+    [
+     70,
+     170
+    ],
+    [
+     77,
+     210
+    ],
+    [
+     84,
+     245
+    ],
+    [
+     90,
+     255
+    ]
+   ],
+   "max": [
+    [
+     30,
+     255
+    ],
+    [
+     40,
+     255
+    ],
+    [
+     48,
+     255
+    ],
+    [
+     56,
+     255
+    ],
+    [
+     64,
+     255
+    ],
+    [
+     72,
+     255
+    ],
+    [
+     80,
+     255
+    ],
+    [
+     88,
+     255
+    ]
+   ],
+   "performance": [
+    [
+     35,
+     20
+    ],
+    [
+     45,
+     45
+    ],
+    [
+     55,
+     80
+    ],
+    [
+     62,
+     120
+    ],
+    [
+     70,
+     170
+    ],
+    [
+     77,
+     210
+    ],
+    [
+     84,
+     240
+    ],
+    [
+     90,
+     255
+    ]
+   ],
+   "silent": [
+    [
+     45,
+     0
+    ],
+    [
+     55,
+     20
+    ],
+    [
+     65,
+     40
+    ],
+    [
+     72,
+     60
+    ],
+    [
+     78,
+     90
+    ],
+    [
+     84,
+     130
+    ],
+    [
+     90,
+     190
+    ],
+    [
+     95,
+     255
+    ]
+   ],
+   "stability": [
+    [
+     30,
+     60
+    ],
+    [
+     40,
+     75
+    ],
+    [
+     50,
+     95
+    ],
+    [
+     58,
+     120
+    ],
+    [
+     66,
+     150
+    ],
+    [
+     74,
+     190
+    ],
+    [
+     82,
+     230
+    ],
+    [
+     88,
+     255
+    ]
+   ]
+  },
+  "recommended": {
+   "enabled": true,
+   "preset": "stability"
+  },
+  "status": "applied"
+ },
+ "items": [
+  {
+   "customized": false,
+   "enabled": true,
+   "key": "platform_profile",
+   "note": null,
+   "recommended": "quiet",
+   "restore": "balanced",
+   "setting": {
+    "available": true,
+    "choices": [
+     "quiet",
+     "balanced",
+     "performance"
+    ],
+    "default": "performance",
+    "group": "power",
+    "help": "ASUS fan/power mode. Silent = cooler and slower. Same as Fn+F5.",
+    "key": "platform_profile",
+    "keywords": [
+     "silent",
+     "quiet",
+     "low-power",
+     "balanced",
+     "performance",
+     "turbo",
+     "fn f5",
+     "mode",
+     "fan"
+    ],
+    "kind": "choice",
+    "label": "Performance mode",
+    "locked": false,
+    "unit": "",
+    "value": "quiet"
+   },
+   "skip": null,
+   "status": "applied",
+   "target": "quiet",
+   "value": "quiet"
+  },
+  {
+   "customized": false,
+   "enabled": true,
+   "key": "cpu_boost",
+   "note": null,
+   "recommended": false,
+   "restore": true,
+   "setting": {
+    "available": true,
+    "default": true,
+    "group": "cpu",
+    "help": "Allow the CPU to run above its base clock (Precision Boost / Turbo Boost). Off = much cooler.",
+    "key": "cpu_boost",
+    "keywords": [
+     "turbo",
+     "boost",
+     "precision boost",
+     "turbo boost",
+     "frequency",
+     "ghz",
+     "heat"
+    ],
+    "kind": "bool",
+    "label": "CPU boost",
+    "locked": false,
+    "unit": "",
+    "value": false
+   },
+   "skip": null,
+   "status": "applied",
+   "target": false,
+   "value": false
+  },
+  {
+   "customized": false,
+   "enabled": true,
+   "key": "cpu_max_mhz",
+   "note": null,
+   "recommended": 3000,
+   "restore": 3100,
+   "setting": {
+    "available": true,
+    "default": 4553,
+    "group": "cpu",
+    "help": "Cap the CPU clock. Lower = less heat and power. Values above base need boost on.",
+    "key": "cpu_max_mhz",
+    "keywords": [
+     "ghz",
+     "mhz",
+     "frequency",
+     "clock",
+     "limit",
+     "cap",
+     "underclock",
+     "speed"
+    ],
+    "kind": "int",
+    "label": "Max CPU frequency",
+    "locked": false,
+    "max": 4553,
+    "min": 411,
+    "unit": "MHz",
+    "value": 3000
+   },
+   "skip": null,
+   "status": "applied",
+   "target": 3000,
+   "value": 3000
+  },
+  {
+   "customized": false,
+   "enabled": true,
+   "key": "epp",
+   "note": null,
+   "recommended": "power",
+   "restore": "balance_performance",
+   "setting": {
+    "available": true,
+    "choices": [
+     "default",
+     "performance",
+     "balance_performance",
+     "balance_power",
+     "power"
+    ],
+    "default": "balance_performance",
+    "group": "cpu",
+    "help": "Hint to the CPU on how aggressively to raise clocks. 'power' saves most energy/heat.",
+    "key": "epp",
+    "keywords": [
+     "epp",
+     "energy",
+     "efficiency",
+     "power saving",
+     "battery"
+    ],
+    "kind": "choice",
+    "label": "CPU energy preference",
+    "locked": false,
+    "unit": "",
+    "value": "power"
+   },
+   "skip": null,
+   "status": "applied",
+   "target": "power",
+   "value": "power"
+  },
+  {
+   "customized": false,
+   "enabled": true,
+   "key": "ppt_pl1",
+   "note": null,
+   "recommended": 35,
+   "restore": 80,
+   "setting": {
+    "available": true,
+    "default": 80,
+    "group": "power",
+    "help": "Long-term CPU power limit. Lower = cooler, quieter, slower.",
+    "key": "ppt_pl1",
+    "keywords": [
+     "tdp",
+     "watts",
+     "power limit",
+     "spl",
+     "ppt"
+    ],
+    "kind": "int",
+    "label": "CPU sustained power (PL1)",
+    "locked": false,
+    "max": 80,
+    "min": 15,
+    "unit": "W",
+    "value": 35
+   },
+   "skip": null,
+   "status": "applied",
+   "target": 35,
+   "value": 35
+  },
+  {
+   "customized": false,
+   "enabled": true,
+   "key": "ppt_pl2",
+   "note": null,
+   "recommended": 45,
+   "restore": 80,
+   "setting": {
+    "available": true,
+    "default": 80,
+    "group": "power",
+    "help": "Power allowed for short bursts (~2 min).",
+    "key": "ppt_pl2",
+    "keywords": [
+     "tdp",
+     "watts",
+     "power limit",
+     "sppt",
+     "ppt",
+     "burst"
+    ],
+    "kind": "int",
+    "label": "CPU short boost power (PL2)",
+    "locked": false,
+    "max": 80,
+    "min": 35,
+    "unit": "W",
+    "value": 45
+   },
+   "skip": null,
+   "status": "applied",
+   "target": 45,
+   "value": 45
+  },
+  {
+   "customized": false,
+   "enabled": true,
+   "key": "ppt_pl3",
+   "note": null,
+   "recommended": 45,
+   "restore": 80,
+   "setting": {
+    "available": true,
+    "default": 80,
+    "group": "power",
+    "help": "Power allowed for very short spikes (seconds).",
+    "key": "ppt_pl3",
+    "keywords": [
+     "tdp",
+     "watts",
+     "power limit",
+     "fppt",
+     "ppt",
+     "spike"
+    ],
+    "kind": "int",
+    "label": "CPU peak power (PL3)",
+    "locked": false,
+    "max": 80,
+    "min": 35,
+    "unit": "W",
+    "value": 45
+   },
+   "skip": null,
+   "status": "applied",
+   "target": 45,
+   "value": 45
+  },
+  {
+   "customized": false,
+   "enabled": true,
+   "key": "gpu_dynamic_boost",
+   "note": null,
+   "recommended": "__min__",
+   "restore": 25,
+   "setting": {
+    "available": true,
+    "default": 25,
+    "group": "gpu",
+    "help": "Extra watts the NVIDIA GPU can borrow from the CPU budget.",
+    "key": "gpu_dynamic_boost",
+    "keywords": [
+     "nvidia",
+     "rtx",
+     "dynamic boost",
+     "gpu power",
+     "watts"
+    ],
+    "kind": "int",
+    "label": "GPU Dynamic Boost",
+    "locked": false,
+    "max": 25,
+    "min": 5,
+    "unit": "W",
+    "value": 5
+   },
+   "skip": null,
+   "status": "applied",
+   "target": 5,
+   "value": "__min__"
+  },
+  {
+   "customized": false,
+   "enabled": true,
+   "key": "gpu_temp_target",
+   "note": null,
+   "recommended": "__min__",
+   "restore": 87,
+   "setting": {
+    "available": true,
+    "default": 87,
+    "group": "gpu",
+    "help": "GPU slows down to stay under this temperature.",
+    "key": "gpu_temp_target",
+    "keywords": [
+     "nvidia",
+     "rtx",
+     "temperature",
+     "thermal",
+     "throttle"
+    ],
+    "kind": "int",
+    "label": "GPU temperature target",
+    "locked": false,
+    "max": 87,
+    "min": 75,
+    "unit": "\u00b0C",
+    "value": 75
+   },
+   "skip": null,
+   "status": "applied",
+   "target": 75,
+   "value": "__min__"
+  },
+  {
+   "customized": false,
+   "enabled": true,
+   "key": "charge_limit",
+   "note": null,
+   "recommended": 80,
+   "restore": 100,
+   "setting": {
+    "available": true,
+    "default": 100,
+    "group": "battery",
+    "help": "Stop charging at this level. 80% greatly extends battery life when plugged in often.",
+    "key": "charge_limit",
+    "keywords": [
+     "battery",
+     "charge",
+     "limit",
+     "health",
+     "80"
+    ],
+    "kind": "int",
+    "label": "Battery charge limit",
+    "locked": false,
+    "max": 100,
+    "min": 20,
+    "unit": "%",
+    "value": 80
+   },
+   "skip": null,
+   "status": "applied",
+   "target": 80,
+   "value": 80
+  }
+ ],
+ "on": true,
+ "power_source": "on charger",
+ "sections": [
+  {
+   "id": "heat",
+   "keys": [
+    "platform_profile"
+   ],
+   "mode": "stability"
+  },
+  {
+   "id": "cpu",
+   "keys": [
+    "cpu_boost",
+    "cpu_max_mhz",
+    "epp"
+   ],
+   "mode": "stability"
+  },
+  {
+   "id": "limits",
+   "keys": [
+    "ppt_pl1",
+    "ppt_pl2",
+    "ppt_pl3"
+   ],
+   "mode": "stability"
+  },
+  {
+   "id": "gpu",
+   "keys": [
+    "gpu_dynamic_boost",
+    "gpu_temp_target"
+   ],
+   "mode": "stability"
+  },
+  {
+   "id": "battery",
+   "keys": [
+    "charge_limit"
+   ],
+   "mode": "stability"
+  }
+ ],
+ "total_count": 11
+}

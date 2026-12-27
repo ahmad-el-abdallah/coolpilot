@@ -1,0 +1,2 @@
+[{"id": "a1b2c3d4e5f6", "name": "shop-web-1", "cpu_percent": 1.2, "memory_usage_mb": 14.5, "memory_limit_mb": 15500, "memory_percent": 0.1, "network_rx_mb": 1.5, "network_tx_mb": 0.8, "block_read_mb": 0.0, "block_write_mb": 0.1, "pids": 5, "timestamp": 1},
+ {"id": "b2c3d4e5f6a1", "name": "shop-db-1", "cpu_percent": 3.4, "memory_usage_mb": 120.0, "memory_limit_mb": 15500, "memory_percent": 0.8, "network_rx_mb": 2.5, "network_tx_mb": 1.8, "block_read_mb": 4.0, "block_write_mb": 9.1, "pids": 12, "timestamp": 1}]

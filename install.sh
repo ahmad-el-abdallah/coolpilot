@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Install / update CoolPilot.
 #
-#   sudo ./install.sh          install or update
-#   ./install.sh --check       only check this system (no changes, no root needed)
-#   sudo ./install.sh --no-window    don't install WebKitGTK; CoolPilot then opens in your browser
+#   sudo ./install.sh              install or update
+#   ./install.sh --check           only check this system (no changes, no root needed)
+#   sudo ./install.sh --no-window  service, `coolpilot` command and status bar only (no Qt Quick window)
+#
+# Builds the C++ programs (service, window, command, status bar, wipe helper) from this folder with CMake and Qt 6,
+# and installs them to /opt/coolpilot/libexec. Nothing is touched until every program has built, so a failed build
+# leaves the old install running.
 #
 # Works on any systemd distro (Arch, Debian/Ubuntu, Fedora, openSUSE, ...) and
 # any OpenRC distro (Alpine, Gentoo, Artix, Devuan, ...).
@@ -11,7 +15,7 @@ set -euo pipefail
 
 SRC=$(cd "$(dirname "$0")" && pwd)
 DEST=/opt/coolpilot
-PORT=8787
+BIN=$DEST/libexec
 CHECK_ONLY=false
 WANT_WINDOW=true
 for arg in "$@"; do
@@ -52,39 +56,72 @@ if [[ -r /etc/os-release ]]; then
     *" gentoo "*) DISTRO=gentoo ;;
   esac
 fi
-# what the CoolPilot window needs: GTK 3, WebKitGTK and their Python bindings
+# What building needs (CMake, a C++ compiler, Qt 6.4+ base, SQLite) and what the window needs on top
+# (Qt Quick, Qt Svg, and the Wayland plugin; Debian and Ubuntu ship Qt's QML modules as separate packages).
 case "$DISTRO" in
-  arch)   WINDOW_PKGS=(python-gobject webkit2gtk-4.1) ;;
-  debian) WINDOW_PKGS=(python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1) ;;
-  fedora) WINDOW_PKGS=(python3-gobject gtk3 webkit2gtk4.1) ;;
-  suse)   WINDOW_PKGS=(python3-gobject python3-gobject-Gdk typelib-1_0-Gtk-3_0 typelib-1_0-WebKit2-4_1) ;;
-  alpine) WINDOW_PKGS=(py3-gobject3 gtk+3.0 webkit2gtk-4.1) ;;
-  *)      WINDOW_PKGS=() ;;   # Gentoo would compile WebKit for hours: only a hint
+  arch)   BUILD_PKGS=(cmake gcc make qt6-base sqlite)
+          WINDOW_PKGS=(qt6-declarative qt6-svg qt6-wayland) ;;
+  debian) BUILD_PKGS=(cmake g++ make qt6-base-dev libsqlite3-dev)
+          WINDOW_PKGS=(qt6-declarative-dev qt6-svg-dev qt6-wayland qml6-module-qtqml qml6-module-qtqml-workerscript
+                       qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts
+                       qml6-module-qtquick-shapes qml6-module-qtquick-templates qml6-module-qtquick-window) ;;
+  fedora) BUILD_PKGS=(cmake gcc-c++ make qt6-qtbase-devel sqlite-devel)
+          WINDOW_PKGS=(qt6-qtdeclarative-devel qt6-qtsvg-devel qt6-qtwayland) ;;
+  suse)   BUILD_PKGS=(cmake gcc-c++ make qt6-base-devel sqlite3-devel)
+          WINDOW_PKGS=(qt6-declarative-devel qt6-svg-devel qt6-wayland) ;;
+  alpine) BUILD_PKGS=(cmake g++ make qt6-qtbase-dev sqlite-dev)
+          WINDOW_PKGS=(qt6-qtdeclarative-dev qt6-qtsvg-dev qt6-qtwayland) ;;
+  *)      BUILD_PKGS=(); WINDOW_PKGS=() ;;   # Gentoo and the rest: only a hint
 esac
+$WANT_WINDOW || WINDOW_PKGS=()
 hint() {  # hint <what> : distro-specific install command
   case "$DISTRO:$1" in
-    arch:python)   echo "sudo pacman -S --needed python" ;;
-    debian:python) echo "sudo apt install python3 python3-venv" ;;
-    fedora:python) echo "sudo dnf install python3" ;;
-    suse:python)   echo "sudo zypper install python311" ;;
-    alpine:python) echo "sudo apk add python3" ;;
-    gentoo:python) echo "sudo emerge dev-lang/python" ;;
+    arch:build)    echo "sudo pacman -S --needed ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
+    debian:build)  echo "sudo apt install ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
+    fedora:build)  echo "sudo dnf install ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
+    suse:build)    echo "sudo zypper install ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
+    alpine:build)  echo "sudo apk add ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
+    gentoo:build)  echo "sudo emerge dev-build/cmake dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtsvg dev-qt/qtwayland dev-db/sqlite" ;;
+    *:build)       echo "install CMake, a C++ compiler, Qt 6.4+ (base, declarative, svg, wayland) and the SQLite headers with your package manager" ;;
     arch:tools)    echo "sudo pacman -S --needed stress-ng glmark2" ;;
     debian:tools)  echo "sudo apt install stress-ng glmark2" ;;
     fedora:tools)  echo "sudo dnf install stress-ng glmark2" ;;
     suse:tools)    echo "sudo zypper install stress-ng glmark2" ;;
     alpine:tools)  echo "sudo apk add stress-ng glmark2" ;;
     gentoo:tools)  echo "sudo emerge sys-apps/stress-ng media-libs/glmark2" ;;
-    arch:window)   echo "sudo pacman -S --needed ${WINDOW_PKGS[*]}" ;;
-    debian:window) echo "sudo apt install ${WINDOW_PKGS[*]}" ;;
-    fedora:window) echo "sudo dnf install ${WINDOW_PKGS[*]}" ;;
-    suse:window)   echo "sudo zypper install ${WINDOW_PKGS[*]}" ;;
-    alpine:window) echo "sudo apk add ${WINDOW_PKGS[*]}" ;;
-    gentoo:window) echo "sudo emerge dev-python/pygobject net-libs/webkit-gtk:4.1   (with USE=introspection; this compiles for a long time)" ;;
-    *:window)      echo "install WebKitGTK 4.1 for GTK 3 and PyGObject with your package manager" ;;
-    *:python)      echo "install Python 3.9+ with the venv module" ;;
     *:tools)       echo "install stress-ng and glmark2 with your package manager" ;;
   esac
+}
+
+# Is a CMake package (Qt6Core, Qt6Quick, ...) installed? Looks where distros put them.
+have_cmake_pkg() {
+  local d
+  for d in /usr/lib /usr/lib64 /usr/lib/*-linux-gnu /usr/lib/*-linux-musl /usr/local/lib /usr/local/lib64 /usr/share; do
+    [[ -e $d/cmake/$1/$1Config.cmake ]] && return 0
+  done
+  return 1
+}
+have_header() {
+  local d
+  for d in /usr/include /usr/local/include /usr/include/*-linux-gnu; do [[ -e $d/$1 ]] && return 0; done
+  return 1
+}
+# The Qt version (6.4 is what Debian 12 and Ubuntu 24.04 ship)
+qt_version() {
+  local d f
+  for d in /usr/lib /usr/lib64 /usr/lib/*-linux-gnu /usr/lib/*-linux-musl /usr/local/lib /usr/local/lib64; do
+    f=$d/cmake/Qt6/Qt6ConfigVersionImpl.cmake
+    [[ -e $f ]] || f=$d/cmake/Qt6/Qt6ConfigVersion.cmake
+    [[ -e $f ]] && sed -n 's/^set(PACKAGE_VERSION "\([0-9.]*\)").*/\1/p' "$f" | head -1 && return
+  done
+}
+build_deps_ok() {
+  command -v cmake >/dev/null && command -v g++ >/dev/null || return 1
+  command -v make >/dev/null || command -v ninja >/dev/null || return 1
+  have_cmake_pkg Qt6Core && have_cmake_pkg Qt6Network && have_cmake_pkg Qt6DBus && have_header sqlite3.h || return 1
+  if $WANT_WINDOW; then
+    have_cmake_pkg Qt6Quick && have_cmake_pkg Qt6QuickControls2 && have_cmake_pkg Qt6Svg || return 1
+  fi
 }
 
 echo "==> Checking this system (${PRETTY_NAME:-unknown distro}, user $USER_NAME)"
@@ -97,51 +134,19 @@ if [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null; then
 elif command -v rc-service >/dev/null && command -v rc-update >/dev/null; then
   INIT=openrc; ok "OpenRC"
 else
-  bad "systemd or OpenRC is required (services for the web panel and boot re-apply)"; FATAL=1
+  bad "systemd or OpenRC is required (services for CoolPilot and boot re-apply)"; FATAL=1
 fi
 
-# ------------------------------------------------------------------ Python 3.9+ with venv
-PYTHON=
-for c in python3.14 python3.13 python3.12 python3.11 python3.10 python3.9 python3 /usr/bin/python3; do
-  p=$(command -v "$c" 2>/dev/null) || continue
-  [[ $p == "$USER_HOME"/* ]] && continue  # the service must not depend on a user-installed Python
-  if "$p" -c 'import sys, venv, ensurepip; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
-    PYTHON=$p; break
-  fi
-done
-if [[ -n $PYTHON ]]; then
-  ok "Python $("$PYTHON" -c 'import platform; print(platform.python_version())') ($PYTHON)"
+# ------------------------------------------------------------------ what building needs
+if build_deps_ok; then
+  ok "CMake, C++ compiler, Qt 6 ($(qt_version || echo '?')) and SQLite headers"
+elif ((${#BUILD_PKGS[@]})); then
+  if $CHECK_ONLY; then warn "build tools or Qt 6 are missing: the installer adds them (${BUILD_PKGS[*]} ${WINDOW_PKGS[*]})"
+  else warn "build tools or Qt 6 are missing: installing them (${BUILD_PKGS[*]} ${WINDOW_PKGS[*]})"; fi
 else
-  bad "Python 3.9+ with the venv module not found  →  $(hint python)"; FATAL=1
+  bad "CMake, a C++ compiler, Qt 6.4+ and the SQLite headers are needed to build CoolPilot  →  $(hint build)"; FATAL=1
 fi
-
-# ------------------------------------------------------------------ Node (optional: UI is prebuilt)
-node_ok() {  # node version >= 20.19 (and not 21 / 22.0-22.11), what Vite needs
-  "$1" -e 'const [a,b]=process.versions.node.split(".").map(Number);
-           process.exit((a==20&&b>=19)||(a==22&&b>=12)||a>=23?0:1)' 2>/dev/null
-}
-NODE_BIN=
-as_user() { if [[ $EUID -eq 0 ]]; then runuser -u "$USER_NAME" -- "$@"; else "$@"; fi; }
-for d in $(as_user bash -lc 'dirname "$(command -v node)"' 2>/dev/null) \
-         /usr/local/bin /usr/bin \
-         $(ls -d "$USER_HOME"/.local/share/mise/installs/node/*/bin "$USER_HOME"/.nvm/versions/node/*/bin \
-                 "$USER_HOME"/.local/share/fnm/node-versions/*/installation/bin "$USER_HOME"/.volta/bin \
-                 "$USER_HOME"/.asdf/installs/nodejs/*/bin 2>/dev/null | sort -rV); do
-  if [[ -x $d/node && -x $d/npm ]] && node_ok "$d/node"; then NODE_BIN=$d; break; fi
-done
-if [[ -n $NODE_BIN ]]; then
-  ok "Node $("$NODE_BIN/node" -v) — the UI will be rebuilt from source"
-elif [[ -f $SRC/frontend/dist/index.html ]]; then
-  ok "prebuilt UI found (Node 20.19+ only needed if you change the UI)"
-else
-  bad "no prebuilt UI and no Node 20.19+/22.12+ to build it — install Node from https://nodejs.org"; FATAL=1
-fi
-
-# ------------------------------------------------------------------ the CoolPilot window (optional: a browser works too)
-window_ok() { /usr/bin/python3 -I "$SRC/backend/coolpilot/app_window.py" --check >/dev/null 2>&1; }
-if window_ok; then ok "CoolPilot window (WebKitGTK)"
-elif $WANT_WINDOW && ((${#WINDOW_PKGS[@]})); then warn "WebKitGTK for the CoolPilot window is missing — the installer adds it (${WINDOW_PKGS[*]})"
-else warn "no WebKitGTK — CoolPilot will open in your browser. For its own window:  $(hint window)"; fi
+if [[ -z $(find "$SRC/service/src" -name main.cpp 2>/dev/null) ]]; then bad "service/src is missing: run this from the CoolPilot folder"; FATAL=1; fi
 
 # ------------------------------------------------------------------ the laptop
 if [[ -e /sys/firmware/acpi/platform_profile ]]; then ok "performance modes (platform_profile)"; else warn "no platform_profile — performance mode switching unavailable"; fi
@@ -193,16 +198,56 @@ if ((FATAL)); then red "==> Can't install until the ✗ items above are fixed.";
 if $CHECK_ONLY; then grn "==> This system can run CoolPilot. Install with:  sudo ./install.sh"; exit 0; fi
 
 # ================================================================== install
-if [[ -n $NODE_BIN ]]; then
-  echo "==> Building the UI (as $USER_NAME)"
-  if ! runuser -u "$USER_NAME" -- env PATH="$NODE_BIN:$PATH" HOME="$USER_HOME" \
-       bash -c "cd '$SRC/frontend' && npm install --no-audit --no-fund && npm run build"; then
-    [[ -f $SRC/frontend/dist/index.html ]] || { red "UI build failed and no prebuilt UI exists"; exit 1; }
-    warn "UI build failed — using the prebuilt one"
-  fi
+as_user() { runuser -u "$USER_NAME" -- "$@"; }
+
+if ! build_deps_ok; then
+  echo "==> Installing build tools and Qt 6 (${BUILD_PKGS[*]} ${WINDOW_PKGS[*]})"
+  PKG_LOG=$(mktemp)
+  case "$DISTRO" in
+    arch)   pacman -S --needed --noconfirm "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}" ;;
+    debian) export DEBIAN_FRONTEND=noninteractive
+            apt-get install -y "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}" || { apt-get update && apt-get install -y "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}"; } ;;
+    fedora) dnf install -y "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}" ;;
+    suse)   zypper -n install "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}" ;;
+    alpine) apk add "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}" ;;
+  esac >"$PKG_LOG" 2>&1 || true
+  if build_deps_ok; then ok "installed"; rm -f "$PKG_LOG"
+  else red "that didn't work. Install them yourself:  $(hint build)   (log: $PKG_LOG)"; exit 1; fi
+fi
+QT=$(qt_version || true)
+if [[ -n $QT ]] && [[ $(printf '%s\n6.4\n' "$QT" | sort -V | head -1) != 6.4 ]]; then
+  red "Qt $QT is too old: CoolPilot needs Qt 6.4 or newer"; exit 1
 fi
 
-# ------------------------------------------------------------------ migrate from the old name (tuf-control)
+# ------------------------------------------------------------------ build everything first
+# Nothing on the system is touched until all of it has built: a failed build leaves the old install running.
+BUILD_ROOT=$(as_user mktemp -d)   # the user builds, so the folder is theirs
+trap 'rm -rf "$BUILD_ROOT"' EXIT
+build() {  # build <folder> <target> <output file> <required|optional>
+  local dir=$1 target=$2 out=$3 need=$4 b="$BUILD_ROOT/$1"
+  echo "==> Building $out"
+  if as_user bash -c "mkdir -p '$b' && cmake -S '$SRC/$dir' -B '$b' -DCMAKE_BUILD_TYPE=Release >'$b/log' 2>&1 && cmake --build '$b' --target '$target' -j\"\$(nproc)\" >>'$b/log' 2>&1"; then
+    ok "built $out"
+  elif [[ $need == required ]]; then
+    tail -n 30 "$b/log" || true
+    red "building $out failed (the last lines of the log are above). Nothing was changed: the installed version still runs."
+    exit 1
+  else
+    tail -n 5 "$b/log" || true
+    warn "could not build $out; it stays off (the Wipe files page then says so)"
+    return 1
+  fi
+}
+build service coolpilotd coolpilotd required
+build cli coolpilot-cli coolpilot-cli required
+build bar coolpilot-bar coolpilot-bar required
+HAVE_WINDOW=false
+if $WANT_WINDOW; then build window coolpilot-window coolpilot-window required && HAVE_WINDOW=true; fi
+HAVE_WIPE=false
+build wipe coolpilot-wipe coolpilot-wipe optional && HAVE_WIPE=true || true
+
+# ------------------------------------------------------------------ stop the old service (with its own scripts), migrate old names
+# Two services must never write to the hardware: the old one stops before anything is replaced.
 if [[ -e /etc/systemd/system/tuf-control.service || -d /opt/tuf-control || -d /etc/tuf-control ]]; then
   echo "==> Migrating from the old name (tuf-control → coolpilot)"
   systemctl disable --now tuf-control.service tuf-control-boot.service tuf-control-resume.service 2>/dev/null || true
@@ -214,91 +259,42 @@ if [[ -e /etc/systemd/system/tuf-control.service || -d /opt/tuf-control || -d /e
   elif [[ -d /etc/tuf-control ]]; then
     warn "/etc/coolpilot already exists — left the old /etc/tuf-control in place (delete it if you don't need it)"
   fi
-  systemctl daemon-reload
+  [[ $INIT == systemd ]] && systemctl daemon-reload
+fi
+echo "==> Stopping the running service"
+if [[ $INIT == systemd ]]; then
+  systemctl stop coolpilot.service 2>/dev/null || true
+else
+  rc-service coolpilot stop 2>/dev/null || true
 fi
 
-echo "==> Copying the app to $DEST"
-mkdir -p "$DEST/frontend"
-rm -rf "$DEST/backend" "$DEST/frontend/dist"
-cp -r "$SRC/backend" "$DEST/backend"
-rm -rf "$DEST/backend/.venv" "$DEST/backend/tests" "$DEST/backend/.pytest_cache"
-find "$DEST/backend" -name __pycache__ -prune -exec rm -rf {} +
-cp -r "$SRC/frontend/dist" "$DEST/frontend/dist"
-
-echo "==> Python environment ($PYTHON)"
-if [[ ! -x $DEST/venv/bin/python ]] || ! "$DEST/venv/bin/python" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
-  rm -rf "$DEST/venv"
-  "$PYTHON" -m venv "$DEST/venv"
-fi
-"$DEST/venv/bin/python" -m pip install --quiet --disable-pip-version-check --upgrade "flask>=3.0" "waitress>=3.0" "docker>=7.0"
+echo "==> Installing the programs to $BIN"
+# What the Python version left behind
+rm -rf "$DEST/backend" "$DEST/frontend" "$DEST/venv"
+rm -rf "$BIN"
+install -d -m 755 "$BIN"
+install -m 755 "$BUILD_ROOT/service/coolpilotd" "$BIN/coolpilotd"
+install -m 755 "$BUILD_ROOT/cli/coolpilot-cli" "$BIN/coolpilot-cli"
+install -m 755 "$BUILD_ROOT/bar/coolpilot-bar" "$BIN/coolpilot-bar"
+$HAVE_WINDOW && install -m 755 "$BUILD_ROOT/window/coolpilot-window" "$BIN/coolpilot-window"
+$HAVE_WIPE && install -m 755 "$BUILD_ROOT/wipe/coolpilot-wipe" "$BIN/coolpilot-wipe"
 command -v restorecon >/dev/null && restorecon -R "$DEST" 2>/dev/null || true   # SELinux (Fedora)
-
-# The "Wipe files" page runs a small C++ helper as the desktop user (never as root). It is built
-# here when CMake and Qt 6 are present; without it CoolPilot works and the page says it isn't installed.
-echo "==> Wipe files helper (optional)"
-rm -f "$DEST/libexec/coolpilot-wipe"
-if command -v cmake >/dev/null && command -v g++ >/dev/null && [[ -d $SRC/wipe ]]; then
-  WIPE_BUILD=$(as_user mktemp -d)   # the user builds it, so the folder is theirs
-  if as_user bash -c "cmake -S '$SRC/wipe' -B '$WIPE_BUILD' -DCMAKE_BUILD_TYPE=Release >'$WIPE_BUILD/log' 2>&1 && cmake --build '$WIPE_BUILD' --target coolpilot-wipe -j\"\$(nproc)\" >>'$WIPE_BUILD/log' 2>&1"; then
-    install -D -m 755 "$WIPE_BUILD/coolpilot-wipe" "$DEST/libexec/coolpilot-wipe"
-    ok "built coolpilot-wipe"
-  else
-    warn "could not build the wipe helper (needs cmake, g++ and Qt 6 base); the Wipe files page stays off. Log: $WIPE_BUILD/log"
-    WIPE_BUILD=""
-  fi
-  [[ -n ${WIPE_BUILD:-} ]] && rm -rf "$WIPE_BUILD"
-else
-  warn "cmake or g++ not found: the Wipe files page stays off (install cmake, a C++ compiler and Qt 6 base, then run this again)"
-fi
-
-# `coolpilot bar` runs every few seconds in a status bar. In C++ it costs a few milliseconds instead of
-# starting Python each time. Built under the same condition as the wipe helper; without it the
-# `coolpilot` command below falls back to the Python one, which prints the same.
-echo "==> Status bar command (optional)"
-rm -f "$DEST/libexec/coolpilot-bar"
-if command -v cmake >/dev/null && command -v g++ >/dev/null && [[ -d $SRC/bar ]]; then
-  BAR_BUILD=$(as_user mktemp -d)
-  if as_user bash -c "cmake -S '$SRC/bar' -B '$BAR_BUILD' -DCMAKE_BUILD_TYPE=Release >'$BAR_BUILD/log' 2>&1 && cmake --build '$BAR_BUILD' -j\"\$(nproc)\" >>'$BAR_BUILD/log' 2>&1"; then
-    install -D -m 755 "$BAR_BUILD/coolpilot-bar" "$DEST/libexec/coolpilot-bar"
-    ok "built coolpilot-bar"
-  else
-    warn "could not build the status bar command (needs cmake, g++ and Qt 6 base); the Python one is used. Log: $BAR_BUILD/log"
-    BAR_BUILD=""
-  fi
-  [[ -n ${BAR_BUILD:-} ]] && rm -rf "$BAR_BUILD"
-else
-  warn "cmake or g++ not found: the status bar command uses Python, which costs more CPU every few seconds"
-fi
-
-if $WANT_WINDOW && ((${#WINDOW_PKGS[@]})) && ! window_ok; then
-  echo "==> Installing WebKitGTK for the CoolPilot window (${WINDOW_PKGS[*]})"
-  PKG_LOG=$(mktemp)
-  case "$DISTRO" in
-    arch)   pacman -S --needed --noconfirm "${WINDOW_PKGS[@]}" ;;
-    debian) export DEBIAN_FRONTEND=noninteractive
-            apt-get install -y "${WINDOW_PKGS[@]}" || { apt-get update && apt-get install -y "${WINDOW_PKGS[@]}"; } ;;
-    fedora) dnf install -y "${WINDOW_PKGS[@]}" ;;
-    suse)   zypper -n install "${WINDOW_PKGS[@]}" ;;
-    alpine) apk add "${WINDOW_PKGS[@]}" ;;
-  esac >"$PKG_LOG" 2>&1 || true   # not fatal: the browser still works
-  if window_ok; then ok "installed"; rm -f "$PKG_LOG"
-  else warn "that didn't work, so CoolPilot will open in your browser. Try:  $(hint window)   (log: $PKG_LOG)"; fi
-fi
 
 echo "==> coolpilot command (/usr/local/bin/coolpilot)"
 cat > /usr/local/bin/coolpilot <<'CLI'
 #!/bin/sh
 # CoolPilot from the terminal, scripts and status bars - see: coolpilot help
-# `bar` runs every few seconds: use the small C++ program when it was built.
-if [ "$1" = bar ] && [ -x /opt/coolpilot/libexec/coolpilot-bar ]; then exec /opt/coolpilot/libexec/coolpilot-bar; fi
-PYTHONPATH=/opt/coolpilot/backend exec /opt/coolpilot/venv/bin/python -m coolpilot.cli "$@"
+# `bar` runs every few seconds: the small program that has no event loop.
+if [ "$1" = bar ]; then exec /opt/coolpilot/libexec/coolpilot-bar; fi
+exec /opt/coolpilot/libexec/coolpilot-cli "$@"
 CLI
 chmod 755 /usr/local/bin/coolpilot
 
 echo "==> Config + token in /etc/coolpilot"
 install -d -m 700 /etc/coolpilot
 if [[ ! -s /etc/coolpilot/token ]]; then
-  (umask 077; "$PYTHON" -c "import secrets; print(secrets.token_urlsafe(32))" > /etc/coolpilot/token)
+  # not used by this version (the socket checks who is calling); kept so going back to the Python version works
+  (umask 077; head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' > /etc/coolpilot/token)
 fi
 
 if [[ $INIT == systemd ]]; then
@@ -328,28 +324,22 @@ else
   install -m 755 "$SRC/openrc/coolpilot-sleep" /usr/lib/elogind/system-sleep/coolpilot
   rc-update add coolpilot-boot default >/dev/null
   rc-update add coolpilot default >/dev/null
-  rc-service coolpilot restart
+  rc-service coolpilot start
 fi
 
 echo "==> Crash-test scripts in $USER_HOME/crashdiag (logs there are left alone)"
-runuser -u "$USER_NAME" -- mkdir -p "$USER_HOME/crashdiag/logs"
+as_user mkdir -p "$USER_HOME/crashdiag/logs"
 install -m 755 -o "$USER_NAME" -g "$USER_GROUP" "$SRC/crashdiag/crashdiag.sh" "$USER_HOME/crashdiag/crashdiag.sh"
 rm -f "$USER_HOME/crashdiag/pcie-watch.sh"   # removed in a later version
 
 echo "==> App launcher entry + icon"
 APPS="$USER_HOME/.local/share/applications"
 ICONS="$USER_HOME/.local/share/icons/hicolor"
-runuser -u "$USER_NAME" -- mkdir -p "$APPS" "$ICONS/256x256/apps" "$ICONS/scalable/apps"
-install -m 644 -o "$USER_NAME" -g "$USER_GROUP" "$SRC/frontend/public/icon.png" "$ICONS/256x256/apps/coolpilot.png"
-install -m 644 -o "$USER_NAME" -g "$USER_GROUP" "$SRC/frontend/public/icon.svg" "$ICONS/scalable/apps/coolpilot.svg"
-runuser -u "$USER_NAME" -- gtk-update-icon-cache -q "$ICONS" 2>/dev/null || true
-# Without its own window, don't add a second launcher if the user already made one (e.g. an Omarchy web app)
-others=()
-for f in "$APPS"/*.desktop; do [[ -e $f && $f != "$APPS/coolpilot.desktop" ]] && others+=("$f"); done
-if ! window_ok && ((${#others[@]})) && grep -qs "127.0.0.1:$PORT\|localhost:$PORT" "${others[@]}"; then
-  rm -f "$APPS/coolpilot.desktop"
-  echo "   (you already have a launcher for http://127.0.0.1:$PORT - not adding another)"
-else
+as_user mkdir -p "$APPS" "$ICONS/256x256/apps" "$ICONS/scalable/apps"
+install -m 644 -o "$USER_NAME" -g "$USER_GROUP" "$SRC/window/icons/coolpilot.png" "$ICONS/256x256/apps/coolpilot.png"
+install -m 644 -o "$USER_NAME" -g "$USER_GROUP" "$SRC/window/src/coolpilot.svg" "$ICONS/scalable/apps/coolpilot.svg"
+as_user gtk-update-icon-cache -q "$ICONS" 2>/dev/null || true
+if $HAVE_WINDOW; then
   cat > "$APPS/coolpilot.desktop" <<DESKTOP
 [Desktop Entry]
 Name=CoolPilot
@@ -363,12 +353,22 @@ StartupNotify=true
 StartupWMClass=coolpilot
 DESKTOP
   chown "$USER_NAME:$USER_GROUP" "$APPS/coolpilot.desktop"
+else
+  rm -f "$APPS/coolpilot.desktop"
 fi
+# an old launcher that opened the web page (http://127.0.0.1:8787) no longer works: there is no web page now
+for f in "$APPS"/*.desktop; do
+  [[ -e $f && $f != "$APPS/coolpilot.desktop" ]] || continue
+  if grep -qs '127.0.0.1:8787\|localhost:8787' "$f"; then
+    warn "$f opens http://127.0.0.1:8787, which doesn't exist any more (CoolPilot has its own window): delete it"
+  fi
+done
 
-up() { "$PYTHON" -c "import urllib.request as u; u.urlopen('http://127.0.0.1:$PORT/', timeout=2)" 2>/dev/null; }
+# the service answers only the user it was installed for, so the check runs as that user
+up() { as_user /usr/local/bin/coolpilot status >/dev/null 2>&1; }
 for _ in $(seq 30); do up && break; sleep 0.5; done
 if up; then
-  grn "✅ CoolPilot is running. Open it from your app launcher, with the command 'coolpilot', or at http://127.0.0.1:$PORT"
+  grn "✅ CoolPilot is running. Open it from your app launcher, or with the command 'coolpilot'. There is no web page any more (http://127.0.0.1:8787 is gone)."
 elif [[ $INIT == systemd ]]; then
   red "⚠️  The service didn't answer yet. Check:  journalctl -u coolpilot -n 50"
 else

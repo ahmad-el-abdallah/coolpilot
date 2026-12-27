@@ -665,8 +665,9 @@ private:
 
     // The trash folders
 
+    // Looked for again until it is found: the folder is made when the first file is trashed, which may be after the helper started
     const QByteArray &homeTrash() {
-        if (!m_homeTrashRead) {
+        if (!m_homeTrashRead || m_homeTrash.isEmpty()) {
             m_homeTrash = homeTrashPath();
             m_homeTrashRead = true;
         }
