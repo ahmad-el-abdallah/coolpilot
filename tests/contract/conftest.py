@@ -96,12 +96,10 @@ def service_environment(port):
         "COOLPILOT_SOCKET": socket_path(port),
         "COOLPILOT_SYSFS_ROOT": faketree.ROOT,
         "COOLPILOT_CONFIG_DIR": faketree.CONF,
-        "COOLPILOT_DATA_DIR": faketree.DATA,
-        "COOLPILOT_DIAG_DIR": faketree.DIAG,
         "COOLPILOT_RUN_USER": faketree.RUN_USER,
         "COOLPILOT_SESSION_HOME": faketree.SESSION_HOME,
         "DOCKER_HOST": "unix://" + os.path.join(faketree.RUN_USER, "no-docker.sock"),   # Docker is not there unless a test puts it there
-        "COOLPILOT_BLACKBOX_INTERVAL": os.environ.get("COOLPILOT_BLACKBOX_INTERVAL", "3600"),
+        "COOLPILOT_ALERT_CHECK_INTERVAL": "3600",
         "COOLPILOT_CHARGE_CHECK_INTERVAL": "0.2",
         "COOLPILOT_DISPLAY_WATCH_INTERVAL": "3600",   # test_monitors_plug.py looks at it often; nobody else wants the arrangement changed under them
     }
@@ -111,7 +109,7 @@ def service_environment(port):
 
 
 class Running:
-    """A started service: `client` talks to it, `kill()` ends it the hard way (no clean shutdown), `stop()` the normal way."""
+    """A started service: `client` talks to it, `stop()` ends it."""
     def __init__(self, overrides=None, tools=False):
         self.port = free_port()
         env = service_environment(self.port)
@@ -138,10 +136,6 @@ class Running:
         except subprocess.TimeoutExpired:
             self.proc.kill()
 
-    def kill(self):
-        self.proc.kill()
-        self.proc.wait(10)
-
 
 @pytest.fixture(scope="module")
 def service(request):
@@ -155,7 +149,7 @@ def service(request):
 
 @pytest.fixture
 def start_service(request):
-    """Starts another service (for a restart, or after a kill); stopped at the end of the test."""
+    """Starts another service (for a restart); stopped at the end of the test."""
     started = []
 
     def start(overrides=None):

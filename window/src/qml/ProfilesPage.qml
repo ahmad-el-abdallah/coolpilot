@@ -16,7 +16,7 @@ ScrollPage {
     property string fileError: ""
     property bool busy: false
     readonly property var partList: [{ id: "profiles", label: "Saved profiles" }, { id: "stability", label: "Stability mode setup" },
-                                     { id: "preferences", label: "Preferences", hint: "Stability on/off, boot profile, fan mode, charge limit, keyboard lighting, night light, alerts, black box, warranty and repair-report notes" }]
+                                     { id: "preferences", label: "Preferences", hint: "Stability on/off, boot profile, fan mode, charge limit, keyboard lighting, night light, alerts and warranty" }]
 
     Poller { id: profiles; path: "/profiles"; interval: 10000; active: page.shown }
 
@@ -227,7 +227,7 @@ ScrollPage {
             }
             Paragraph {
                 Layout.fillWidth: true; color: theme.dim; font.pixelSize: 12
-                text: "The file includes your warranty details and repair-report notes, so keep it private. Values are fitted to what the firmware allows when they're applied, so a file from another laptop is safe to import."
+                text: "The file includes your warranty details, so keep it private. Values are fitted to what the firmware allows when they're applied, so a file from another laptop is safe to import."
             }
         }
     }

@@ -9,6 +9,22 @@
 
 namespace py {
 
+namespace {
+
+// int(text), with Python's words for why not in `error`
+bool intFromText(const QString &text, qint64 *out, QString *error) {
+    bool good = false;
+    const qint64 n = text.trimmed().toLongLong(&good);
+    if (!good || text.trimmed().isEmpty()) {
+        if (error) *error = QStringLiteral("invalid literal for int() with base 10: %1").arg(repr(text));
+        return false;
+    }
+    *out = n;
+    return true;
+}
+
+} // namespace
+
 QString repr(const QString &s) {
     const bool single = s.contains(QLatin1Char('\'')) && !s.contains(QLatin1Char('"'));
     const QChar q = single ? QLatin1Char('"') : QLatin1Char('\'');
@@ -72,17 +88,6 @@ bool wholeNumber(const QJsonValue &v, qint64 *out) {
     const double d = v.toDouble();
     if (d != std::floor(d) || std::fabs(d) > 9e15) return false;
     *out = static_cast<qint64>(d);
-    return true;
-}
-
-bool intFromText(const QString &text, qint64 *out, QString *error) {
-    bool good = false;
-    const qint64 n = text.trimmed().toLongLong(&good);
-    if (!good || text.trimmed().isEmpty()) {
-        if (error) *error = QStringLiteral("invalid literal for int() with base 10: %1").arg(repr(text));
-        return false;
-    }
-    *out = n;
     return true;
 }
 

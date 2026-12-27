@@ -2,18 +2,14 @@
 
 #include "client.h"
 
-#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QUrl>
 
-#include <cmath>
-
 namespace {
 
 constexpr int HISTORY = 90;
-constexpr qint64 RECENT_CRASH = 7 * 86400;
 
 // What the service says it did with each setting: what really failed, and what is only a note
 // ("ok: limited to 65W on battery", "skipped: fixed at 0W by firmware on battery").
@@ -38,10 +34,6 @@ Summary summarize(const QJsonObject &results) {
     return s;
 }
 
-QString localTime(qint64 seconds, const QString &format) {
-    return QLocale().toString(QDateTime::fromSecsSinceEpoch(seconds), format);
-}
-
 } // namespace
 
 Dashboard::Dashboard(Client *client, QObject *parent) : QObject(parent), m_client(client) {
@@ -54,7 +46,6 @@ Dashboard::Dashboard(Client *client, QObject *parent) : QObject(parent), m_clien
         {&m_profilesTimer, 5000, &Dashboard::refreshProfiles},
         {&m_fullOnceTimer, 20000, &Dashboard::refreshFullOnce},
         {&m_conflictsTimer, 60000, &Dashboard::refreshConflicts},
-        {&m_crashesTimer, 120000, &Dashboard::refreshCrashes},
     };
     for (const auto &poll : polls) {
         poll.timer->setInterval(poll.ms);
@@ -77,7 +68,7 @@ void Dashboard::update() {
     const bool active = m_seen && m_shown;
     if (active == m_active) return;
     m_active = active;
-    for (QTimer *timer : {&m_sensorsTimer, &m_profilesTimer, &m_fullOnceTimer, &m_conflictsTimer, &m_crashesTimer}) {
+    for (QTimer *timer : {&m_sensorsTimer, &m_profilesTimer, &m_fullOnceTimer, &m_conflictsTimer}) {
         if (active)
             timer->start();
         else
@@ -88,7 +79,6 @@ void Dashboard::update() {
         refreshProfiles();
         refreshFullOnce();
         refreshConflicts();
-        refreshCrashes();
     }
 }
 
@@ -153,31 +143,6 @@ void Dashboard::refreshConflicts() {
         if (list != m_conflicts) {
             m_conflicts = list;
             emit conflictsChanged();
-        }
-    });
-}
-
-void Dashboard::refreshCrashes() {
-    m_client->get(QStringLiteral("/blackbox/crashes"), this, [this](const QJsonValue &data, const QString &error) {
-        if (!error.isEmpty()) return;
-        const QJsonArray crashes = data["crashes"].toArray();
-        QVariantMap crash;
-        if (!crashes.isEmpty()) {
-            const QJsonObject last = crashes.first().toObject();
-            const qint64 end = qint64(last["end"].toDouble());
-            if (last["boot"].toString() != data["seen"].toString() &&
-                QDateTime::currentSecsSinceEpoch() - end < RECENT_CRASH) {
-                const double minutes = last["minutes"].toDouble();
-                crash = {{"boot", last["boot"].toString()},
-                         {"when", localTime(end, QStringLiteral("ddd HH:mm"))},
-                         {"after", minutes < 60 ? QStringLiteral("%1 min").arg(std::lround(minutes))
-                                                : QStringLiteral("%1 h").arg(minutes / 60, 0, 'f', 1)},
-                         {"recorded", last["recorded"].toBool()}};
-            }
-        }
-        if (crash != m_crash) {
-            m_crash = crash;
-            emit crashChanged();
         }
     });
 }
@@ -255,12 +220,6 @@ void Dashboard::factoryReset(bool deleteProfiles) {
                        emit resetFinished();
                        refreshProfiles();
                    });
-}
-
-void Dashboard::dismissCrash() {
-    const QString boot = m_crash.value(QStringLiteral("boot")).toString();
-    m_client->post(QStringLiteral("/blackbox/seen"), {{"boot", boot}}, this,
-                   [this](const QJsonValue &, const QString &) { refreshCrashes(); });
 }
 
 void Dashboard::setFullOnce(bool enabled) {

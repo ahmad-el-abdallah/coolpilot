@@ -56,40 +56,33 @@ if [[ -r /etc/os-release ]]; then
     *" gentoo "*) DISTRO=gentoo ;;
   esac
 fi
-# What building needs (CMake, a C++ compiler, Qt 6.4+ base, SQLite) and what the window needs on top
+# What building needs (CMake, a C++ compiler, Qt 6.4+ base) and what the window needs on top
 # (Qt Quick, Qt Svg, and the Wayland plugin; Debian and Ubuntu ship Qt's QML modules as separate packages).
 case "$DISTRO" in
-  arch)   BUILD_PKGS=(cmake gcc make qt6-base sqlite)
+  arch)   BUILD_PKGS=(cmake gcc make qt6-base)
           WINDOW_PKGS=(qt6-declarative qt6-svg qt6-wayland) ;;
-  debian) BUILD_PKGS=(cmake g++ make qt6-base-dev libsqlite3-dev)
+  debian) BUILD_PKGS=(cmake g++ make qt6-base-dev)
           WINDOW_PKGS=(qt6-declarative-dev qt6-svg-dev qt6-wayland qml6-module-qtqml qml6-module-qtqml-workerscript
                        qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts
                        qml6-module-qtquick-shapes qml6-module-qtquick-templates qml6-module-qtquick-window) ;;
-  fedora) BUILD_PKGS=(cmake gcc-c++ make qt6-qtbase-devel sqlite-devel)
+  fedora) BUILD_PKGS=(cmake gcc-c++ make qt6-qtbase-devel)
           WINDOW_PKGS=(qt6-qtdeclarative-devel qt6-qtsvg-devel qt6-qtwayland) ;;
-  suse)   BUILD_PKGS=(cmake gcc-c++ make qt6-base-devel sqlite3-devel)
+  suse)   BUILD_PKGS=(cmake gcc-c++ make qt6-base-devel)
           WINDOW_PKGS=(qt6-declarative-devel qt6-svg-devel qt6-wayland) ;;
-  alpine) BUILD_PKGS=(cmake g++ make qt6-qtbase-dev sqlite-dev)
+  alpine) BUILD_PKGS=(cmake g++ make qt6-qtbase-dev)
           WINDOW_PKGS=(qt6-qtdeclarative-dev qt6-qtsvg-dev qt6-qtwayland) ;;
   *)      BUILD_PKGS=(); WINDOW_PKGS=() ;;   # Gentoo and the rest: only a hint
 esac
 $WANT_WINDOW || WINDOW_PKGS=()
-hint() {  # hint <what> : distro-specific install command
-  case "$DISTRO:$1" in
-    arch:build)    echo "sudo pacman -S --needed ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
-    debian:build)  echo "sudo apt install ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
-    fedora:build)  echo "sudo dnf install ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
-    suse:build)    echo "sudo zypper install ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
-    alpine:build)  echo "sudo apk add ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
-    gentoo:build)  echo "sudo emerge dev-build/cmake dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtsvg dev-qt/qtwayland dev-db/sqlite" ;;
-    *:build)       echo "install CMake, a C++ compiler, Qt 6.4+ (base, declarative, svg, wayland) and the SQLite headers with your package manager" ;;
-    arch:tools)    echo "sudo pacman -S --needed stress-ng glmark2" ;;
-    debian:tools)  echo "sudo apt install stress-ng glmark2" ;;
-    fedora:tools)  echo "sudo dnf install stress-ng glmark2" ;;
-    suse:tools)    echo "sudo zypper install stress-ng glmark2" ;;
-    alpine:tools)  echo "sudo apk add stress-ng glmark2" ;;
-    gentoo:tools)  echo "sudo emerge sys-apps/stress-ng media-libs/glmark2" ;;
-    *:tools)       echo "install stress-ng and glmark2 with your package manager" ;;
+hint() {  # the distro's command that installs them
+  case "$DISTRO" in
+    arch)   echo "sudo pacman -S --needed ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
+    debian) echo "sudo apt install ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
+    fedora) echo "sudo dnf install ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
+    suse)   echo "sudo zypper install ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
+    alpine) echo "sudo apk add ${BUILD_PKGS[*]} ${WINDOW_PKGS[*]}" ;;
+    gentoo) echo "sudo emerge dev-build/cmake dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtsvg dev-qt/qtwayland" ;;
+    *)      echo "install CMake, a C++ compiler and Qt 6.4+ (base, declarative, svg, wayland) with your package manager" ;;
   esac
 }
 
@@ -99,11 +92,6 @@ have_cmake_pkg() {
   for d in /usr/lib /usr/lib64 /usr/lib/*-linux-gnu /usr/lib/*-linux-musl /usr/local/lib /usr/local/lib64 /usr/share; do
     [[ -e $d/cmake/$1/$1Config.cmake ]] && return 0
   done
-  return 1
-}
-have_header() {
-  local d
-  for d in /usr/include /usr/local/include /usr/include/*-linux-gnu; do [[ -e $d/$1 ]] && return 0; done
   return 1
 }
 # The Qt version (6.4 is what Debian 12 and Ubuntu 24.04 ship)
@@ -118,7 +106,7 @@ qt_version() {
 build_deps_ok() {
   command -v cmake >/dev/null && command -v g++ >/dev/null || return 1
   command -v make >/dev/null || command -v ninja >/dev/null || return 1
-  have_cmake_pkg Qt6Core && have_cmake_pkg Qt6Network && have_cmake_pkg Qt6DBus && have_header sqlite3.h || return 1
+  have_cmake_pkg Qt6Core && have_cmake_pkg Qt6Network && have_cmake_pkg Qt6DBus || return 1
   if $WANT_WINDOW; then
     have_cmake_pkg Qt6Quick && have_cmake_pkg Qt6QuickControls2 && have_cmake_pkg Qt6Svg || return 1
   fi
@@ -139,12 +127,12 @@ fi
 
 # ------------------------------------------------------------------ what building needs
 if build_deps_ok; then
-  ok "CMake, C++ compiler, Qt 6 ($(qt_version || echo '?')) and SQLite headers"
+  ok "CMake, C++ compiler and Qt 6 ($(qt_version || echo '?'))"
 elif ((${#BUILD_PKGS[@]})); then
   if $CHECK_ONLY; then warn "build tools or Qt 6 are missing: the installer adds them (${BUILD_PKGS[*]} ${WINDOW_PKGS[*]})"
   else warn "build tools or Qt 6 are missing: installing them (${BUILD_PKGS[*]} ${WINDOW_PKGS[*]})"; fi
 else
-  bad "CMake, a C++ compiler, Qt 6.4+ and the SQLite headers are needed to build CoolPilot  →  $(hint build)"; FATAL=1
+  bad "CMake, a C++ compiler and Qt 6.4+ are needed to build CoolPilot  →  $(hint)"; FATAL=1
 fi
 if [[ -z $(find "$SRC/service/src" -name main.cpp 2>/dev/null) ]]; then bad "service/src is missing: run this from the CoolPilot folder"; FATAL=1; fi
 
@@ -155,10 +143,7 @@ else warn "no asus-armoury driver — CPU/GPU power limits will show as not supp
 if grep -qx asus_custom_fan_curve /sys/class/hwmon/hwmon*/name 2>/dev/null; then ok "custom fan curves"; else warn "no ASUS custom fan curves on this kernel/model"; fi
 if [[ ! -d /sys/devices/platform/asus-nb-wmi ]]; then warn "asus-nb-wmi not loaded — is this an ASUS laptop?"; fi
 
-# ------------------------------------------------------------------ optional tools
-missing=()
-for t in stress-ng glmark2; do command -v "$t" >/dev/null || missing+=("$t"); done
-if ((${#missing[@]})); then warn "optional, for crash tests: ${missing[*]}  →  $(hint tools)"; else ok "crash-test tools (stress-ng, glmark2)"; fi
+# ------------------------------------------------------------------ optional
 command -v powerprofilesctl >/dev/null && ok "powerprofilesctl" || warn "powerprofilesctl not found — performance mode is written directly"
 
 # ------------------------------------------------------------------ Docker
@@ -190,10 +175,6 @@ for u in asusd tlp auto-cpufreq tuned laptop-mode; do
     warn "$u is running and manages some of the same settings — it may undo changes (the app will show a warning)"
   fi
 done
-if [[ $INIT == systemd && ! -d /var/log/journal ]]; then
-  warn "journal isn't persistent — crash history only shows the current boot  →  sudo mkdir -p /var/log/journal && sudo systemctl restart systemd-journald"
-fi
-
 if ((FATAL)); then red "==> Can't install until the ✗ items above are fixed."; exit 1; fi
 if $CHECK_ONLY; then grn "==> This system can run CoolPilot. Install with:  sudo ./install.sh"; exit 0; fi
 
@@ -212,7 +193,7 @@ if ! build_deps_ok; then
     alpine) apk add "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}" ;;
   esac >"$PKG_LOG" 2>&1 || true
   if build_deps_ok; then ok "installed"; rm -f "$PKG_LOG"
-  else red "that didn't work. Install them yourself:  $(hint build)   (log: $PKG_LOG)"; exit 1; fi
+  else red "that didn't work. Install them yourself:  $(hint)   (log: $PKG_LOG)"; exit 1; fi
 fi
 QT=$(qt_version || true)
 if [[ -n $QT ]] && [[ $(printf '%s\n6.4\n' "$QT" | sort -V | head -1) != 6.4 ]]; then
@@ -327,10 +308,9 @@ else
   rc-service coolpilot start
 fi
 
-echo "==> Crash-test scripts in $USER_HOME/crashdiag (logs there are left alone)"
-as_user mkdir -p "$USER_HOME/crashdiag/logs"
-install -m 755 -o "$USER_NAME" -g "$USER_GROUP" "$SRC/crashdiag/crashdiag.sh" "$USER_HOME/crashdiag/crashdiag.sh"
-rm -f "$USER_HOME/crashdiag/pcie-watch.sh"   # removed in a later version
+# The crash-test scripts older versions installed. Their logs stay: only empty folders go.
+as_user rm -f "$USER_HOME/crashdiag/crashdiag.sh" "$USER_HOME/crashdiag/pcie-watch.sh"
+as_user rmdir "$USER_HOME/crashdiag/logs" "$USER_HOME/crashdiag" 2>/dev/null || true
 
 echo "==> App launcher entry + icon"
 APPS="$USER_HOME/.local/share/applications"
@@ -343,7 +323,7 @@ if $HAVE_WINDOW; then
   cat > "$APPS/coolpilot.desktop" <<DESKTOP
 [Desktop Entry]
 Name=CoolPilot
-Comment=Fans, power, CPU frequency and crash diagnostics for your laptop
+Comment=Fans, power, CPU frequency and displays for your laptop
 Exec=/usr/local/bin/coolpilot open
 Icon=coolpilot
 Terminal=false

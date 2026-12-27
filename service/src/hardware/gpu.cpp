@@ -4,6 +4,8 @@
 #include "base/tools.h"
 #include "hardware/sysfs.h"
 
+#include <QElapsedTimer>
+
 namespace gpu {
 
 namespace {
@@ -61,6 +63,21 @@ QJsonObject snapshot() {
         out["driver"] = vals[9];
     }
     return out;
+}
+
+QJsonValue recentTemp() {
+    static QElapsedTimer asked;
+    static QJsonValue temp;
+    const auto state = powerState();
+    if (!state || *state == QLatin1String("suspended")) {
+        asked.invalidate();
+        return QJsonValue::Null;
+    }
+    if (!asked.isValid() || asked.hasExpired(30000)) {
+        temp = json::orNull(snapshot()["temp"]);
+        asked.start();
+    }
+    return temp;
 }
 
 } // namespace gpu

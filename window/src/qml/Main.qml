@@ -26,8 +26,6 @@ ApplicationWindow {
         { name: "System Resources", pages: [{ id: "processes", label: "Processes", glyph: "tool" }] },
         { name: "Privacy & Storage", pages: [{ id: "wipe", label: "Wipe files", glyph: "trash" }] },
         { name: "Profiles & Automation", pages: [{ id: "profiles", label: "Profiles & backup", glyph: "menu" }, { id: "alerts", label: "Alerts", glyph: "bell" }] },
-        { name: "Diagnostics", pages: [{ id: "history", label: "History & black box", glyph: "history" }, { id: "report", label: "Repair report", glyph: "file" },
-                                      { id: "diagnostics", label: "Crash diagnostics", glyph: "warning" }] },
         { name: "System", pages: [{ id: "system", label: "System & warranty", glyph: "settings" }] }
     ]
     readonly property var pageList: sections.reduce((all, s) => all.concat(s.pages), [])
@@ -35,8 +33,7 @@ ApplicationWindow {
     readonly property var pageFiles: ({ dashboard: "DashboardPage.qml", stability: "StabilityPage.qml", power: "PowerPage.qml",
                                           fans: "FansPage.qml", gpu: "GpuPage.qml", battery: "BatteryPage.qml",
                                           displays: "DisplaysPage.qml", input: "InputPage.qml", workspaces: "WorkspacesPage.qml", nightlight: "NightLightPage.qml",
-                                          history: "HistoryPage.qml", alerts: "AlertsPage.qml", profiles: "ProfilesPage.qml", report: "RepairReportPage.qml",
-                                          diagnostics: "DiagnosticsPage.qml", system: "SystemPage.qml",
+                                          alerts: "AlertsPage.qml", profiles: "ProfilesPage.qml", system: "SystemPage.qml",
                                           processes: "ProcessesPage.qml", vibe: "VibePage.qml", docker: "DockerPage.qml", wipe: "WipeFilesPage.qml", "omega-agent": "OmoAgentPage.qml" })
     // Pages that show the live sensors, and pages that show the laptop's settings: only these ask for them.
     readonly property var sensorPages: ["stability", "power", "fans", "gpu", "battery"]

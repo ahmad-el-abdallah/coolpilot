@@ -6,7 +6,7 @@ import time
 from faketree import BATTERY, add_session, fake_script, tool_calls, w
 
 OMARCHY = tempfile.mkdtemp(prefix="coolpilot-contract-omarchy-")   # stands for /usr/share/omarchy/shell
-SERVICE_ENV = {"COOLPILOT_BLACKBOX_INTERVAL": "0.1", "COOLPILOT_OMARCHY_SHELL": OMARCHY, "COOLPILOT_ALERT_RETRY_SECONDS": "0.5"}
+SERVICE_ENV = {"COOLPILOT_ALERT_CHECK_INTERVAL": "0.1", "COOLPILOT_OMARCHY_SHELL": OMARCHY, "COOLPILOT_ALERT_RETRY_SECONDS": "0.5"}
 
 CPU_TEMP = "sys/class/hwmon/hwmon5/temp1_input"
 TEST_TITLE = "CoolPilot test alert"

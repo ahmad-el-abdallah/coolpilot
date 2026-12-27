@@ -15,8 +15,6 @@ ROOT = os.path.join(_BASE, "machine")   # a link to the tree in use: reset() put
 _target = ROOT                          # the machine every 0.1 s never sees one half built
 _trees = 0
 CONF = tempfile.mkdtemp(prefix="coolpilot-contract-conf-")
-DATA = tempfile.mkdtemp(prefix="coolpilot-contract-data-")
-DIAG = tempfile.mkdtemp(prefix="coolpilot-contract-diag-")
 BIN = tempfile.mkdtemp(prefix="coolpilot-contract-bin-")   # fake programs (nvidia-smi, docker, ...) go here, and this is the service's whole PATH
 RUN_USER = tempfile.mkdtemp(prefix="coolpilot-contract-run-")  # an empty /run/user: the service must never find the real desktop
 SESSION_HOME = tempfile.mkdtemp(prefix="coolpilot-contract-home-")  # the desktop user's home: the service never sees the real one (COOLPILOT_SESSION_HOME)
@@ -26,7 +24,6 @@ LOGS = tempfile.mkdtemp(prefix="coolpilot-contract-logs-")  # what the fake prog
 ARM = "sys/class/firmware-attributes/asus-armoury/attributes"
 FAN_HWMON = "sys/class/hwmon/hwmon9"
 BATTERY = "sys/class/power_supply/BAT1"
-CRASH_BOOT = "a" * 32
 
 
 def w(rel, value):
@@ -124,7 +121,7 @@ def read(rel):
 
 
 def reset():
-    """A fresh machine: the tree rebuilt from nothing (what an earlier test added is gone), the service's saved settings and history gone, no fake programs."""
+    """A fresh machine: the tree rebuilt from nothing (what an earlier test added is gone), the service's saved settings gone, no fake programs."""
     global _target, _trees
     _trees += 1
     stop_engine()
@@ -143,14 +140,11 @@ def reset():
     for name in os.listdir(RUN_USER):   # logged-in sessions of the last test (the sockets of the services stay)
         if name.isdigit():
             shutil.rmtree(os.path.join(RUN_USER, name), ignore_errors=True)
-    for folder in (CONF, DIAG, BIN, LOGS, SESSION_HOME):
+    for folder in (CONF, BIN, LOGS, SESSION_HOME):
         for f in os.listdir(folder):
             if f != "token":
                 path = os.path.join(folder, f)
                 shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
-    for f in os.listdir(DATA):
-        if not f.startswith("blackbox.db"):   # the recorder holds this open; its tests clear it through the API
-            os.remove(os.path.join(DATA, f))
 
 
 _engine = None

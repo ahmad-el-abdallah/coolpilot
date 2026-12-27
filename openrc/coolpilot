@@ -18,6 +18,5 @@ depend() {
 }
 
 start_pre() {
-	checkpath -d -m 0755 -o root:root /var/lib/coolpilot
 	checkpath -d -m 0755 -o root:root /run/coolpilot
 }

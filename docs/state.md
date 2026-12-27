@@ -24,7 +24,6 @@ A change that can't be saved (full or read-only disk) still reaches the hardware
   "nightlight": {"mode": "schedule", "day_temp": 6500, ...},
   "keyboard_rgb": {"mode": "static", "rgb": [255,255,255], "speed": 0},
   "warranty": {"start": "2024-01-15", "end": "2027-01-15", ...},
-  "blackbox": true,
   "displays": {"main": "eDP-1", "layouts": {"<connected monitors>": [...]}, "extended": {"<connected monitors>": [...]}}
 }
 ```
@@ -41,56 +40,9 @@ A change that can't be saved (full or read-only disk) still reaches the hardware
 }
 ```
 
-## Data Directory: `/var/lib/coolpilot/`
+## Left by older versions
 
-| File | Purpose |
-|---|---|
-| `blackbox.db` | SQLite database (WAL mode, synchronous=FULL) |
+Versions up to 2026-12-27 recorded a history. Nothing reads or writes these any more, and nothing deletes them:
 
-### blackbox.db Schema
-
-```sql
--- Raw 2-second readings (3 days)
-CREATE TABLE samples (
-  ts REAL, boot TEXT, cpu_temp REAL, cpu_mhz REAL, cpu_usage REAL,
-  load1 REAL, gpu_temp REAL, gpu_w REAL, gpu_state TEXT,
-  ssd_temp REAL, ram_temp REAL, fan1 INTEGER, fan2 INTEGER,
-  bat_w REAL, bat_v REAL, bat_pct INTEGER, ac INTEGER,
-  profile TEXT, stability INTEGER
-);
-
--- Per-minute aggregates (1 year)
-CREATE TABLE minutes (
-  ts INTEGER, boot TEXT, n INTEGER,
-  cpu_temp REAL, cpu_temp_max REAL, gpu_temp REAL, gpu_temp_max REAL,
-  cpu_usage REAL, bat_w REAL, fan REAL, ac INTEGER, stability INTEGER, profile TEXT,
-  PRIMARY KEY (ts, boot)
-);
-
--- Crash captures (permanent)
-CREATE TABLE crashes (
-  boot TEXT PRIMARY KEY, start REAL, end REAL, samples TEXT  -- JSON
-);
-
--- Clean shutdown markers (for crash detection on OpenRC)
-CREATE TABLE shutdowns (
-  boot TEXT PRIMARY KEY, ts REAL
-);
-```
-
-### Retention Policy
-- **Raw samples**: 3 days (`SAMPLE_DAYS = 3`)
-- **Minute aggregates**: 1 year (`MINUTE_DAYS = 365`)
-- **Crash captures**: Permanent (last 2 minutes before crash, `CRASH_WINDOW = 120s`)
-
-### Crash Detection
-
-- **systemd**: Uses `journalctl --list-boots` + scans last 80 lines for shutdown messages
-- **OpenRC (no journald)**: Falls back to `blackbox.cpp` — boot with no entry in `shutdowns` table = crash
-
-### Shutdown Handler
-
-`service/src/records/blackbox.cpp` installs a SIGTERM/SIGINT handler that writes the boot into the `shutdowns` table and ends the program.
-
-Every init system sends SIGTERM before a real shutdown/reboot. Restarting the service sends it too, so
-the start of the service first removes the marker of the running boot: a freeze after a restart still counts.
+- `/var/lib/coolpilot/blackbox.db`, and the crash-test logs in `~/crashdiag/logs`
+- in `config.json`: `blackbox`, `crash_seen`, `crash_alerted`, `report_excluded`, `report_symptoms`, and `alerts.items.crash`

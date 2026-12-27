@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import smoke  # noqa: E402
 
 PAGES = ["dashboard", "stability", "power", "fans", "gpu", "battery", "input", "displays", "workspaces", "nightlight", "processes", "alerts",
-         "profiles", "history", "report", "diagnostics", "system", "docker", "vibe", "omega-agent", "wipe"]
+         "profiles", "system", "docker", "vibe", "omega-agent", "wipe"]
 
 
 def main(binary, out):

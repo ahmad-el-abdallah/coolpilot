@@ -20,10 +20,10 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 ICON = "\U000F0210"
 BASE = {"device": "X", "profile": "balanced", "stability": False, "cpu_temp": 51.2, "cpu_mhz": 2345.6,
         "gpu_state": "active", "gpu_temp": 60, "fans": [3000, 2900], "fan_mode": "default", "battery": 80,
-        "ac": True, "charge_limit": 80, "full_once": False, "new_crash": False}
+        "ac": True, "charge_limit": 80, "full_once": False}
 CASES = {
     "running": BASE,
-    "stability and crash": {**BASE, "stability": True, "new_crash": True, "profile": "quiet", "gpu_state": "suspended"},
+    "stability": {**BASE, "stability": True, "profile": "quiet", "gpu_state": "suspended"},
     "rounds half to even (52.5, 53.5)": {**BASE, "cpu_temp": 52.5, "gpu_temp": 53.5},
     "turbo, charging once": {**BASE, "profile": "performance", "full_once": True, "ac": False},
     "unknown profile": {**BASE, "profile": "custom"},
@@ -74,7 +74,7 @@ class FakeUnixServer:
                     req = json.loads(line)
                 except ValueError:
                     req = {}
-                if req.get("method") == "GET" and req.get("path") == "/api/status?crash=1":
+                if req.get("method") == "GET" and req.get("path") == "/api/status":
                     ans = {"status": 200, "body": current["status"]}
                 else:
                     ans = {"status": 403, "body": {"error": "forbidden"}}
@@ -114,9 +114,8 @@ def check_against_service(binary, service):
     faketree.reset()
     sock = os.path.join(faketree.RUN_USER, "bar-e2e.sock")
     env = {"PATH": faketree.BIN, "HOME": faketree.CONF, "COOLPILOT_SOCKET": sock, "COOLPILOT_SYSFS_ROOT": faketree.ROOT,
-           "COOLPILOT_CONFIG_DIR": faketree.CONF, "COOLPILOT_DATA_DIR": faketree.DATA, "COOLPILOT_DIAG_DIR": faketree.DIAG,
-           "COOLPILOT_RUN_USER": faketree.RUN_USER, "COOLPILOT_SESSION_HOME": faketree.SESSION_HOME,
-           "DOCKER_HOST": "unix://" + os.path.join(faketree.RUN_USER, "no-docker.sock"), "COOLPILOT_BLACKBOX_INTERVAL": "3600",
+           "COOLPILOT_CONFIG_DIR": faketree.CONF, "COOLPILOT_RUN_USER": faketree.RUN_USER, "COOLPILOT_SESSION_HOME": faketree.SESSION_HOME,
+           "DOCKER_HOST": "unix://" + os.path.join(faketree.RUN_USER, "no-docker.sock"), "COOLPILOT_ALERT_CHECK_INTERVAL": "3600",
            "COOLPILOT_DISPLAY_WATCH_INTERVAL": "3600"}
     proc = subprocess.Popen([service], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:

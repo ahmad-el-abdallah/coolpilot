@@ -18,7 +18,7 @@
 
 // Export and import CoolPilot's choices as one JSON file: saved profiles, the Stability setup and preferences. Values
 // are checked for type, not against this laptop's live ranges: they're fitted into the firmware's range when applied,
-// like any profile. Things that only make sense on the machine that made them (crash ids, the charge-once timer, the
+// like any profile. Things that only make sense on the machine that made them (the charge-once timer, the
 // token) are never exported.
 namespace backup {
 
@@ -28,8 +28,7 @@ const QString FORMAT = QStringLiteral("coolpilot-backup");
 constexpr int VERSION = 1;
 const QStringList PARTS{"profiles", "stability", "preferences"};
 const QStringList PREFERENCE_KEYS{"boot_profile",      "active_profile", "stability_on", "fan_mode", "fan_custom",
-                                  "charge_limit_boot", "keyboard_rgb",   "nightlight",   "blackbox", "alerts",
-                                  "warranty",          "report_symptoms"};
+                                  "charge_limit_boot", "keyboard_rgb",   "nightlight",   "alerts",   "warranty"};
 
 // a setting value that's the right type for its setting (the range is fitted when applied)
 QJsonValue checkedValue(const QString &key, const QJsonValue &value) {
@@ -160,8 +159,7 @@ QJsonObject checkedPreferences(const QJsonValue &data, QStringList &warn) {
     for (const char *k : {"boot_profile", "active_profile"})
         if (in[QLatin1String(k)].isString() && in[QLatin1String(k)].toString().size() <= 40)
             out[QLatin1String(k)] = in[QLatin1String(k)];
-    for (const char *k : {"stability_on", "blackbox"})
-        if (in[QLatin1String(k)].isBool()) out[QLatin1String(k)] = in[QLatin1String(k)];
+    if (in["stability_on"].isBool()) out["stability_on"] = in["stability_on"];
     if (fanMode::isMode(in["fan_mode"])) out["fan_mode"] = in["fan_mode"];
     if (!in["fan_custom"].isNull() && !in["fan_custom"].isUndefined()) {
         const QJsonValue spec = checkedFanSpec(in["fan_custom"], QStringLiteral("custom fan curves"), warn);
@@ -209,7 +207,6 @@ QJsonObject checkedPreferences(const QJsonValue &data, QStringList &warn) {
                 clean[QLatin1String(k)] = w[QLatin1String(k)].toString().left(120);
         out["warranty"] = json::nullIfEmpty(clean);
     }
-    if (in["report_symptoms"].isString()) out["report_symptoms"] = in["report_symptoms"].toString().left(4000);
     return out;
 }
 

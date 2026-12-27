@@ -11,7 +11,7 @@
   then what the header declares. One header per module
 - **Comments** say why, or warn; what a function gives back or refuses belongs above its declaration in the header
 - **C++20** (the wipe helper is C++17), Qt 6.4+ (Debian 12 and Ubuntu 24.04 ship 6.4: nothing newer may be used; for example `QTimeZone::UTC` is 6.5). `-Wall -Wextra`
-- The service links **Qt Core and Network and SQLite only**; the command and the bar link Qt Core only; the window adds Gui, Qml, Quick,
+- The service links **Qt Core and Network only**; the command and the bar link Qt Core only; the window adds Gui, Qml, Quick,
   QuickControls2, Svg, DBus
 - No private Qt API, no `QT_NO_CAST_FROM_BYTEARRAY` escapes, argument lists instead of shell lines when starting programs
 - A refusal is an error answer with a sentence the user can read (`{"error": "..."}`, status 400, 403, 404, 409, 500...), never a crash
@@ -21,7 +21,7 @@
 
 ### QML (window)
 - Basic style of Qt Quick Controls; the theme comes from `theme.*` (Omarchy's colours), fonts are bundled
-- One file for each page (`<Name>Page.qml`) and one for each part used twice; shared arithmetic in `*.js` (`Format.js`, `Chart.js`, ...)
+- One file for each page (`<Name>Page.qml`) and one for each part used twice; shared arithmetic in `*.js` (`Format.js`, `Docker.js`, ...)
 - Only the open page is loaded; every timer is tied to the window being visible; no endless animation
 - Names used by a page's own delegates can't be `x`, `y` or other `Item` properties; a page can't have a property called `data`
 - Anything dragged with the mouse needs `preventStealing: true`
@@ -67,8 +67,7 @@ The naming rules for files, components and tests are in the [README](../README.m
 - **Settings keys**: snake_case (`cpu_max_mhz`, `gpu_dynamic_boost`)
 - **API paths**: `/api/settings/<key>`, `/api/fans/<n>`, `/api/processes`
 - **Config files**: JSON in `/etc/coolpilot/`
-- **Database**: SQLite at `/var/lib/coolpilot/blackbox.db`
-- **Never renamed**: API URLs, page ids, `COOLPILOT_*` variables, saved JSON keys and database columns
+- **Never renamed**: API URLs, page ids, `COOLPILOT_*` variables and saved JSON keys
 - **Omo Agent**: `omo` in our own code. `omega` stays where something outside depends on it: `/api/omega-agent`,
   the page id `omega-agent`, `COOLPILOT_OMEGA_HOME`, and the engine's own names (`omega_gguf`, `/tmp/omega-serve-<port>.pid`)
 

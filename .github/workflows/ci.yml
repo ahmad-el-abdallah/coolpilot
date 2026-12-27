@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: shellcheck -S warning install.sh uninstall.sh crashdiag/*.sh ci/*.sh
+      - run: shellcheck -S warning install.sh uninstall.sh ci/*.sh
 
   wipe-helper:
     # The C++ programs (wipe/, bar/, cli/, window/, service/; Qt 6) are built and tested on Arch, which has a current Qt 6.
@@ -49,7 +49,7 @@ jobs:
       - name: Install the build tools and Qt 6
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq cmake g++ make qt6-base-dev qt6-declarative-dev qt6-svg-dev libsqlite3-dev
+          sudo apt-get install -y -qq cmake g++ make qt6-base-dev qt6-declarative-dev qt6-svg-dev
       - name: Build
         run: |
           for t in service:coolpilotd cli:coolpilot-cli bar:coolpilot-bar window:coolpilot-window wipe:coolpilot-wipe; do

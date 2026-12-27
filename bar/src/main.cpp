@@ -65,7 +65,7 @@ QJsonObject fetchStatus() {
     if (::connect(fd, reinterpret_cast<sockaddr *>(&sa), sizeof sa) != 0)
         throw Failure{notRunning(sock, QString::fromLocal8Bit(std::strerror(errno)))};
 
-    static constexpr char REQUEST[] = "{\"method\":\"GET\",\"path\":\"/api/status?crash=1\"}\n";
+    static constexpr char REQUEST[] = "{\"method\":\"GET\",\"path\":\"/api/status\"}\n";
     constexpr qsizetype REQUEST_SIZE = static_cast<qsizetype>(sizeof(REQUEST) - 1);
     for (qsizetype sent = 0; sent < REQUEST_SIZE;) {
         const ssize_t n = ::send(fd, REQUEST + sent, static_cast<size_t>(REQUEST_SIZE - sent), MSG_NOSIGNAL);

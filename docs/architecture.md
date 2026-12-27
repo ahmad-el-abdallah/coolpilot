@@ -11,7 +11,7 @@ coolpilot-cli      `coolpilot status|mode|…`    Qt Core only; `coolpilot` with
 coolpilot-bar      `coolpilot bar` for bars     Qt Core only, plain AF_UNIX, no event loop (4–5 ms per run)
    │  /run/coolpilot/socket, one JSON line each way
    ▼
-coolpilotd         the service, as root         Qt Core + Network + SQLite. No GUI libraries
+coolpilotd         the service, as root         Qt Core + Network. No GUI libraries
    │
    └─ sysfs · hwmon · nvidia-smi · the user's session (Hyprland, Sway, GNOME, KDE, X11) · the Docker Engine socket
 
@@ -24,7 +24,7 @@ rest to `coolpilot-cli`).
 
 ## Why two programs
 
-The service has to write to the hardware as root, record the black box and re-apply settings while no window is open. A window as
+The service has to write to the hardware as root, raise alerts and re-apply settings while no window is open. A window as
 root is unsafe, and a window that never closes isn't light. So: a small root **service** without any interface, and a **window**
 that runs as the user and is gone when closed. Set up Vibe, Omo Agent and Wipe files act as the desktop user anyway, so the window
 does them itself (`window/src/tools/`, library `usertools`); the service doesn't serve them.
@@ -40,14 +40,14 @@ talk is decided by the peer's user id (`SO_PEERCRED`): root and the account Cool
 
 ### Service (`service/`, `coolpilotd`)
 - Runs as **root** for sysfs write access; `RuntimeDirectory=coolpilot` (systemd) or `checkpath` (OpenRC) makes `/run/coolpilot`
-- `main.cpp` reads the environment, opens the socket, handles SIGTERM, starts the recorder, the charge-limit watcher, the alert
+- `main.cpp` reads the environment, opens the socket, handles SIGTERM, starts the charge-limit watcher, the alert
   watcher and the display watcher. `coolpilotd --apply [--reapply]` is what the boot and resume units run: it puts the saved choices
   back and exits without opening the socket (exit 1 = something was skipped, which is expected on battery)
 - `server.*` is the socket and the caller check, `api.*` the calls; the work is in the other files (see `development.md`)
-- Files on disk keep their format: `config.json`, `profiles.json`, `stability.json`, `blackbox.db`
+- Files on disk keep their format: `config.json`, `profiles.json`, `stability.json`
 
 ### Window (`window/`, `coolpilot-window`)
-- Qt Quick, all 21 pages, `Ctrl+K` search, follows the Omarchy theme and language; runs as the **desktop user**
+- Qt Quick, all 18 pages, `Ctrl+K` search, follows the Omarchy theme and language; runs as the **desktop user**
 - `client.*` asks the service (and answers Vibe, Omo Agent and Wipe files itself); `poller.*` asks one address again and again
   for a page, and only while the window can be seen
 - One window at a time (`instance.*`): a second start tells the first, which comes to the front
@@ -70,19 +70,20 @@ talk is decided by the peer's user id (`SO_PEERCRED`): root and the account Cool
 | Installed size | 27 MB plus WebKitGTK (137 MB) | a few MB plus Qt |
 
 The service's own CPU and memory in C++ (the old numbers were 0.9% and 54 MB) have not been measured on the laptop: 58% of what the
-service uses is time inside the kernel (reading sensors, writing the black box), which C++ doesn't make faster.
+service uses is time inside the kernel (reading sensors), which C++ doesn't make faster.
 
 ## Decisions
 
 - **The browser version is gone** (decided 2026-12-26). No web server, no `http://127.0.0.1:8787`, no `coolpilot open --browser`.
 - **The look is Vibe's**, following the Omarchy theme.
 - **Only the account CoolPilot was installed for (and root) may control it.** This laptop has just one personal account.
-- **SQLite stays for the history only.** Settings are JSON files. The black box writes a row every 2 seconds and must survive a freeze in
-  the middle of a write; as JSON the whole file would be rewritten each time.
+- **The black box and the pages on it are gone** (decided 2026-12-27, the user's call): *History & black box*, *Repair report* and *Crash
+  diagnostics*, with the recorder, crash detection, the crash-test script and SQLite. Alerts kept their own look at the laptop every 2 s
+  (`alerts::startWatcher()`), and the bar's GPU temperature comes from `gpu::recentTemp()`. Old backups that hold their settings still import.
 - **Hardware writes only through the whitelist**, checked against the firmware's live limits.
 - **Phase 4 skipped the day-long comparison and the two weeks of daily use** (2026-12-27, the user's call). The C++ service had not
   run as root on the laptop before the switch. The way back: the git tag `python-last` is the last Python version, and
-  `ci/downgrade-test.sh` shows that installing it over the new version keeps the settings, the token and the history.
+  `ci/downgrade-test.sh` shows that installing it over the new version keeps the settings and the token.
 
 ## Key Design Patterns
 
@@ -101,10 +102,7 @@ Four modes: `default` (factory), `stability` (anti-freeze curve), `performance` 
 ### 5. Desktop Session Access from Root
 The service runs as root but needs the user's D-Bus/compositor socket: `service/src/desktop/session.cpp` starts the desktop's own programs (`hyprctl`, `swaymsg`, `gdbus`, `kscreen-doctor`, `xrandr`, `notify-send`…) as the logged-in user with that user's `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`. Used by alert delivery and everything in `monitors.cpp`, `pointer.cpp`, `nightlight.cpp` and the workspaces calls.
 
-### 6. Crash Detection Without journald (OpenRC)
-`service/src/records/blackbox.cpp` records the `shutdowns` table from a SIGTERM handler (every init system sends SIGTERM on real shutdown). Boot with no clean-shutdown marker = crash. `crashdiag.cpp` falls back to this when there is no `journalctl`.
-
-### 7. Changes to the Displays Undo Themselves
+### 6. Changes to the Displays Undo Themselves
 `service/src/displays/monitors.cpp` holds the timer for "Keep these display settings?", not the page: the page may be on the screen that went
 dark. A timer in the service looks every 3 s at `/sys/class/drm/*/status` and the desktops' sockets (small files, no
 programs started) and puts back the arrangement remembered for that set of monitors.

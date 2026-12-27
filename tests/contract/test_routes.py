@@ -9,19 +9,15 @@ import re
 import faketree
 
 GOLDEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden", "routes.json")
-BOOT = "0" * 32
 PATHS = """
 / /api /api/ /api/nothing /api/sensors /api/sensors/ /api/settings /api/settings/ /api/settings/cpu_boost /api/settings/nothing /api/settings/a/b
 /api/fans /api/fans/ /api/fans/mode /api/fans/1 /api/fans/one /api/fans/+1 /api/fans/1/x /api/keyboard /api/keyboard/x
 /api/profiles /api/profiles/ /api/profiles/nothing /api/profiles/nothing/apply /api/profiles/nothing/boot /api/profiles/nothing/x /api/profiles/a%2Fb/apply
 /api/reset /api/reset/x /api/stability /api/stability/config /api/stability/reset /api/stability/section /api/stability/boot /api/stability/x
 /api/battery /api/battery/full-once /api/backup /api/backup/inspect /api/backup/restore /api/backup/x
-/api/system /api/system/warranty /api/system/x /api/status /api/status?crash=1 /api/status/x
-/api/report /api/report?days=x /api/report?days=31 /api/report/exclude /api/report/symptoms /api/report/x
-/api/diag /api/diag/start /api/diag/stop /api/diag/mark /api/diag/logs /api/diag/logs/nothing /api/diag/report /api/diag/crashes /api/diag/x
+/api/system /api/system/warranty /api/system/x /api/status /api/status/x
 /api/processes /api/processes?limit=x /api/processes?limit=-1 /api/processes/clean /api/processes/x
-/api/blackbox /api/blackbox/crashes /api/blackbox/crashes/nothing /api/blackbox/crashes/BOOT /api/blackbox/seen /api/blackbox/x
-/api/history /api/history?range=x /api/history/x /api/nightlight /api/nightlight/x
+/api/nightlight /api/nightlight/x
 /api/pointer /api/pointer/ /api/pointer/input-lua /api/pointer/touchpad /api/pointer/x/y
 /api/gpu /api/gpu/x /api/gpu/desktop-mode /api/gpu/desktop-mode/restart /api/gpu/desktop-mode/x
 /api/monitors /api/monitors/arrange /api/monitors/project /api/monitors/keep /api/monitors/revert /api/monitors/identify /api/monitors/x
@@ -36,7 +32,7 @@ PATHS = """
 /api/docker/networks /api/docker/networks/n1/remove /api/docker/networks/n1/connect /api/docker/networks/n1/disconnect /api/docker/networks/n1/x
 /api/docker/volumes /api/docker/volumes/v1/remove /api/docker/volumes/v1/x /api/docker/system/df /api/docker/system/prune /api/docker/system/x
 /api/docker/daemon /api/docker/daemon/status /api/docker/daemon/start /api/docker/daemon/x
-""".replace("BOOT", BOOT).split()
+""".split()
 
 
 def _answers(client):
