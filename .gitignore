@@ -14,9 +14,6 @@ config.json
 profiles.json
 stability.json
 
-# notes for Claude Code (local only)
-CLAUDE.md
-
 # the C++ helpers' build folders
 /wipe/build/
 /bar/build/
