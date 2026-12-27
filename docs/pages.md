@@ -1,4 +1,4 @@
-# Pages Reference (21)
+# Pages Reference (18)
 
 All pages accessible via sidebar navigation or `Ctrl+K` search.
 
@@ -132,7 +132,6 @@ All pages accessible via sidebar navigation or `Ctrl+K` search.
 - CPU hot (configurable threshold)
 - Battery low (configurable 5–50 %, only while unplugged, once per discharge)
 - Stability mode off
-- Crash detected
 - **Per-user delivery** (finds all logged-in sessions)
 - **Test button** — sends test notification
 - **Backends**: `notify-send` (libnotify), GNOME/KDE native, mako/dunst/swaync
@@ -149,53 +148,24 @@ All pages accessible via sidebar navigation or `Ctrl+K` search.
 
 ---
 
-## 14. History & Black Box
-**Charts** from black box recorder (2s samples → 1min aggregates):
-- **Ranges**: 6h, 24h, 7d, 30d, 90d
-- **Metrics**: CPU temp/usage, GPU temp, battery power, fan RPM, AC, Stability
-- **Crash markers** on timeline
-- **Crash detail** — last 2 minutes before crash (temp peaks, power, state)
-
----
-
-## 15. Repair Report
-**PDF evidence for warranty/service center**:
-- **Period**: last 30 days (configurable)
-- **Includes**: crash history, black box summaries, temperature peaks, uptime
-- **Exclude boots** from report
-- **Custom symptoms** text field
-- **Warranty info** — start/end date, territory, note (stored locally)
-
----
-
-## 16. Crash Diagnostics
-**Stress tests** via `crashdiag/crashdiag.sh`:
-- **Tests**: idle, cpu, ram, gpu, disk, all (1-120 min)
-- **Area marks** — 10 zones (1-9, 0) sent via stdin
-- **Logs** — per-test with marks, kernel log tail
-- **Results** — survived/failed with timestamps
-- **Report** — full diagnostic dump (journalctl, dmesg, hw info)
-
----
-
-## 17. System & Warranty
+## 14. System & Warranty
 - **Device info**: model, vendor, serial, BIOS, CPU, kernel, uptime
 - **CPU driver/governor** (amd_pstate, intel_pstate, etc.)
 - **GPU state** (active/suspended)
 - **Conflicting tools** warning (asusd, TLP, etc.)
 - **Warranty tracker**: start/end date, territory, notes
-- **Feature availability** badges (fan curves, diagnostics, GPU mode switch)
+- **Feature availability** badges (fan curves, GPU mode switch)
 
 ---
 
-## 18. Docker
+## 15. Docker
 - **Daemon**: *Now* — Start / Stop; *On boot* — "Start at boot" switch (`systemctl enable/disable docker docker.socket`, OpenRC `rc-update`)
 - **Containers**: grouped by app (Docker Compose project) in collapsible sections with Start/Restart/Stop-all per app, plus a flat "All" view; start/stop/restart/pause/remove, per-container **Auto-start** switch (restart policy `unless-stopped`/`no`), detail drawer (config, network, storage, limits, logs, exec)
 - **Resources**: live CPU/memory/net/disk (polled only while this tab is open)
 - **Images / Networks / Volumes**: list, pull/create, remove
 - **System**: disk usage and prune
 
-## 19. Set up Vibe
+## 16. Set up Vibe
 Installs [Vibe](https://github.com/ahmad-el-abdallah/vibe), a native desktop app that shows all your GitHub repositories and clones
 them into one folder. Same pattern as Omo Agent.
 - **Status badges**: Vibe folder, folder icon, Git, GitHub CLI, GitHub account (only the name, from `gh config get`), Vibe app
@@ -211,7 +181,7 @@ them into one folder. Same pattern as Omo Agent.
 - **Remove** runs Vibe's own `uninstall.sh` as your user. It removes only what the installer made; the folder and every project stay.
 - API: `GET /api/vibe`, `POST /api/vibe/setup` (`{folder, folder_icon, source}`), `POST /api/vibe/open`, `POST /api/vibe/remove`.
 
-## 20. Omo Agent
+## 17. Omo Agent
 Sets up Omo Agent (a local LLM engine) with the public installer
 [ahmad-el-abdallah/omo-agent](https://github.com/ahmad-el-abdallah/omo-agent).
 - **Status badges**: NVIDIA driver, CUDA toolkit (`/opt/cuda/bin/nvcc`), engine built, default model, Omo Agent app, running now
@@ -235,7 +205,7 @@ Sets up Omo Agent (a local LLM engine) with the public installer
 
 ---
 
-## 21. Wipe files
+## 18. Wipe files
 Overwrites files and folders where they are stored, then deletes them, and tells you **before** you confirm how sure it can be that they are gone.
 - **Add** files and folders with the built-in browser (the window picks real paths) or by pasting a path. Every line is reviewed first: nothing changes until you confirm.
 - **Badges**: *Wiped* (overwritten in place on a drive that keeps nothing else), *Cleaned* (overwritten, but the drive may keep a hidden copy: SSD, USB stick or adapter, snapshot, small file, attached data), *Deleted* (only deleted: copy-on-write, compressed, shared or network storage), *Blocked* (system files, the home folder, a mounted drive). After the wipe the badge shows what was kept, and anything left behind is listed with the reason.

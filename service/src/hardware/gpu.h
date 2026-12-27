@@ -8,4 +8,5 @@
 namespace gpu {
 std::optional<QString> powerState();
 QJsonObject snapshot();
+QJsonValue recentTemp(); // at most half a minute old; null while the card sleeps
 } // namespace gpu

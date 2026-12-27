@@ -64,7 +64,7 @@ def test_status_says_what_the_laptop_is_doing(cli, client):
 
 def test_status_json_is_the_service_answer(cli, client):
     data = json.loads(ok(cli("status", "--json")))
-    now = client.get("/api/status?crash=1").get_json()
+    now = client.get("/api/status").get_json()
     assert set(data) == set(now) and data["device"] == now["device"] and data["profile"] == "balanced"
 
 

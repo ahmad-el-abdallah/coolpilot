@@ -8,6 +8,6 @@ namespace systemInfo {
 
 QJsonObject info();
 QJsonObject setWarranty(const QJsonObject &body); // throws Failure
-QJsonObject status(bool withCrash);               // what the bar polls: sysfs only, never asks the NVIDIA GPU
+QJsonObject status();                             // what the bar polls: must stay cheap
 
 } // namespace systemInfo

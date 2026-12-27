@@ -71,8 +71,6 @@ QStringList describe(const QJsonObject &s) {
                       shown(s, QStringLiteral("charge_limit"), QStringLiteral("—")),
                       truthy(s.value(QStringLiteral("full_once"))) ? QStringLiteral(" · charging to 100% once")
                                                                    : QString());
-    if (truthy(s.value(QStringLiteral("new_crash"))))
-        lines << QStringLiteral("⚠ The laptop froze or restarted recently — open CoolPilot to see what happened");
     return lines;
 }
 
@@ -84,20 +82,16 @@ QJsonObject barJson(const QJsonObject *s, const QString &error) {
                  QStringLiteral("CoolPilot: %1").arg(error.isEmpty() ? QStringLiteral("not running") : error)},
                 {QStringLiteral("class"), QStringLiteral("error")}};
 
-    const bool crash = truthy(s->value(QStringLiteral("new_crash")));
     const bool stability = truthy(s->value(QStringLiteral("stability")));
-    QString text = icon + QLatin1Char(' ') + temp(s->value(QStringLiteral("cpu_temp"))).remove(QLatin1Char('C'));
-    if (crash) text = QStringLiteral("⚠ ") + text;
+    const QString text = icon + QLatin1Char(' ') + temp(s->value(QStringLiteral("cpu_temp"))).remove(QLatin1Char('C'));
     QStringList tip = describe(*s);
     tip << QString() << QStringLiteral("Left-click: open · Right-click: Stability on/off · Middle-click: next mode");
 
-    QJsonArray classes;
-    if (stability) classes.append(QStringLiteral("active"));
-    if (crash) classes.append(QStringLiteral("crash"));
     const QString profile = s->value(QStringLiteral("profile")).toString();
     return {{QStringLiteral("text"), text},
             {QStringLiteral("tooltip"), tip.join(QLatin1Char('\n'))},
-            {QStringLiteral("class"), classes.isEmpty() ? QJsonValue(QStringLiteral("normal")) : QJsonValue(classes)},
+            {QStringLiteral("class"),
+             stability ? QJsonValue(QJsonArray{QStringLiteral("active")}) : QJsonValue(QStringLiteral("normal"))},
             {QStringLiteral("alt"), stability ? QStringLiteral("stability") : profile}};
 }
 

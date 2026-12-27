@@ -12,7 +12,7 @@
 # The helpers are optional in CoolPilot and the other distros don't build it.
 set -euo pipefail
 
-pacman -Syu --noconfirm --needed base-devel cmake qt6-base qt6-declarative qt6-svg python python-pytest util-linux sqlite >/dev/null
+pacman -Syu --noconfirm --needed base-devel cmake qt6-base qt6-declarative qt6-svg python python-pytest util-linux >/dev/null
 if [ "${SANITIZE:-}" = 1 ]; then
   rel="-DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'"
   san_env="export ASAN_OPTIONS=detect_leaks=0:exitcode=86 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1:exitcode=86"

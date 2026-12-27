@@ -1,7 +1,4 @@
-#include "records/watcher.h"
-
-#include <QDateTime>
-#include <QLocale>
+#include "desktop/watcher.h"
 
 #include <cmath>
 
@@ -65,19 +62,6 @@ QList<Alert> Watcher::check(const Reading &r, double now, const Rules &rules) {
                       false, now});
     m_stability = r.stabilityOn;
     return fired;
-}
-
-std::optional<Alert> crashAlert(const QString &boot, double end, double now, bool switchedOn,
-                                const QString &alertedBoot, const QString &seenBoot) {
-    if (!switchedOn || now - end > 86400) return std::nullopt;
-    if (boot == alertedBoot || boot == seenBoot) return std::nullopt;
-    const QString when = QLocale::c().toString(QDateTime::fromSecsSinceEpoch(static_cast<qint64>(end)),
-                                               QStringLiteral("HH:mm 'on' MMM dd"));
-    return Alert{QStringLiteral("crash"), QStringLiteral("The laptop froze or restarted"),
-                 QStringLiteral("It stopped unexpectedly at %1. Open CoolPilot → History to see what the black box "
-                                "recorded in its last 2 minutes.")
-                     .arg(when),
-                 true, now};
 }
 
 } // namespace watch

@@ -169,4 +169,4 @@ def test_an_encoded_slash_in_a_path_piece_never_matches(client):
     assert client.post("/api/profiles", json={"name": "A/B"}).status_code == 200
     assert client.post("/api/profiles/A%2FB/apply").status_code in (404, 405)
     assert client.post("/api/profiles/A%2FB/boot", json={"enabled": True}).status_code in (404, 405)
-    assert client.get("/api/diag/logs/..%2F..%2Fetc%2Fpasswd").status_code in (400, 404)
+    assert client.get("/api/profiles/..%2F..%2Fetc%2Fpasswd/apply").status_code in (404, 405)

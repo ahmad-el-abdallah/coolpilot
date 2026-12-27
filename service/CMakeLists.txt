@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(coolpilotd VERSION 0.1.0 LANGUAGES CXX)
 
-# The CoolPilot service: runs as root, no interface; Qt Core and Network, and SQLite, only.
+# The CoolPilot service: runs as root, no interface; Qt Core and Network only.
 # install.sh builds and installs it as /opt/coolpilot/libexec/coolpilotd.
 # Tested with the contract suite: cd tests && pytest
 
@@ -15,12 +15,11 @@ endif()
 # 6.4 is what Debian 12 and Ubuntu 24.04 ship.
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Network)
 find_package(Qt6 6.4 OPTIONAL_COMPONENTS Test)
-find_package(SQLite3 REQUIRED)  # the black box history (sqlite3.h and libsqlite3; Debian: libsqlite3-dev)
 
 file(GLOB_RECURSE service_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 add_executable(coolpilotd ${service_sources})
-target_link_libraries(coolpilotd PRIVATE Qt6::Core Qt6::Network ${SQLite3_LIBRARIES})
-target_include_directories(coolpilotd PRIVATE src ${SQLite3_INCLUDE_DIRS})
+target_link_libraries(coolpilotd PRIVATE Qt6::Core Qt6::Network)
+target_include_directories(coolpilotd PRIVATE src)
 target_compile_options(coolpilotd PRIVATE -Wall -Wextra)
 target_compile_definitions(coolpilotd PRIVATE SERVICE_VERSION="${PROJECT_VERSION}" QT_NO_CAST_FROM_BYTEARRAY)
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
@@ -30,10 +29,10 @@ endif()
 include(GNUInstallDirs)
 install(TARGETS coolpilotd RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR}/coolpilot)
 
-# The alert rules (src/records/watcher.cpp) have their own tests: ctest runs them.
+# The alert rules (src/desktop/watcher.cpp) have their own tests: ctest runs them.
 if(TARGET Qt6::Test)
   enable_testing()
-  add_executable(watcher_test tests/watcher_test.cpp src/records/watcher.cpp)
+  add_executable(watcher_test tests/watcher_test.cpp src/desktop/watcher.cpp)
   target_include_directories(watcher_test PRIVATE src)
   target_link_libraries(watcher_test PRIVATE Qt6::Core Qt6::Test)
   add_test(NAME watcher COMMAND watcher_test)

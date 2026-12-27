@@ -1,6 +1,6 @@
 // The alert rules, one reading at a time. (The contract tests watch a whole service; these are the cases that would
 // take minutes there.)
-#include "records/watcher.h"
+#include "desktop/watcher.h"
 
 #include <QtTest>
 
@@ -153,19 +153,6 @@ private slots:
         Watcher w;
         const Rules rules;
         QCOMPARE(w.check(Reading{}, 1000, rules).size(), 0);
-    }
-
-    void aCrashAlertOnceForARecentCrash() {
-        const double end = 1'700'000'000, now = end + 3600;
-        auto a = crashAlert("b1", end, now, true, QString(), QString());
-        QVERIFY(a);
-        QCOMPARE(a->title, QStringLiteral("The laptop froze or restarted"));
-        QVERIFY(a->critical);
-        QVERIFY(!crashAlert("b1", end, now, true, "b1", QString()));              // told already
-        QVERIFY(!crashAlert("b1", end, now, true, QString(), "b1"));              // the person saw it in the window
-        QVERIFY(!crashAlert("b1", end, now, false, QString(), QString()));        // switched off
-        QVERIFY(!crashAlert("b1", end, end + 86401, true, QString(), QString())); // too old
-        QVERIFY(crashAlert("b2", end, now, true, "b1", "b0"));                    // another crash
     }
 };
 

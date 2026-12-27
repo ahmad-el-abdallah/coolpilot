@@ -178,7 +178,7 @@ const char *HELP = "`coolpilot` command: control CoolPilot from a terminal, scri
                    "    coolpilot charge full|cancel|<20-100>\n"
                    "    coolpilot display extend|duplicate|internal|external\n"
                    "                                       what to show on which display, like Win+P\n"
-                   "    coolpilot alerts [on|off|test]     desktop alerts (hot CPU, crashes, ...)\n"
+                   "    coolpilot alerts [on|off|test]     desktop alerts (hot CPU, low battery, ...)\n"
                    "    coolpilot export [file]            save all settings to a file (default: print them)\n"
                    "    coolpilot import <file>            restore settings from an exported file\n"
                    "    coolpilot open                     open the CoolPilot window\n"
@@ -196,7 +196,7 @@ QString windowProgram() {
 void printBarLine(const QStringList &) {
     QJsonObject line;
     try {
-        const QJsonObject s = get(QStringLiteral("/api/status?crash=1")).toObject();
+        const QJsonObject s = get(QStringLiteral("/api/status")).toObject();
         line = statustext::barJson(&s, {});
     } catch (const CliError &e) {
         line = statustext::barJson(nullptr, e.message);
@@ -205,7 +205,7 @@ void printBarLine(const QStringList &) {
 }
 
 void printStatus(const QStringList &args) {
-    const QJsonObject s = get(QStringLiteral("/api/status?crash=1")).toObject();
+    const QJsonObject s = get(QStringLiteral("/api/status")).toObject();
     if (args.contains(QStringLiteral("--json")))
         out(QString::fromUtf8(QJsonDocument(s).toJson(QJsonDocument::Indented)).trimmed());
     else

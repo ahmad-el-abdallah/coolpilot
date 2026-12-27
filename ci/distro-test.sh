@@ -81,14 +81,10 @@ else
   rc-service coolpilot-boot start || true          # nothing to apply on a fresh install
 fi
 
-step "a clean stop is recorded (crash history with no journald)"
-if [[ $INIT == openrc ]]; then
-  rc-service coolpilot restart
-  sleep 1
-  rc-service coolpilot stop
-  sqlite3 /var/lib/coolpilot/blackbox.db "SELECT COUNT(*) FROM shutdowns" | grep -qv '^0$'
-  rc-service coolpilot start
-fi
+step "the service restarts"
+if [[ $INIT == systemd ]]; then systemctl restart coolpilot.service; else rc-service coolpilot restart; fi
+for _ in $(seq 20); do coolpilot status >/dev/null 2>&1 && break; sleep 0.5; done
+coolpilot status >/dev/null
 
 step "uninstall"
 printf 'n\nn\n' | ./uninstall.sh

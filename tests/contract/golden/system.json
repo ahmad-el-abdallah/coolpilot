@@ -10,7 +10,6 @@
  "cpu_driver": null,
  "device": "string",
  "features": {
-  "diagnostics": "bool",
   "fan_curves": "bool",
   "gpu_mode_switch": "bool"
  },

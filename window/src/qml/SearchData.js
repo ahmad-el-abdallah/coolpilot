@@ -20,10 +20,7 @@ var PAGE_KEYWORDS = {
     "omega-agent": "omega agent llm ai model qwen cuda setup install local chat gguf",
     wipe: "wipe shred secure delete erase overwrite files folders free space privacy recover recovery ssd drive",
     profiles: "save preset boot startup backup restore export import file reinstall",
-    alerts: "alerts notifications notify desktop popup warning hot temperature crash",
-    history: "history chart graph black box recorder crash timeline temperature over time",
-    report: "repair report warranty service center pdf print export evidence",
-    diagnostics: "crash freeze test stress log report history",
+    alerts: "alerts notifications notify desktop popup warning hot temperature battery",
     system: "serial bios warranty info model"
 }
 // Which page shows the settings of each group.
@@ -53,14 +50,11 @@ function extras() {
     items.push(go("workspace-grid", "Switch or move windows between workspaces", "Workspaces", "workspace window move switch desktop", "workspaces", "workspace-grid"))
     items.push(go("nightlight-page", "Night Light (blue light filter)", "Night Light", "blue light filter hyprsunset warm temperature schedule night", "nightlight"))
     items.push(act("a-full-once", "Charge to 100% once", "battery full trip charge limit 100", "POST", "/battery/full-once", { enabled: true }, "Charging to 100% once"))
-    items.push(go("last-crash", "What happened in the last crash", "History", "black box freeze crash reset recording", "history"))
-    items.push(go("repair-report", "Make a repair report (PDF)", "Repair report", "asus warranty service center print pdf", "report"))
     items.push(go("backup", "Export or import settings (backup)", "Profiles & backup", "backup restore export import file save reinstall distro", "profiles", "backup"))
     items.push(go("alerts-test", "Send a test alert", "Alerts", "notification desktop popup test", "alerts"))
     items.push(act("a-alerts-on", "Turn desktop alerts on", "notifications enable", "POST", "/alerts", { enabled: true }, "Desktop alerts on"))
     items.push(act("a-alerts-clear", "Clear recent alerts", "notifications history delete remove", "DELETE", "/alerts/recent", {}, "Recent alerts cleared"))
     items.push(act("a-alerts-off", "Turn desktop alerts off", "notifications disable mute silence", "POST", "/alerts", { enabled: false }, "Desktop alerts off"))
-    items.push(go("crash-test", "Run a crash test", "Diagnostics", "stress test freeze cpu ram gpu", "diagnostics"))
     items.push(go("processes-page", "Memory processes & clean RAM", "Processes", "memory ram process top htop clean drop caches free", "processes"))
     items.push(act("a-clean-ram", "Clean RAM (drop caches)", "memory ram clean drop caches free", "POST", "/processes/clean", {}, "RAM caches dropped"))
     items.push(go("docker-page", "Docker containers", "Docker", "container docker compose start stop restart logs resources cpu memory", "docker"))

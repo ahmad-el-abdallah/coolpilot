@@ -5,11 +5,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
-#include <QPageLayout>
-#include <QPageSize>
-#include <QPdfWriter>
 #include <QStandardPaths>
-#include <QTextDocument>
 #include <QVariantMap>
 
 namespace {
@@ -43,23 +39,6 @@ QVariantMap Files::read(const QString &path) const {
     QFile f(p);
     if (!f.open(QIODevice::ReadOnly)) return {{QStringLiteral("error"), QStringLiteral("Couldn't open %1").arg(p)}};
     return {{QStringLiteral("text"), QString::fromUtf8(f.readAll())}, {QStringLiteral("path"), p}};
-}
-
-QVariantMap Files::savePdf(const QString &name, const QString &html) const {
-    QString dir;
-    const QString path = downloadPath(name, &dir);
-    {
-        QPdfWriter pdf(path);
-        pdf.setPageSize(QPageSize(QPageSize::A4));
-        pdf.setPageMargins(QMarginsF(16, 16, 16, 16), QPageLayout::Millimeter);
-        pdf.setTitle(QFileInfo(name).completeBaseName());
-        QTextDocument doc;
-        doc.setHtml(html);
-        doc.print(&pdf);
-    }
-    if (!QFileInfo(path).isFile() || QFileInfo(path).size() == 0)
-        return {{QStringLiteral("error"), QStringLiteral("Couldn't save into %1").arg(dir)}};
-    return {{QStringLiteral("path"), path}};
 }
 
 QVariantMap Files::saveDownload(const QString &name, const QString &text) const {

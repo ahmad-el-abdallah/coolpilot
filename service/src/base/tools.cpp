@@ -2,7 +2,6 @@
 
 #include <QElapsedTimer>
 #include <QProcess>
-#include <QProcessEnvironment>
 #include <QStandardPaths>
 
 namespace tools {
@@ -34,27 +33,16 @@ std::optional<Output> runToEnd(QProcess &p, const QString &path, const QStringLi
                   p.exitStatus() == QProcess::NormalExit ? p.exitCode() : -1};
 }
 
-std::optional<QString> run(const QString &program, const QStringList &args, int timeoutMs, bool withErrors) {
+std::optional<Output> runSeparate(const QString &program, const QStringList &args, int timeoutMs) {
     const QString path = QStandardPaths::findExecutable(program);
     if (path.isEmpty()) return std::nullopt;
     QProcess p;
-    if (withErrors) p.setProcessChannelMode(QProcess::MergedChannels);
-    const auto done = runToEnd(p, path, args, timeoutMs);
-    return done ? std::optional<QString>(done->out) : std::nullopt;
+    return runToEnd(p, path, args, timeoutMs);
 }
 
-std::optional<Output> runSeparate(const QString &program, const QStringList &args, int timeoutMs,
-                                  const QString &workDir, const QStringList &env) {
-    const QString path = QStandardPaths::findExecutable(program);
-    if (path.isEmpty()) return std::nullopt;
-    QProcess p;
-    if (!workDir.isEmpty()) p.setWorkingDirectory(workDir);
-    if (!env.isEmpty()) {
-        QProcessEnvironment e = QProcessEnvironment::systemEnvironment();
-        for (const QString &kv : env) e.insert(kv.section(QLatin1Char('='), 0, 0), kv.section(QLatin1Char('='), 1));
-        p.setProcessEnvironment(e);
-    }
-    return runToEnd(p, path, args, timeoutMs);
+std::optional<QString> run(const QString &program, const QStringList &args, int timeoutMs) {
+    const auto done = runSeparate(program, args, timeoutMs);
+    return done ? std::optional<QString>(done->out) : std::nullopt;
 }
 
 std::optional<int> status(const QString &program, const QStringList &args, int timeoutMs) {

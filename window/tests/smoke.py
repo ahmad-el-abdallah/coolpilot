@@ -4,7 +4,7 @@ right things, and prints no QML warning.
 
     python3 window/tests/smoke.py path/to/coolpilot-window
 
-Cases: every page, search, the Dashboard with a crash and a conflicting tool, a link that opens in the browser, one window at a
+Cases: every page, search, a link that opens in the browser, one window at a
 time, and a service that isn't running. Exit 0 when all pass.
 """
 import json
@@ -30,9 +30,7 @@ FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 for name, path in (("settings", "/api/settings"), ("stability", "/api/stability"), ("fans", "/api/fans"), ("alerts", "/api/alerts"),
                    ("gpu-desktop-mode", "/api/gpu/desktop-mode"), ("monitors", "/api/monitors"), ("workspaces", "/api/workspaces"),
                    ("pointer", "/api/pointer"), ("pointer-input-lua", "/api/pointer/input-lua"), ("keyboard", "/api/keyboard"),
-                   ("nightlight", "/api/nightlight"), ("profiles", "/api/profiles"), ("system", "/api/system"), ("blackbox", "/api/blackbox"),
-                   ("blackbox-crashes", "/api/blackbox/crashes"), ("history-24h", "/api/history?range=24h"), ("report-30", "/api/report?days=30"),
-                   ("diag", "/api/diag"), ("diag-logs", "/api/diag/logs"), ("diag-crashes", "/api/diag/crashes"),
+                   ("nightlight", "/api/nightlight"), ("profiles", "/api/profiles"), ("system", "/api/system"),
                    ("processes", "/api/processes"), ("vibe", "/api/vibe"), ("omega-agent", "/api/omega-agent"), ("wipe-files", "/api/wipe-files"),
                    ("wipe-files-trash", "/api/wipe-files/trash"), ("wipe-files-leftovers", "/api/wipe-files/leftovers"), ("wipe-files-drives", "/api/wipe-files/drives"),
                    ("docker-available", "/api/docker/available"),
@@ -101,8 +99,7 @@ def main(binary):
     failed = 0
 
     others = {"/api/settings", "/api/stability", "/api/fans", "/api/alerts", "/api/gpu/desktop-mode", "/api/monitors", "/api/workspaces",
-              "/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/nightlight", "/api/alerts", "/api/history?range=24h",
-              "/api/blackbox", "/api/report?days=30", "/api/diag", "/api/diag/logs", "/api/diag/crashes",
+              "/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/nightlight", 
               "/api/processes", "/api/vibe", "/api/omega-agent", "/api/wipe-files", "/api/wipe-files/trash", "/api/wipe-files/leftovers", "/api/wipe-files/drives", "/api/docker/available", "/api/docker/daemon/status", "/api/docker/containers", "/api/docker/stats", "/api/docker/images", "/api/docker/networks", "/api/docker/volumes", "/api/docker/system/df", "/api/docker/containers/a1b2c3d4e5f6/details"}
     r, shot = run(binary, sock)
     asked = {p for p, c in seen if c == 200 and p != "/"}
@@ -120,10 +117,8 @@ def main(binary):
              # the desktop pages
              "displays": {"/api/monitors"}, "workspaces": {"/api/workspaces"}, "nightlight": {"/api/nightlight"},
              "input": {"/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/settings"},
-             # the records
+             # alerts, the laptop, profiles
              "alerts": {"/api/alerts"}, "system": {"/api/system"}, "profiles": {"/api/profiles", "/api/settings"},
-             "history": {"/api/history?range=24h", "/api/blackbox", "/api/blackbox/crashes"}, "report": {"/api/report?days=30"},
-             "diagnostics": {"/api/diag", "/api/diag/logs", "/api/diag/crashes"},
              # the tools
              "processes": {"/api/processes"}, "vibe": set(), "omega-agent": set(),
              "wipe": set(),
@@ -161,7 +156,7 @@ def main(binary):
     failed += check("and asks for no containers", "/api/docker/containers" not in asked, str(sorted(asked)))
 
     # Opening pages one after the other (and back) loads and drops them without a warning.
-    r, shot = run(binary, sock, env_more={"OMARCHY_LOOK_TOUR": "stability,power,displays,input,workspaces,nightlight,history,report,diagnostics,alerts,profiles,system,processes,docker,wipe,vibe,omega-agent,fans", "OMARCHY_LOOK_DELAY_MS": "26000"})
+    r, shot = run(binary, sock, env_more={"OMARCHY_LOOK_TOUR": "stability,power,displays,input,workspaces,nightlight,alerts,profiles,system,processes,docker,wipe,vibe,omega-agent,fans", "OMARCHY_LOOK_DELAY_MS": "26000"})
     failed += check("pages come and go without warnings", "page=fans" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-400:])
 
     # "/" opens the search; a setting found there takes you to its page, an action does what it says.

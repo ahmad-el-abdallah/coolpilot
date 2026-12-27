@@ -28,6 +28,8 @@ rm -f "$USER_HOME/.local/share/icons/hicolor/256x256/apps/coolpilot.png" "$USER_
 rm -rf "$USER_HOME/.local/share/coolpilot" "$USER_HOME/.cache/coolpilot"   # the window's cache, and what older versions kept
 read -rp "Also delete saved profiles in /etc/coolpilot? [y/N] " a
 [[ $a == [yY] ]] && rm -rf /etc/coolpilot
-read -rp "Also delete black-box recordings and history in /var/lib/coolpilot? [y/N] " a
-[[ $a == [yY] ]] && rm -rf /var/lib/coolpilot
+if [[ -d /var/lib/coolpilot ]]; then
+  read -rp "Also delete the recordings an older version kept in /var/lib/coolpilot? [y/N] " a
+  [[ $a == [yY] ]] && rm -rf /var/lib/coolpilot
+fi
 echo "Removed."

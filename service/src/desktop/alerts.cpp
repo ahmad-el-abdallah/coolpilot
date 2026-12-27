@@ -7,8 +7,12 @@
 #include "base/timestamp.h"
 #include "base/tools.h"
 #include "desktop/session.h"
-#include "records/watcher.h"
+#include "desktop/watcher.h"
+#include "hardware/sensors.h"
+#include "hardware/sysfs.h"
+#include "tuning/stability.h"
 
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QTimer>
@@ -33,10 +37,7 @@ const QList<Kind> &kinds() {
         {"battery_low", "Battery low", "When the battery drops to this level while the charger is unplugged.", "%", 20,
          5, 50, true},
         {"stability_off", "Stability mode switched off",
-         "When Stability mode turns off, so the freeze protection isn't active any more.", "", 0, 0, 0, false},
-        {"crash", "Freeze or unexpected restart",
-         "After the laptop comes back from a freeze or reset, with a link to what the black box recorded.", "", 0, 0, 0,
-         false}};
+         "When Stability mode turns off, so the freeze protection isn't active any more.", "", 0, 0, 0, false}};
     return k;
 }
 
@@ -200,6 +201,35 @@ void fire(const watch::Alert &a) {
     deliverLater(alert);
 }
 
+// One look at the laptop: raises the alerts it calls for, and tries again those that found no desktop
+void look() {
+    static watch::Watcher watcher;
+    const QJsonObject cfg = settings();
+    const QJsonObject items = cfg["items"].toObject();
+    watch::Rules rules;
+    rules.all = cfg["enabled"].toBool();
+    rules.cpuHot = items["cpu_hot"].toObject()["enabled"].toBool();
+    rules.cpuLimit = items["cpu_hot"].toObject()["threshold"].toInt();
+    rules.batteryLow = items["battery_low"].toObject()["enabled"].toBool();
+    rules.batteryLimit = items["battery_low"].toObject()["threshold"].toInt();
+    rules.stabilityOff = items["stability_off"].toObject()["enabled"].toBool();
+    watch::Reading r;
+    r.cpuTemp = sensors::cpuTemp();
+    if (const auto bat = sysfs::battery()) r.batteryPercent = sysfs::readInt(*bat + QStringLiteral("/capacity"));
+    r.onAc = sysfs::onAc();
+    r.stabilityOn = stability::isOn();
+    const double now = timestamp::now();
+    for (const watch::Alert &a : watcher.check(r, now, rules)) fire(a);
+    static double lastRetry = 0; // a minute (COOLPILOT_ALERT_RETRY_SECONDS replaces it, for tests)
+    static const double every = [] {
+        bool ok = false;
+        const double v = qEnvironmentVariable("COOLPILOT_ALERT_RETRY_SECONDS").toDouble(&ok);
+        return ok ? qMax(0.05, v) : 60.0;
+    }();
+    if (lastRetry > 0 && std::floor(now / every) != std::floor(lastRetry / every)) retryPending();
+    lastRetry = now;
+}
+
 } // namespace
 
 bool isKind(const QString &kind) {
@@ -277,11 +307,6 @@ QJsonObject update(const QJsonObject &body) {
 
 void clearRecent() { config::update({{"alerts_recent", QJsonArray()}}); }
 
-bool isOn(const QString &kind) {
-    const QJsonObject s = settings();
-    return s["enabled"].toBool() && s["items"].toObject()[kind].toObject()["enabled"].toBool();
-}
-
 QJsonObject test() {
     QJsonObject r = deliver(QStringLiteral("CoolPilot test alert"),
                             QStringLiteral("Desktop alerts work. You can change them on the Alerts page."));
@@ -291,42 +316,11 @@ QJsonObject test() {
     return r;
 }
 
-void watchReading(const QJsonObject &s) {
-    static watch::Watcher watcher;
-    const QJsonObject cfg = settings();
-    const QJsonObject items = cfg["items"].toObject();
-    watch::Rules rules;
-    rules.all = cfg["enabled"].toBool();
-    rules.cpuHot = items["cpu_hot"].toObject()["enabled"].toBool();
-    rules.cpuLimit = items["cpu_hot"].toObject()["threshold"].toInt();
-    rules.batteryLow = items["battery_low"].toObject()["enabled"].toBool();
-    rules.batteryLimit = items["battery_low"].toObject()["threshold"].toInt();
-    rules.stabilityOff = items["stability_off"].toObject()["enabled"].toBool();
-    watch::Reading r;
-    if (s["cpu_temp"].isDouble()) r.cpuTemp = s["cpu_temp"].toDouble();
-    if (s["bat_pct"].isDouble()) r.batteryPercent = static_cast<qint64>(s["bat_pct"].toDouble());
-    r.onAc = py::truthy(s["ac"]);
-    r.stabilityOn = py::truthy(s["stability"]);
-    for (const watch::Alert &a : watcher.check(r, s["ts"].toDouble(), rules)) fire(a);
-    static double lastRetry = 0; // a minute (COOLPILOT_ALERT_RETRY_SECONDS replaces it, for tests)
-    static const double every = [] {
-        bool ok = false;
-        const double v = qEnvironmentVariable("COOLPILOT_ALERT_RETRY_SECONDS").toDouble(&ok);
-        return ok ? qMax(0.05, v) : 60.0;
-    }();
-    const double t = timestamp::now();
-    if (lastRetry > 0 && std::floor(t / every) != std::floor(lastRetry / every)) retryPending();
-    lastRetry = t;
-}
-
-void crashHappened(const QJsonObject &event) {
-    const QJsonObject cfg = config::get();
-    const QString boot = event["boot"].toString();
-    const auto a = watch::crashAlert(boot, event["end"].toDouble(), timestamp::now(), isOn(QStringLiteral("crash")),
-                                     cfg["crash_alerted"].toString(), cfg["crash_seen"].toString());
-    if (!a) return;
-    config::update({{"crash_alerted", boot}});
-    fire(*a);
+void startWatcher(double everySeconds) {
+    auto *timer = new QTimer(qApp);
+    timer->setInterval(static_cast<int>(everySeconds * 1000));
+    QObject::connect(timer, &QTimer::timeout, look);
+    timer->start();
 }
 
 } // namespace alerts

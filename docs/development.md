@@ -6,8 +6,7 @@
 
 ## Build and try
 
-Needs CMake, a C++20 compiler, Qt 6.4+ (Core, Network, DBus, Gui, Qml, Quick, QuickControls2, Svg; Test for ctest) and SQLite headers
-(`sqlite` on Arch, `libsqlite3-dev` on Debian and Ubuntu, `sqlite-devel` on Fedora and openSUSE).
+Needs CMake, a C++20 compiler, Qt 6.4+ (Core, Network, DBus, Gui, Qml, Quick, QuickControls2, Svg; Test for ctest).
 
 ```bash
 for d in service cli bar wipe; do cmake -S $d -B $d/build -DCMAKE_BUILD_TYPE=Release && cmake --build $d/build -j"$(nproc)"; done
@@ -20,18 +19,18 @@ python3 window/tests/smoke.py window/build/coolpilot-window    # offscreen, agai
 python3 window/tests/e2e.py window/build/coolpilot-window service/build/coolpilotd   # every page against the real service on the fake machine
 window/tests/run-qml.sh           # sliders, fan curve, display drag, drop-down, time field, tool pages (QtQuickTest)
 (cd tests && python -m pytest)    # the contract tests (needs pytest)
-shellcheck install.sh uninstall.sh crashdiag/crashdiag.sh ci/*.sh
+shellcheck install.sh uninstall.sh ci/*.sh
 clang-format --dry-run -Werror $(git ls-files '*.cpp' '*.h') && ruff check .   # the format and the lint of docs/conventions.md
 ```
 
 To try the service by hand as a normal user (reads work, writes fail), and the window on it:
 
 ```bash
-COOLPILOT_SOCKET=/tmp/cp.sock COOLPILOT_CONFIG_DIR=/tmp/cp-conf COOLPILOT_DATA_DIR=/tmp/cp-data service/build/coolpilotd &
+COOLPILOT_SOCKET=/tmp/cp.sock COOLPILOT_CONFIG_DIR=/tmp/cp-conf service/build/coolpilotd &
 window/build/coolpilot-window --socket /tmp/cp.sock [--page ID]
 ```
 
-(without the data folder it would open `/var/lib/coolpilot/blackbox.db`). Without a display, set `OMARCHY_LOOK_SCREENSHOT=out.png`
+Without a display, set `OMARCHY_LOOK_SCREENSHOT=out.png`
 (and `OMARCHY_LOOK_SIZE=1280x900`, `QT_QPA_PLATFORM=offscreen`); `OMARCHY_LOOK_TOUR=power,fans` opens pages in turn and
 `OMARCHY_LOOK_TYPE='/fan\n'` types into the window. The picture is taken after `OMARCHY_LOOK_DELAY_MS` (1800); `OMARCHY_LOOK_OPEN=<url>` opens a
 link halfway there (the tests look at what environment it gets). Set `QT_FORCE_STDERR_LOGGING=1`: under systemd Qt writes its warnings to the journal and a
@@ -44,7 +43,7 @@ saves and the fake machine around it. By default they start `service/build/coolp
 `window/build/coolpilot-tools`; `COOLPILOT_CONTRACT_CMD`, `COOLPILOT_CONTRACT_APPLY_CMD`, `COOLPILOT_CONTRACT_CLI_CMD` and
 `COOLPILOT_CONTRACT_TOOLS_CMD` name other binaries (CI points them at the sanitizer builds).
 
-- **The fake machine** (`faketree.py`) is made of temporary folders: a sysfs tree, the config, data and diagnostics folders, an empty
+- **The fake machine** (`faketree.py`) is made of temporary folders: a sysfs tree, the config folder, an empty
   `/run/user`, and a `bin` folder that is the service's **whole `PATH`**. A fake program is a script in `bin` (`fake_tool(name, answer)`) that logs
   its arguments and prints what the test told it to; the test reads the log (`tool_calls(name)`).
 - **A fake desktop session** (`faketree.add_session()`): a logged-in user (the test's own, since the service isn't root there) with a session bus, and
@@ -54,8 +53,8 @@ saves and the fake machine around it. By default they start `service/build/coolp
 - **A fake Hyprland that keeps its state** (`faketree.fake_hyprland()`): a laptop screen and an external one; `hyprctl` answers from a file and `reload` re-reads `monitors.lua` (or the older `hyprland.conf`) like the real one, with its quirks. `hypr_plug(name, plugged)` unplugs and replugs a monitor, `hypr_read()` / `hypr_write()` look at and change the state.
 - **Fake Sway, KDE, X11 and GNOME** (`fake_sway()`, `fake_kde()`, `fake_x11()`, `fake_gnome()`): `swaymsg`, `kscreen-doctor`, `xrandr` and `gdbus` keep their outputs in a file (`fake_state_read(name)` / `fake_state_write(name, state)`), `fake_process(comm, env)` for the programs the service looks for in the fake `/proc`.
 - **Fake Docker Engine** (`fakeengine.py`, started by `fake_engine(containers=[...], images=[...], ...)`): the Engine's HTTP API on the socket `DOCKER_HOST` names, standard library only, its state one JSON file, every request logged (`engine_requests()`).
-- **A test file can change the service's environment** with `SERVICE_ENV = {...}` (the recorder and alert tests use a 0.1 s interval); a file that sets `USES_TOOLS = True` talks to `coolpilot-tools` (the window's own routes: Vibe, Omo Agent, Wipe files) instead of `coolpilotd`.
-- `test_shapes.py` compares the shape of the main answers with `golden/*.json`, `test_blackbox_schema.py` the database tables. The golden files were made
+- **A test file can change the service's environment** with `SERVICE_ENV = {...}` (the alert tests use a 0.1 s interval); a file that sets `USES_TOOLS = True` talks to `coolpilot-tools` (the window's own routes: Vibe, Omo Agent, Wipe files) instead of `coolpilotd`.
+- `test_shapes.py` compares the shape of the main answers with `golden/*.json`. The golden files were made
   from the last Python version and are not made again.
 - `COOLPILOT_WIPE_HELPER` points at the wipe helper and `COOLPILOT_WIPE_HOME` (tests only) is the home it runs in. The apply program
   (`coolpilotd --apply`, which gets `--reapply` after sleep or a charger change) puts the saved choices back and exits; it must not start
@@ -68,10 +67,8 @@ saves and the fake machine around it. By default they start `service/build/coolp
 | `COOLPILOT_SOCKET` * | `/run/coolpilot/socket` | the Unix socket |
 | `COOLPILOT_SYSFS_ROOT` * | `/` | where `/sys` and `/proc` are read from and written to |
 | `COOLPILOT_CONFIG_DIR` * | `/etc/coolpilot` | `config.json`, `profiles.json`, `stability.json` |
-| `COOLPILOT_DATA_DIR` * | `/var/lib/coolpilot` | `blackbox.db` |
-| `COOLPILOT_DIAG_DIR` * | `~/crashdiag` of the desktop user | the crash-test script and its logs |
 | `COOLPILOT_RUN_USER` * | `/run/user` | where logged-in users' sessions are looked for |
-| `COOLPILOT_BLACKBOX_INTERVAL` * | `2` | seconds between recorder readings |
+| `COOLPILOT_ALERT_CHECK_INTERVAL` * | `2` | seconds between looks at the laptop for the alerts |
 | `COOLPILOT_CHARGE_CHECK_INTERVAL` * | `30` | seconds between looks at the battery for "charge once" |
 | `COOLPILOT_OMARCHY_SHELL` * | `/usr/share/omarchy/shell` | the folder that says this is Omarchy (a low battery alert then borrows the app name that gets past quiet mode) |
 | `COOLPILOT_ALERT_RETRY_SECONDS` * | `60` | how often alerts nobody could see are shown again |
@@ -172,34 +169,24 @@ Omarchy's own shipped default block kept competing with CoolPilot's schedule at 
 otherwise - so any profile block outside CoolPilot's marked region gets commented out (backed up
 first) whenever mode isn't "off".
 
-Crash/boot history (`crashdiag.cpp`) normally comes from `journalctl`. On a system with no
-systemd-journald (OpenRC: Alpine, Gentoo, Artix, Devuan...) it falls back to the black box's own
-data instead (`blackbox.cpp`): a boot with no "clean shutdown" marker - written by
-a SIGTERM handler every init system triggers before a real shutdown/reboot, see
-the shutdown handler in `blackbox.cpp` - is treated as a crash.
-
 Saved state lives in `/etc/coolpilot/` (`config.json`, `profiles.json`, `stability.json`).
-Black-box recordings and history live in `/var/lib/coolpilot/blackbox.db` (SQLite, every reading
-committed with `synchronous=FULL`): raw 2-second readings for 3 days, per-minute history for a year,
-and the last 2 minutes before every crash forever — a few MB in total.
 
 ## Project layout
 
 The [README](../README.md#project-structure) has the short version and the naming rules.
 
 ```
-service/            coolpilotd (C++, Qt Core + Network + SQLite), src/:
+service/            coolpilotd (C++, Qt Core + Network), src/:
                       main.cpp (environment, socket, signals, --apply), server.* (socket, caller check, JSON lines), api.* (the calls),
                       system.* (this laptop and its status), processes.* (memory by process)
                       base/      what everything uses: config.* (config.json), failure.h, jsonutil.h, pyformat.* (numbers and errors in Python's
-                                 words, which the saved files and the tests keep), sqlite.*, timestamp.*, tools.* (running other programs)
+                                 words, which the saved files and the tests keep), timestamp.*, tools.* (running other programs)
                       hardware/  sysfs.* + settings.* (the whitelist), sensors, gpu, fans, keyboard
                       tuning/    profiles, fanmode, stability, chargelimit, backup
                       desktop/   session.* (finding the logged-in users, running programs as them), userfiles.* (files in their home), markedblock.*
-                                 (CoolPilot's part of a config file), alerts, device (its name), workspaces, pointer, nightlight, gpumode
+                                 (CoolPilot's part of a config file), alerts, watcher (their rules), device (its name), workspaces, pointer, nightlight, gpumode
                       displays/  monitors.* + displaylayout.* + displaybackends.* with hyprlanddisplays.cpp, swaydisplays.cpp, kdedisplays.cpp,
                                  x11displays.cpp, gnomedisplays.cpp + gvariant.*
-                      records/   blackbox (recorder, history, crash events), crashdiag, report, watcher (alert rules)
                       docker/    docker.* (the calls), engine.* (the Docker Engine over its socket), answers, containers, exec, images, registrylogin,
                                  networks, diskuse, stats, daemon
                     tests/ (ctest: watcher, layout, gvariant; golden/)
@@ -212,7 +199,6 @@ window/             coolpilot-window (Qt Quick): src/ (client.* asks the service
                     and tools/ (coolpilot-tools, for the contract tests)
 wipe/               coolpilot-wipe: the helper of the Wipe files page (Qt Core + DBus), with its own README, ctest and a disk-image proof
 tests/contract/     the contract tests and the fake machine
-crashdiag/          standalone crash-test script
 systemd/            3 service units + udev rules (systemd distros)
 openrc/             3 init scripts + udev rules + elogind sleep hook (OpenRC distros)
 ci/                 build-test.sh (C++ programs on Arch), distro-test.sh (install on 6 distros), downgrade-test.sh (back to python-last), Dockerfiles

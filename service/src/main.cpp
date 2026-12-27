@@ -2,11 +2,10 @@
 // puts the saved settings on the hardware once and ends (the boot, resume and mode-change units).
 
 #include "base/config.h"
+#include "desktop/alerts.h"
 #include "desktop/session.h"
 #include "displays/monitors.h"
 #include "hardware/sysfs.h"
-#include "records/blackbox.h"
-#include "records/crashdiag.h"
 #include "server.h"
 #include "tuning/chargelimit.h"
 #include "tuning/profiles.h"
@@ -56,21 +55,12 @@ int main(int argc, char **argv) {
     }
 
     // The user CoolPilot was installed for: COOLPILOT_USER, else who ran sudo, else whoever runs this.
-    QString user = env("COOLPILOT_USER", env("SUDO_USER"));
+    const QString user = env("COOLPILOT_USER", env("SUDO_USER"));
     uint allowed = ::geteuid();
-    if (user.isEmpty()) {
-        if (const passwd *pw = ::getpwuid(::geteuid())) user = QString::fromLocal8Bit(pw->pw_name);
-    } else if (const passwd *pw = ::getpwnam(user.toLocal8Bit().constData())) {
-        allowed = pw->pw_uid;
-    } else {
-        allowed = static_cast<uint>(-1); // a name that doesn't exist: only root
+    if (!user.isEmpty()) {
+        const passwd *pw = ::getpwnam(user.toLocal8Bit().constData());
+        allowed = pw ? pw->pw_uid : static_cast<uint>(-1); // a name that doesn't exist: only root
     }
-
-    // ~/crashdiag belongs to that user (COOLPILOT_DIAG_DIR moves it)
-    QString home;
-    if (const passwd *pw = ::getpwuid(allowed)) home = QString::fromLocal8Bit(pw->pw_dir);
-    crashdiag::configure(env("COOLPILOT_DIAG_DIR", home.isEmpty() ? QString() : home + QStringLiteral("/crashdiag")),
-                         user, allowed, home);
 
     Server server(env("COOLPILOT_SOCKET", QStringLiteral("/run/coolpilot/socket")), allowed);
     QString why;
@@ -91,18 +81,14 @@ int main(int argc, char **argv) {
     bool intervalOk = false;
     const double every = env("COOLPILOT_CHARGE_CHECK_INTERVAL", QStringLiteral("30")).toDouble(&intervalOk);
     chargeLimit::startWatcher(intervalOk && every > 0 ? every : 30);
-    bool blackboxOk = false;
-    const double blackboxEvery = env("COOLPILOT_BLACKBOX_INTERVAL", QStringLiteral("2")).toDouble(&blackboxOk);
-    blackbox::configure(env("COOLPILOT_DATA_DIR", QStringLiteral("/var/lib/coolpilot")),
-                        blackboxOk && blackboxEvery > 0 ? blackboxEvery : 2);
-    blackbox::start();
+    bool alertsOk = false;
+    const double alertsEvery = env("COOLPILOT_ALERT_CHECK_INTERVAL", QStringLiteral("2")).toDouble(&alertsOk);
+    alerts::startWatcher(alertsOk && alertsEvery > 0 ? alertsEvery : 2);
     bool watchOk = false;
     const double watchEvery = env("COOLPILOT_DISPLAY_WATCH_INTERVAL", QStringLiteral("3")).toDouble(&watchOk);
     monitors::startWatcher(watchOk && watchEvery > 0
                                ? watchEvery
                                : 3); // puts the display arrangement back when a monitor is plugged in or out
     std::fprintf(stderr, "coolpilotd %s listening\n", SERVICE_VERSION);
-    const int code = app.exec();
-    blackbox::markCleanShutdown(); // stopped by the init system (or Ctrl+C): this boot ended cleanly
-    return code;
+    return app.exec();
 }

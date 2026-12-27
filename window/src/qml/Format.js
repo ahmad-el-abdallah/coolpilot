@@ -30,5 +30,3 @@ function summarize(results, only, labels) {
 }
 
 function dateTime(t) { return new Date(t * 1000).toLocaleString(Qt.locale(), "MMM d, hh:mm") }
-function dateOnly(t) { return new Date(t * 1000).toLocaleDateString(Qt.locale(), "MMM d, yyyy") }
-function duration(min) { return min < 60 ? Math.round(min) + " min" : (min / 60).toFixed(1) + " h" }

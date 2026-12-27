@@ -1,12 +1,8 @@
 """What /api/system tells about the laptop and the state it is in, and what the bar's /api/status polls."""
 import os
-
 import shutil
 
-from faketree import CRASH_BOOT, ROOT, fake_tool, tool_calls, w
-
-from test_crash_history import history_folder
-from test_crash_tests import install_script
+from faketree import ROOT, fake_tool, tool_calls, w
 
 
 def test_system_info(client):
@@ -21,7 +17,7 @@ def test_system_info(client):
                  "serial": "TESTSERIAL123", "bios": {"version": "FA507NVR.318", "date": "01/02/2025"}, "cpu": "AMD Ryzen 7 7735HS",
                  "kernel": os.uname().release, "hostname": os.uname().nodename, "uptime_min": 123, "cpu_driver": "amd-pstate-epp",
                  "governor": "powersave", "gpu_state": None, "warranty": None, "conflicts": [],
-                 "features": {"fan_curves": True, "diagnostics": False, "gpu_mode_switch": False}}
+                 "features": {"fan_curves": True, "gpu_mode_switch": False}}
 
 
 def test_a_machine_with_little_to_say(client):
@@ -33,8 +29,6 @@ def test_a_machine_with_little_to_say(client):
 
 
 def test_features_follow_the_machine(client):
-    install_script()
-    assert client.get("/api/system").get_json()["features"]["diagnostics"] is True
     # an integrated GPU next to the NVIDIA one: the desktop can choose which draws it
     d = "sys/devices/pci0000:00/0000:00:08.1/0000:05:00.0"
     w(f"{d}/vendor", "0x1002")
@@ -59,23 +53,27 @@ def test_status_for_the_bar(client):
     s = client.get("/api/status").get_json()
     assert s == {"device": "ASUS TUF Gaming A15 FA507NVR", "profile": "balanced", "profiles": ["quiet", "balanced", "performance"], "stability": False,
                  "cpu_temp": 55.0, "cpu_mhz": 1500, "gpu_state": None, "gpu_temp": None, "fans": [2800, 2700], "fan_mode": "default",
-                 "battery": 77, "ac": False, "charge_limit": 100, "full_once": False, "new_crash": False}
+                 "battery": 77, "ac": False, "charge_limit": 100, "full_once": False}
     os.remove(os.path.join(ROOT, "sys/class/hwmon/hwmon7/fan1_input"))
     assert client.get("/api/status").get_json()["fans"] == [None, 2700]
 
 
-def test_the_bar_hears_about_a_new_crash_once(start_service):
-    s = start_service({"COOLPILOT_DATA_DIR": history_folder()}).client
-    assert s.get("/api/status").get_json()["new_crash"] is False                    # only when it asks (?crash=1)
-    assert s.get("/api/status?crash=1").get_json()["new_crash"] is True
-    s.post("/api/blackbox/seen", json={"boot": CRASH_BOOT})
-    assert s.get("/api/status?crash=1").get_json()["new_crash"] is False
+PCI = "sys/bus/pci/devices/0000:01:00.0"
 
 
-def test_an_old_crash_is_no_news(start_service):
-    import tempfile
-    from test_crash_history import T, seed
-    folder = tempfile.mkdtemp(prefix="coolpilot-contract-crash-")
-    seed(folder, CRASH_BOOT, T - 86400 * 9, 31)
-    s = start_service({"COOLPILOT_DATA_DIR": folder}).client
-    assert s.get("/api/status?crash=1").get_json()["new_crash"] is False
+def test_the_bar_gets_the_gpu_temperature_without_asking_each_time(start_service):
+    """`coolpilot bar` asks every few seconds: nvidia-smi runs at most every 30 s, and never while the card sleeps (it would wake it)."""
+    w(f"{PCI}/vendor", "0x10de")
+    w(f"{PCI}/class", "0x030200")
+    w(f"{PCI}/power/runtime_status", "suspended")
+    fake_tool("nvidia-smi", "NVIDIA GeForce RTX 4060 Laptop GPU, 48, 12.50, 210, 810, 7, 512, 8188, P8, 570.144")
+    client = start_service().client
+    s = client.get("/api/status").get_json()
+    assert (s["gpu_state"], s["gpu_temp"]) == ("suspended", None) and tool_calls("nvidia-smi") == []
+    w(f"{PCI}/power/runtime_status", "active")
+    for _ in range(3):
+        s = client.get("/api/status").get_json()
+        assert (s["gpu_state"], s["gpu_temp"]) == ("active", 48)
+    assert len(tool_calls("nvidia-smi")) == 1
+    w(f"{PCI}/power/runtime_status", "suspended")
+    assert client.get("/api/status").get_json()["gpu_temp"] is None

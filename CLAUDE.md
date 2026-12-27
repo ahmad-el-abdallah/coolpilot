@@ -2,7 +2,7 @@
 
 Local control panel for Linux laptops: **C++20 + Qt 6** (a root service, a Qt Quick window, a command, a status-bar program, a wipe helper).
 Reads/writes kernel sysfs, manages power modes, CPU/GPU limits, fan curves, battery charge limits, keyboard RGB,
-monitor arrangement, workspaces, night light, and crash diagnostics. No Python, no web server, no browser version.
+monitor arrangement, workspaces, night light, and alerts. No Python, no web server, no browser version.
 
 Born on an ASUS TUF A15 (FA507NVR) with intermittent freezes → ships **Stability mode**.
 
@@ -32,7 +32,7 @@ python3 window/tests/smoke.py window/build/coolpilot-window && python3 window/te
 podman run --rm --tmpfs /tmp:exec -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/build-test.sh
 
 # Try the service by hand as a normal user (reads work, writes fail), and the window on it
-COOLPILOT_SOCKET=/tmp/cp.sock COOLPILOT_CONFIG_DIR=/tmp/cp-conf COOLPILOT_DATA_DIR=/tmp/cp-data service/build/coolpilotd &
+COOLPILOT_SOCKET=/tmp/cp.sock COOLPILOT_CONFIG_DIR=/tmp/cp-conf service/build/coolpilotd &
 window/build/coolpilot-window --socket /tmp/cp.sock
 
 # Install / update (SEE THE WARNING ABOVE)
@@ -41,7 +41,7 @@ sudo ./install.sh        # ./install.sh --check only looks, no root
 # Format and lint
 clang-format -i $(git ls-files '*.cpp' '*.h')      # .clang-format; QML and JS by hand
 ruff check .                                        # the Python of the tests
-shellcheck install.sh uninstall.sh crashdiag/crashdiag.sh ci/*.sh
+shellcheck install.sh uninstall.sh ci/*.sh
 ```
 
 ---
@@ -50,8 +50,8 @@ shellcheck install.sh uninstall.sh crashdiag/crashdiag.sh ci/*.sh
 
 | Program | Stack | Notes |
 |---|---|---|
-| `coolpilotd` (`service/`) | Qt Core + Network + SQLite | Runs as **root** for sysfs writes. Unix socket `/run/coolpilot/socket`, JSON lines, one connection per request. `--apply [--reapply]` is what the boot/resume units run |
-| `coolpilot-window` (`window/`) | Qt Quick (Controls Basic), Svg, DBus | Runs as the user. All 21 pages. Answers Vibe, Omo Agent and Wipe files itself (`window/src/tools/`) |
+| `coolpilotd` (`service/`) | Qt Core + Network | Runs as **root** for sysfs writes. Unix socket `/run/coolpilot/socket`, JSON lines, one connection per request. `--apply [--reapply]` is what the boot/resume units run |
+| `coolpilot-window` (`window/`) | Qt Quick (Controls Basic), Svg, DBus | Runs as the user. All 18 pages. Answers Vibe, Omo Agent and Wipe files itself (`window/src/tools/`) |
 | `coolpilot-cli` (`cli/`) | Qt Core | `coolpilot ...`; no argument opens the window |
 | `coolpilot-bar` (`bar/`) | Qt Core, plain `AF_UNIX` | `coolpilot bar` every few seconds, 4–5 ms |
 | `coolpilot-wipe` (`wipe/`) | Qt Core + DBus | Wipe files helper, runs as the user, never root |
@@ -75,19 +75,19 @@ All installed into `/opt/coolpilot/libexec/` (one folder: the cli finds the wind
 
 ```
 service/src/    main.cpp, server.*, api.* (routes), system.*, processes.*, then one header and one .cpp per module in
-                base/ (config, tools, pyformat, sqlite, ...) hardware/ (sysfs, settings, sensors, gpu, fans, keyboard) tuning/ (profiles, fanmode, stability,
-                chargelimit, backup) desktop/ (session, userfiles, alerts, workspaces, pointer, nightlight, gpumode) displays/ (monitors + one file per
-                desktop) records/ (blackbox, crashdiag, report, watcher) docker/. Included as "hardware/sysfs.h"
+                base/ (config, tools, pyformat, ...) hardware/ (sysfs, settings, sensors, gpu, fans, keyboard) tuning/ (profiles, fanmode, stability,
+                chargelimit, backup) desktop/ (session, userfiles, alerts, watcher (their rules), workspaces, pointer, nightlight, gpumode)
+                displays/ (monitors + one file per desktop) docker/. Included as "hardware/sysfs.h"
 service/tests/  ctest (watcher, layout, gvariant), golden/ (frozen from the Python version)
 window/src/     client.* (the socket), poller.*, dashboard.*, theme.*, instance.* (one window), tools/ (vibe, omo, wipe), qml/ (pages)
 window/tests/   smoke.py, e2e.py, run-qml.sh, fixtures/
 tests/contract/ pytest harness + fake machine (faketree.py, fakeengine.py): the spec of the service and the command
 common/         statustext.* (compiled into cli and bar)
-bar/ cli/ wipe/ crashdiag/ systemd/ (3 units + udev) openrc/ (3 scripts + udev + sleep hook) ci/ docs/ install.sh uninstall.sh
+bar/ cli/ wipe/ systemd/ (3 units + udev) openrc/ (3 scripts + udev + sleep hook) ci/ docs/ install.sh uninstall.sh
 ```
 
 Every file is listed in `docs/development.md`; naming rules are in `README.md`. Never rename API URLs, page ids,
-`COOLPILOT_*` variables, saved JSON keys or DB columns (Omo Agent stays `/api/omega-agent` and page id `omega-agent`).
+`COOLPILOT_*` variables or saved JSON keys (Omo Agent stays `/api/omega-agent` and page id `omega-agent`).
 
 ---
 
@@ -113,7 +113,6 @@ Touchpad/mouse sensitivity, monitor arrangement, workspaces and night light are 
 | `/etc/coolpilot/config.json` | Current settings |
 | `/etc/coolpilot/profiles.json` | Saved profiles |
 | `/etc/coolpilot/stability.json` | Stability mode config |
-| `/var/lib/coolpilot/blackbox.db` | SQLite: 3-day raw, 1-year minute-level history, crash captures |
 
 ---
 
@@ -126,7 +125,7 @@ Touchpad/mouse sensitivity, monitor arrangement, workspaces and night light are 
 5. **Hyprland monitor `disabled` field required** → `mode="disable"` rejected
 6. **Hyprland workspace dispatch uses Lua expressions**
 7. **Battery-on limits** → GPU Dynamic Boost = 0W, shows 🔒 instead of failing
-8. **Crash detection without journald** → black box clean-shutdown marker
+8. **GPU readings** → `nvidia-smi` would wake a sleeping card, so it is only asked while the card is awake
 9. **Conflicting tools** (asusctl/asusd, TLP, auto-cpufreq, TuneD, laptop-mode-tools) silently undo changes
 10. **Files in the user's home** → write them with `userfiles.*`, or they end up owned by root
 11. **Window**: nothing polls while it can't be seen; the graphics variables that keep it off the NVIDIA GPU must not reach programs it starts
@@ -137,7 +136,7 @@ Touchpad/mouse sensitivity, monitor arrangement, workspaces and night light are 
 
 ## Conventions (see `docs/conventions.md`)
 
-- C++20 (the wipe helper: C++17), Qt 6.4 API only, `-Wall -Wextra` with no warnings; the service links Qt Core + Network + SQLite only.
+- C++20 (the wipe helper: C++17), Qt 6.4 API only, `-Wall -Wextra` with no warnings; the service links Qt Core + Network only.
 - Before writing a helper, look for it: `tools::` runs programs, `session::` runs them as the desktop user, `userFiles::` writes in their home,
   `markedBlock::` edits a user's config file, `json::` / `py::` (values and the exact error words), `Failure` refuses, `config::` holds saved settings;
   in the window `Format.js`, `Words.qml` / `Paragraph.qml`, `Poller`.
@@ -172,11 +171,11 @@ coolpilot open                        # open the window
 
 ---
 
-## Pages (21) (see `docs/pages.md`)
+## Pages (18) (see `docs/pages.md`)
 
 Dashboard · Stability · Power & CPU · Fans · GPU · Battery & Display · Input & Keyboard
-Displays · Workspaces · Night Light · **Processes** · Alerts · Profiles · History · Repair Report
-Crash Diagnostics · System · **Docker** · **Set up Vibe** · **Omo Agent** · **Wipe files**
+Displays · Workspaces · Night Light · **Processes** · Alerts · Profiles · System
+**Docker** · **Set up Vibe** · **Omo Agent** · **Wipe files**
 
 `Ctrl+K` opens search over every page, setting and action.
 

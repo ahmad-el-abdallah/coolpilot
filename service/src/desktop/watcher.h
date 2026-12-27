@@ -1,7 +1,6 @@
 #pragma once
-// What the black box's readings mean for the alerts: CPU too hot, battery low, Stability mode switched off, and "the
-// laptop froze". Pure rules (no files, no clock of its own), so each can be tested by feeding it readings:
-// tests/watcher_test.cpp.
+// What the readings mean for the alerts: CPU too hot, battery low, Stability mode switched off. Pure rules (no files,
+// no clock of its own), so each can be tested by feeding it readings: tests/watcher_test.cpp.
 #include <QList>
 #include <QString>
 
@@ -45,10 +44,5 @@ private:
     double m_lastHot = 0;
     bool m_stability = false;
 };
-
-// The alert for a crash that ended a recent session (called once, at start), or none: switched off, older than a day,
-// or already alerted about or seen.
-std::optional<Alert> crashAlert(const QString &boot, double end, double now, bool switchedOn,
-                                const QString &alertedBoot, const QString &seenBoot);
 
 } // namespace watch

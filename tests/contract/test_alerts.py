@@ -1,9 +1,9 @@
-"""Desktop alerts: the settings, and the alerts the recorder raises from what the machine reports."""
+"""Desktop alerts: the settings, and the alerts the service raises from what the machine reports."""
 import time
 
 from faketree import BATTERY, w, write_config
 
-SERVICE_ENV = {"COOLPILOT_BLACKBOX_INTERVAL": "0.1"}     # a reading every 0.1 s instead of every 2 s
+SERVICE_ENV = {"COOLPILOT_ALERT_CHECK_INTERVAL": "0.1"}     # a reading every 0.1 s instead of every 2 s
 
 CPU_TEMP = "sys/class/hwmon/hwmon5/temp1_input"
 
@@ -26,13 +26,13 @@ def _quiet(client, seconds=1.0):
 
 def test_alert_settings_roundtrip_and_validation(client):
     a = client.get("/api/alerts").get_json()
-    assert a["enabled"] is True and {i["kind"] for i in a["items"]} == {"cpu_hot", "battery_low", "stability_off", "crash"}
-    a = client.post("/api/alerts", json={"items": {"cpu_hot": {"threshold": 85}, "crash": {"enabled": False}}}).get_json()
+    assert a["enabled"] is True and {i["kind"] for i in a["items"]} == {"cpu_hot", "battery_low", "stability_off"}
+    a = client.post("/api/alerts", json={"items": {"cpu_hot": {"threshold": 85}, "stability_off": {"enabled": False}}}).get_json()
     items = {i["kind"]: i for i in a["items"]}
-    assert items["cpu_hot"]["threshold"] == 85 and items["crash"]["enabled"] is False
+    assert items["cpu_hot"]["threshold"] == 85 and items["stability_off"]["enabled"] is False
     assert client.post("/api/alerts", json={"enabled": False}).get_json()["enabled"] is False
     for bad in ({"items": {"cpu_hot": {"threshold": 200}}}, {"items": {"nope": {}}},
-                {"items": {"crash": {"threshold": 5}}}, {"enabled": "yes"}):
+                {"items": {"stability_off": {"threshold": 5}}}, {"enabled": "yes"}):
         assert client.post("/api/alerts", json=bad).status_code == 400, bad
 
 

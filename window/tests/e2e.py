@@ -19,16 +19,15 @@ import faketree  # noqa: E402  (builds the fake machine in temporary folders)
 import smoke  # noqa: E402
 
 PAGES = ["dashboard", "power", "battery", "gpu", "fans", "stability", "displays", "workspaces", "nightlight", "input", "alerts", "system",
-         "profiles", "history", "report", "diagnostics", "processes", "docker", "wipe", "vibe", "omega-agent"]
+         "profiles", "processes", "docker", "wipe", "vibe", "omega-agent"]
 
 
 def main(window, service):
     faketree.reset()
     sock = os.path.join(faketree.RUN_USER, "e2e.sock")
     env = {"PATH": faketree.BIN, "HOME": faketree.CONF, "COOLPILOT_SOCKET": sock, "COOLPILOT_SYSFS_ROOT": faketree.ROOT,
-           "COOLPILOT_CONFIG_DIR": faketree.CONF, "COOLPILOT_DATA_DIR": faketree.DATA, "COOLPILOT_DIAG_DIR": faketree.DIAG,
-           "COOLPILOT_RUN_USER": faketree.RUN_USER, "COOLPILOT_SESSION_HOME": faketree.SESSION_HOME,
-           "DOCKER_HOST": "unix://" + os.path.join(faketree.RUN_USER, "no-docker.sock"), "COOLPILOT_BLACKBOX_INTERVAL": "3600",
+           "COOLPILOT_CONFIG_DIR": faketree.CONF, "COOLPILOT_RUN_USER": faketree.RUN_USER, "COOLPILOT_SESSION_HOME": faketree.SESSION_HOME,
+           "DOCKER_HOST": "unix://" + os.path.join(faketree.RUN_USER, "no-docker.sock"), "COOLPILOT_ALERT_CHECK_INTERVAL": "3600",
            "COOLPILOT_DISPLAY_WATCH_INTERVAL": "3600"}
     log = tempfile.NamedTemporaryFile("w+", prefix="coolpilot-e2e-service-", suffix=".log", delete=False)
     proc = subprocess.Popen([service], env=env, stdout=log, stderr=subprocess.STDOUT)

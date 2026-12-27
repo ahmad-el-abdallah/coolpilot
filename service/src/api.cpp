@@ -17,9 +17,6 @@
 #include "hardware/sensors.h"
 #include "hardware/settings.h"
 #include "processes.h"
-#include "records/blackbox.h"
-#include "records/crashdiag.h"
-#include "records/report.h"
 #include "system.h"
 #include "tuning/backup.h"
 #include "tuning/chargelimit.h"
@@ -30,7 +27,6 @@
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
-#include <QRegularExpression>
 #include <QUrl>
 #include <QUrlQuery>
 
@@ -67,12 +63,6 @@ QJsonObject objectField(const QJsonObject &body, const QString &name) {
     if (v.isNull() || v.isUndefined()) return {};
     if (!v.isObject()) throw BadRequest{name + QStringLiteral(" must be a JSON object")};
     return v.toObject();
-}
-
-// A session is named by the kernel's boot id, without its dashes
-bool isBootId(const QString &s) {
-    static const QRegularExpression bootId(QStringLiteral("^[0-9a-f]{32}$"));
-    return bootId.match(s).hasMatch();
 }
 
 Reply changeSetting(const QString &key, const QJsonObject &body) {
@@ -320,59 +310,7 @@ Reply systemCalls(const Request &r) {
 
 Reply statusCalls(const Request &r) {
     if (!r.isArea()) return notFound();
-    return r.is("GET") ? ok(systemInfo::status(!r.queryText("crash").isEmpty())) : wrongMethod();
-}
-
-Reply reportCalls(const Request &r) {
-    if (r.isArea()) {
-        if (!r.is("GET")) return wrongMethod();
-        qint64 days = 30;
-        QString why;
-        if (r.query.hasQueryItem(QStringLiteral("days")) && !py::intFromText(r.queryText("days"), &days, &why))
-            return error(why);
-        return ok(repairReport::build(static_cast<int>(std::clamp<qint64>(days, -1, 100000))));
-    }
-    if (r.isSub("exclude")) {
-        if (!r.is("POST")) return wrongMethod();
-        const QJsonObject body = r.body();
-        const QString boot = textField(body, "boot");
-        if (!isBootId(boot)) return error(QStringLiteral("bad session id"));
-        return ok(QJsonObject{{"excluded", repairReport::setExcluded(boot, flagField(body, "excluded", true))}});
-    }
-    if (r.isSub("symptoms"))
-        return r.is("POST") ? ok(repairReport::saveSymptoms(textField(r.body(), "symptoms"))) : wrongMethod();
-    return notFound();
-}
-
-Reply crashTestCalls(const Request &r) {
-    if (r.isArea()) return r.is("GET") ? ok(crashdiag::status()) : wrongMethod();
-    if (r.isSub("start")) {
-        if (!r.is("POST")) return wrongMethod();
-        const QJsonObject body = r.body();
-        qint64 minutes = 10;
-        QString why;
-        if (body.contains(QStringLiteral("minutes")) && !py::intFromValue(body["minutes"], &minutes, &why))
-            return error(why);
-        return ok(crashdiag::start(py::str(body["test"]), minutes));
-    }
-    if (r.isSub("stop")) return r.is("POST") ? ok(crashdiag::stop()) : wrongMethod();
-    if (r.isSub("mark")) return r.is("POST") ? ok(crashdiag::mark(py::str(r.body()["area"]))) : wrongMethod();
-    if (r.isSub("logs"))
-        return r.is("GET") ? ok(QJsonObject{{"logs", crashdiag::logs()}, {"results", crashdiag::results()}})
-                           : wrongMethod();
-    if (r.seg.size() == 5 && r.seg[3] == QLatin1String("logs")) {
-        if (!r.is("GET")) return wrongMethod();
-        try {
-            return ok(crashdiag::readLog(r.seg[4]));
-        } catch (const Failure &e) {
-            return error(e.message, 404);
-        }
-    }
-    if (r.isSub("report")) return r.is("GET") ? ok(QJsonObject{{"report", crashdiag::report()}}) : wrongMethod();
-    if (r.isSub("crashes"))
-        return r.is("GET") ? ok(QJsonObject{{"boots", crashdiag::crashHistory()}, {"now", timestamp::now()}})
-                           : wrongMethod();
-    return notFound();
+    return r.is("GET") ? ok(systemInfo::status()) : wrongMethod();
 }
 
 Reply processCalls(const Request &r) {
@@ -390,39 +328,6 @@ Reply processCalls(const Request &r) {
     if (r.isSub("clean"))
         return r.is("POST") ? ok(processes::dropCaches(flagField(r.body(), "compact", false))) : wrongMethod();
     return notFound();
-}
-
-Reply blackBoxCalls(const Request &r) {
-    if (r.isArea()) {
-        if (r.is("GET")) return ok(blackbox::status());
-        if (!r.is("POST")) return wrongMethod();
-        config::update({{"blackbox", py::truthy(r.body()["enabled"])}});
-        return ok(blackbox::status());
-    }
-    if (r.isSub("crashes"))
-        return r.is("GET") ? ok(QJsonObject{{"crashes", blackbox::crashEvents()},
-                                            {"seen", json::orNull(config::get()["crash_seen"])}})
-                           : wrongMethod();
-    if (r.seg.size() == 5 && r.seg[3] == QLatin1String("crashes")) {
-        if (!r.is("GET")) return wrongMethod();
-        const auto detail = isBootId(r.seg[4]) ? blackbox::crashDetail(r.seg[4]) : std::nullopt;
-        return detail ? ok(*detail) : error(QStringLiteral("no recording for that session"), 404);
-    }
-    if (r.isSub("seen")) {
-        if (!r.is("POST")) return wrongMethod();
-        const QString boot = textField(r.body(), "boot");
-        if (!isBootId(boot)) return error(QStringLiteral("bad session id"));
-        config::update({{"crash_seen", boot}});
-        return ok(QJsonObject{{"seen", boot}});
-    }
-    return notFound();
-}
-
-Reply historyCalls(const Request &r) {
-    if (!r.isArea()) return notFound();
-    if (!r.is("GET")) return wrongMethod();
-    return ok(blackbox::history(r.query.hasQueryItem(QStringLiteral("range")) ? r.queryText("range")
-                                                                              : QStringLiteral("24h")));
 }
 
 Reply nightLightCalls(const Request &r) {
@@ -513,28 +418,13 @@ Reply alertCalls(const Request &r) {
 
 using Calls = Reply (*)(const Request &);
 const QHash<QString, Calls> &areas() {
-    static const QHash<QString, Calls> a{{"sensors", sensorCalls},
-                                         {"settings", settingCalls},
-                                         {"fans", fanCalls},
-                                         {"keyboard", keyboardCalls},
-                                         {"profiles", profileCalls},
-                                         {"reset", resetCalls},
-                                         {"stability", stabilityCalls},
-                                         {"battery", batteryCalls},
-                                         {"backup", backupCalls},
-                                         {"system", systemCalls},
-                                         {"status", statusCalls},
-                                         {"report", reportCalls},
-                                         {"diag", crashTestCalls},
-                                         {"processes", processCalls},
-                                         {"blackbox", blackBoxCalls},
-                                         {"history", historyCalls},
-                                         {"nightlight", nightLightCalls},
-                                         {"pointer", pointerCalls},
-                                         {"gpu", gpuCalls},
-                                         {"monitors", monitorCalls},
-                                         {"workspaces", workspaceCalls},
-                                         {"alerts", alertCalls}};
+    static const QHash<QString, Calls> a{
+        {"sensors", sensorCalls},        {"settings", settingCalls},     {"fans", fanCalls},
+        {"keyboard", keyboardCalls},     {"profiles", profileCalls},     {"reset", resetCalls},
+        {"stability", stabilityCalls},   {"battery", batteryCalls},      {"backup", backupCalls},
+        {"system", systemCalls},         {"status", statusCalls},        {"processes", processCalls},
+        {"nightlight", nightLightCalls}, {"pointer", pointerCalls},      {"gpu", gpuCalls},
+        {"monitors", monitorCalls},      {"workspaces", workspaceCalls}, {"alerts", alertCalls}};
     return a;
 }
 

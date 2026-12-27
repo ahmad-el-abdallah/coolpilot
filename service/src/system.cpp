@@ -4,7 +4,6 @@
 #include "base/failure.h"
 #include "base/jsonutil.h"
 #include "base/pyformat.h"
-#include "base/timestamp.h"
 #include "base/tools.h"
 #include "desktop/device.h"
 #include "desktop/gpumode.h"
@@ -13,8 +12,6 @@
 #include "hardware/sensors.h"
 #include "hardware/settings.h"
 #include "hardware/sysfs.h"
-#include "records/blackbox.h"
-#include "records/crashdiag.h"
 #include "tuning/chargelimit.h"
 #include "tuning/fanmode.h"
 #include "tuning/stability.h"
@@ -50,18 +47,6 @@ QJsonArray runningConflicts() {
     return result;
 }
 
-QJsonValue newestCrash() {
-    // cached for a minute: the bar asks every few seconds
-    static double at = 0;
-    static QJsonValue value;
-    if (timestamp::now() - at > 60) {
-        const QJsonArray crashes = blackbox::crashEvents(5);
-        value = crashes.isEmpty() ? QJsonValue(QJsonValue::Null) : crashes.first();
-        at = timestamp::now();
-    }
-    return value;
-}
-
 } // namespace
 
 namespace systemInfo {
@@ -88,9 +73,7 @@ QJsonObject info() {
             {"gpu_state", json::orNull(gpu::powerState())},
             {"warranty", json::orNull(config::get()["warranty"])},
             {"conflicts", runningConflicts()},
-            {"features", QJsonObject{{"fan_curves", fans::available()},
-                                     {"diagnostics", crashdiag::available()},
-                                     {"gpu_mode_switch", gpuMode::available()}}}};
+            {"features", QJsonObject{{"fan_curves", fans::available()}, {"gpu_mode_switch", gpuMode::available()}}}};
 }
 
 QJsonObject setWarranty(const QJsonObject &body) {
@@ -117,23 +100,14 @@ QJsonObject setWarranty(const QJsonObject &body) {
     return info();
 }
 
-QJsonObject status(bool withCrash) {
+QJsonObject status() {
     const auto bat = sysfs::battery();
-    const QJsonObject last = blackbox::lastSample();
-    const QJsonValue newest = withCrash ? newestCrash() : QJsonValue(QJsonValue::Null);
-    const QJsonValue seen = config::get()["crash_seen"];
-
     QJsonArray profiles;
     const Setting *profile = settings::find(QStringLiteral("platform_profile"));
     if (profile && profile->available())
         for (const QString &c : profile->choices()) profiles.append(c);
     const Setting *limit = settings::find(QStringLiteral("charge_limit"));
     const auto capacity = bat ? sysfs::readInt(*bat + QStringLiteral("/capacity")) : std::nullopt;
-    const QString gpuState = last["gpu_state"].toString();
-    const bool gpuKnown =
-        !last["gpu_state"].isNull() && !last["gpu_state"].isUndefined() && gpuState != QLatin1String("suspended");
-    const bool news = newest.isObject() && newest.toObject()["boot"] != seen &&
-                      timestamp::now() - newest.toObject()["end"].toDouble() < 7 * 86400;
     return {{"device", device::name()},
             {"profile", read("sys/firmware/acpi/platform_profile")},
             {"profiles", profiles},
@@ -141,14 +115,13 @@ QJsonObject status(bool withCrash) {
             {"cpu_temp", json::orNull(sensors::cpuTemp())},
             {"cpu_mhz", sensors::cpuMhz()["avg"]},
             {"gpu_state", json::orNull(gpu::powerState())},
-            {"gpu_temp", gpuKnown ? json::orNull(last["gpu_temp"]) : QJsonValue(QJsonValue::Null)},
+            {"gpu_temp", gpu::recentTemp()},
             {"fans", sensors::fanSpeeds()},
             {"fan_mode", fanMode::mode()},
             {"battery", json::orNull(capacity)},
             {"ac", sysfs::onAc()},
             {"charge_limit", limit && limit->available() ? limit->get() : QJsonValue(QJsonValue::Null)},
-            {"full_once", chargeLimit::fullOnceActive().has_value()},
-            {"new_crash", news}};
+            {"full_once", chargeLimit::fullOnceActive().has_value()}};
 }
 
 } // namespace systemInfo

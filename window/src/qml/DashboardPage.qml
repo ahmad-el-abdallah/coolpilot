@@ -45,17 +45,6 @@ ScrollPage {
                 Words { text: "Backend unreachable: " + dash.error; color: theme.foreground; width: Math.min(implicitWidth, parent.width) }
             }
             Banner {
-                visible: dash.crash.boot !== undefined
-                tone: "bad"
-                Glyph { name: "warning"; color: theme.bad; anchors.verticalCenter: undefined }
-                Words {
-                    text: "The laptop froze or restarted on " + dash.crash.when + " after " + dash.crash.after + "." + (dash.crash.recorded ? " The black box recorded the last 2 minutes." : "")
-                    color: theme.foreground; width: Math.min(implicitWidth, parent.width - 340); wrapMode: Text.Wrap
-                }
-                AppButton { text: "See what happened"; primary: true; onClicked: window.go("history") }
-                AppButton { text: "Dismiss"; flat: true; onClicked: dash.dismissCrash() }
-            }
-            Banner {
                 visible: dash.conflicts.length > 0
                 Words {
                     width: Math.min(implicitWidth, parent.width); wrapMode: Text.Wrap; color: theme.foreground

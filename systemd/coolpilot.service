@@ -8,8 +8,6 @@ Environment=COOLPILOT_USER=@USER@
 # the socket: /run/coolpilot/socket
 RuntimeDirectory=coolpilot
 RuntimeDirectoryMode=0755
-# black box recordings + history: /var/lib/coolpilot
-StateDirectory=coolpilot
 ExecStart=/opt/coolpilot/libexec/coolpilotd
 Restart=on-failure
 RestartSec=3

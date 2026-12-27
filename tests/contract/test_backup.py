@@ -7,10 +7,10 @@ def test_backup_roundtrip(client):
     client.post("/api/stability/config", json={"items": {"cpu_max_mhz": {"value": 2500}}})
     client.post("/api/alerts", json={"items": {"cpu_hot": {"threshold": 88}}})
     client.post("/api/profiles/Lectures/boot", json={"enabled": True})
-    write_config(charge_full_once={"since": 1}, crash_seen="e" * 32)
+    write_config(charge_full_once={"since": 1})
     data = client.get("/api/backup").get_json()
     assert data["format"] == "coolpilot-backup" and "Lectures" in data["profiles"]
-    assert "charge_full_once" not in data["preferences"] and "crash_seen" not in data["preferences"]
+    assert "charge_full_once" not in data["preferences"]
     assert "_before_stability" not in data["profiles"]
 
     client.post("/api/reset", json={"delete_profiles": True})
@@ -116,3 +116,19 @@ def test_bad_device_settings_are_left_out(client):
     data = {"format": "coolpilot-backup", "version": 1, "preferences": bad}
     info = client.post("/api/backup/inspect", json={"data": data}).get_json()
     assert info["preferences"] == [] and len(info["warnings"]) == 3
+
+
+def test_a_backup_from_before_the_black_box_was_removed_still_restores(client):
+    """Older versions wrote these too: they are left out without a word, and the rest is taken."""
+    client.post("/api/alerts", json={"items": {"cpu_hot": {"threshold": 88}}})
+    data = client.get("/api/backup").get_json()
+    data["preferences"].update(blackbox=False, report_symptoms="It freezes when moved.")
+    data["preferences"]["alerts"]["items"]["crash"] = {"enabled": False}
+    client.post("/api/reset", json={})
+    client.post("/api/alerts", json={"items": {"cpu_hot": {"threshold": 95}}})
+    info = client.post("/api/backup/inspect", json={"data": data}).get_json()
+    assert info["warnings"] == [] and "alerts" in info["preferences"]
+    assert not {"blackbox", "report_symptoms"} & set(info["preferences"])
+    assert client.post("/api/backup/restore", json={"data": data}).status_code == 200
+    assert {i["kind"]: i for i in client.get("/api/alerts").get_json()["items"]}["cpu_hot"]["threshold"] == 88
+    assert not {"blackbox", "report_symptoms"} & set(config())

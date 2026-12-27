@@ -88,15 +88,13 @@ Firmware reduces limits on battery:
 
 Code: `profiles::resolve()` in `service/src/tuning/profiles.cpp`.
 
-## 8. Crash Detection Without journald (OpenRC)
+## 8. GPU readings must not wake the card
 
-On OpenRC (no systemd-journald), crash history falls back to black box:
+Asking `nvidia-smi` wakes a sleeping NVIDIA card, which then uses power for nothing. `gpu::snapshot()` looks at `power/runtime_status` first and
+leaves a suspended card alone. The status bar asks every few seconds, so its temperature is at most 30 s old (`gpu::recentTemp()`) instead of
+starting `nvidia-smi` each time.
 
-- `shutdowns` table records clean shutdowns via SIGTERM handler
-- Starting again in the same boot (a service restart) removes the entry, so a later freeze still counts
-- Boot with no `shutdowns` entry (and not current boot) = crash
-
-Code: `crashdiag::crashHistory()` in `service/src/records/crashdiag.cpp`, `blackbox::bootsFromSamples()` in `blackbox.cpp`.
+Code: `service/src/hardware/gpu.cpp`.
 
 ## 9. Conflicting Tools
 

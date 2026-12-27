@@ -41,7 +41,7 @@ Sheet {
         id: input
         Layout.fillWidth: true
         implicitHeight: 40
-        placeholderText: "Search settings, pages, actions…  (e.g. fan, ghz, battery, crash)"
+        placeholderText: "Search settings, pages, actions…  (e.g. fan, ghz, battery, docker)"
         placeholderTextColor: theme.dim
         color: theme.foreground
         font.pixelSize: 15

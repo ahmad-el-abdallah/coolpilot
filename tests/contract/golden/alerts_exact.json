@@ -27,12 +27,6 @@
    "help": "When Stability mode turns off, so the freeze protection isn't active any more.",
    "kind": "stability_off",
    "label": "Stability mode switched off"
-  },
-  {
-   "enabled": true,
-   "help": "After the laptop comes back from a freeze or reset, with a link to what the black box recorded.",
-   "kind": "crash",
-   "label": "Freeze or unexpected restart"
   }
  ],
  "recent": [],

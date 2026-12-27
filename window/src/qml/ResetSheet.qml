@@ -23,7 +23,7 @@ Sheet {
         }
     }
     Words {
-        text: "Kept: crash-test logs, black-box recordings and history, screen brightness, keyboard light" + (sheet.deleteProfiles ? "" : ", and your saved profiles") + "."
+        text: "Kept: screen brightness, keyboard light" + (sheet.deleteProfiles ? "" : " and your saved profiles") + "."
         color: theme.dim; wrapMode: Text.Wrap; Layout.fillWidth: true
     }
     RowLayout {
