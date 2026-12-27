@@ -270,6 +270,20 @@ def main(binary):
     server.server_close()
     r, shot = run(binary, port)
     failed += check("service not running", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-300:])
+
+    # One window at a time: a second start tells the first and ends at once with 0
+    name = "coolpilot-smoke-%d" % os.getpid()
+    env = {k: v for k, v in os.environ.items() if k not in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY")}
+    env.update(DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", QT_QUICK_BACKEND="software", QT_QPA_PLATFORM="offscreen", COOLPILOT_WINDOW_INSTANCE=name,
+               XDG_CONFIG_HOME=tempfile.mkdtemp(), COOLPILOT_VIBE_HOME=tempfile.mkdtemp(), COOLPILOT_OMEGA_HOME=tempfile.mkdtemp(), COOLPILOT_WIPE_HELPER="/nonexistent/coolpilot-wipe")
+    first = subprocess.Popen([binary, "--port", "1"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    time.sleep(3)
+    started = time.time()
+    second = subprocess.run([binary, "--port", "1", "--page", "power"], env=env, capture_output=True, text=True, timeout=20)
+    failed += check("a second window ends at once with 0 and the first keeps running", second.returncode == 0 and time.time() - started < 5 and first.poll() is None, f"{second.returncode} {second.stderr[-200:]}")
+    first.terminate()
+    out, err = first.communicate(timeout=20)
+    failed += check("the first window had no warnings after being told", not warnings(err), err[-300:])
     return 1 if failed else 0
 
 

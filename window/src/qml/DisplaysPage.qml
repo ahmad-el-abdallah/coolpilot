@@ -38,6 +38,16 @@ ScrollPage {
             moved = ({})
         })
     }
+    // The window draws the numbers itself (the service can't: it has no display of the user's)
+    function identify() {
+        const signs = []
+        for (const m of showing) {
+            const numbers = [m.number].concat(monitors.filter(c => c.mirror_of === m.name).map(c => c.number)).sort((a, b) => a - b)
+            signs.push({ x: m.x, y: m.y, text: numbers.join(" | ") })
+        }
+        signsView.show(signs)
+    }
+    IdentifySigns { id: signsView }
     function change(changes) { send("arrange", { monitors: changes, confirm: true }) }
     function project(value) {
         const i = value.indexOf(":")
@@ -96,7 +106,7 @@ ScrollPage {
                 spacing: 8
                 AppButton { visible: page.isMoved; text: "Apply"; primary: true; enabled: !page.busy; onClicked: page.applyMoves() }
                 AppButton { visible: page.isMoved; text: "Cancel"; enabled: !page.busy; onClicked: page.moved = ({}) }
-                AppButton { visible: !page.isMoved; text: "Identify"; enabled: !page.busy; onClicked: page.send("identify", {}) }
+                AppButton { visible: !page.isMoved; text: "Identify"; enabled: !page.busy; onClicked: page.identify() }
                 Item { Layout.fillWidth: true }
                 Select {
                     visible: page.several

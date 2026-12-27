@@ -28,6 +28,7 @@
 #include "files.h"
 #include "poller.h"
 #include "icons.h"
+#include "instance.h"
 #include "theme.h"
 
 namespace {
@@ -139,6 +140,7 @@ int main(int argc, char *argv[]) {
     int port = 0;
     QString socket;
     QString page = QStringLiteral("dashboard");
+    bool pageAsked = false;
     for (int i = 1; i < argc; ++i) {
         const QString arg = QString::fromLocal8Bit(argv[i]);
         if (arg == QLatin1String("--port") && i + 1 < argc)
@@ -146,7 +148,7 @@ int main(int argc, char *argv[]) {
         else if (arg == QLatin1String("--socket") && i + 1 < argc)
             socket = QString::fromLocal8Bit(argv[++i]);
         else if (arg == QLatin1String("--page") && i + 1 < argc)
-            page = QString::fromLocal8Bit(argv[++i]);
+            page = QString::fromLocal8Bit(argv[++i]), pageAsked = true;
         else {
             QTextStream(stderr) << "coolpilot-window: unknown option \"" << arg << "\"\nusage: coolpilot-window [--socket PATH | --port N] [--page ID]\n";
             return 2;
@@ -170,6 +172,13 @@ int main(int argc, char *argv[]) {
     app.setApplicationName(QStringLiteral("coolpilot"));
     app.setApplicationVersion(QStringLiteral(WINDOW_VERSION));
     app.setDesktopFileName(QStringLiteral("coolpilot"));
+    // One window at a time: a second start tells the first (and the page it was asked for) and ends. Pictures for tests take no part.
+    Instance instance;
+    const bool single = qEnvironmentVariable("OMARCHY_LOOK_SCREENSHOT").isEmpty();
+    if (single && Instance::tellRunning(pageAsked ? page : QString()))
+        return 0;
+    if (single)
+        instance.listen();
     app.setWindowIcon(QIcon::fromTheme(QStringLiteral("coolpilot"), QIcon(QStringLiteral(":/coolpilot.svg"))));
     for (const char *weight : {"Regular", "Medium", "SemiBold"})
         QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Inter-%1.ttf").arg(QLatin1String(weight)));
@@ -215,6 +224,14 @@ int main(int argc, char *argv[]) {
     WindowWatcher watcher(&dashboard, &client);
     window->installEventFilter(&watcher);
     lookHook(window);
+    QObject::connect(&instance, &Instance::shown, window, [window](const QString &asked) {
+        if (!asked.isEmpty())
+            QMetaObject::invokeMethod(window, "go", Q_ARG(QVariant, asked), Q_ARG(QVariant, QVariant()));
+        window->show();
+        window->raise();
+        window->requestActivate();
+        Instance::focus();
+    });
 #ifdef __GLIBC__
     // Once, when opening has settled: hand back what only starting needed.
     QTimer::singleShot(6000, &engine, [&engine] {

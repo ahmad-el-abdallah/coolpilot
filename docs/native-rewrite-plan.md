@@ -420,7 +420,7 @@ browser (`pageUrl` has no user); the only link out is ASUS's warranty checker.
       **real** `coolpilotd` on the contract tests' fake machine (CI's Arch job). Pages that ask for Vibe, Omo Agent and Wipe files get a 404 from the service until 3b.
 - [x] **3b. Vibe, Omo Agent and Wipe files move into the window** (they act as the user anyway). `Client` answers those paths in the window process, so no page changes;
       `backend/tests/test_vibe_app.py`, `test_omo_agent.py` and `test_wipe_files.py` are the spec. Closing the window while a wipe runs asks first.
-- [ ] **3c. What the GTK window did:** one window at a time (a per-user local server name: a second start tells the first and exits 0, which brings itself to the front through
+- [x] **3c. What the GTK window did:** one window at a time (a per-user local server name: a second start tells the first and exits 0, which brings itself to the front through
       `hyprctl` or `swaymsg` as `cli.py` does), and the Identify numbers drawn by the window.
 - [ ] **3d. The bar on the socket.** `coolpilot-bar` still asks over TCP with the token; it moves to `AF_UNIX`, still without an event loop, and must stay near 0.16% CPU.
 - [ ] **3e. `install.sh`, `uninstall.sh`, the units.** Qt packages instead of Python, venv, Node and WebKitGTK; ready-made program or build; same service names and folders;
