@@ -1,7 +1,6 @@
-// The CoolPilot window: Qt Quick, drawn by the integrated GPU or the CPU. The first pieces of the move
-// away from a browser engine (docs/native-rewrite-plan.md); it talks to the running service.
+// The CoolPilot window: Qt Quick, drawn by the integrated GPU or the CPU. It talks to the running service on its Unix socket.
 //
-//   coolpilot-window [--socket PATH | --port N] [--page ID]
+//   coolpilot-window [--socket PATH] [--page ID]
 //     --socket: the C++ service (default /run/coolpilot/socket when it is there); --port: the Python service over HTTP (default 8787)
 
 #include <QDir>
@@ -135,37 +134,23 @@ int main(int argc, char *argv[]) {
     mallopt(M_MMAP_THRESHOLD, 128 * 1024);
     mallopt(M_TRIM_THRESHOLD, 128 * 1024);
 #endif
-    // How to reach the service: --socket, then --port, then COOLPILOT_SOCKET, then COOLPILOT_PORT; with none of them
-    // the socket of the C++ service if it is there, else the Python service on 8787 (until the switch).
-    int port = 0;
+    // How to reach the service: --socket, else COOLPILOT_SOCKET, else /run/coolpilot/socket.
     QString socket;
     QString page = QStringLiteral("dashboard");
     bool pageAsked = false;
     for (int i = 1; i < argc; ++i) {
         const QString arg = QString::fromLocal8Bit(argv[i]);
-        if (arg == QLatin1String("--port") && i + 1 < argc)
-            port = QString::fromLocal8Bit(argv[++i]).toInt();
-        else if (arg == QLatin1String("--socket") && i + 1 < argc)
+        if (arg == QLatin1String("--socket") && i + 1 < argc)
             socket = QString::fromLocal8Bit(argv[++i]);
         else if (arg == QLatin1String("--page") && i + 1 < argc)
             page = QString::fromLocal8Bit(argv[++i]), pageAsked = true;
         else {
-            QTextStream(stderr) << "coolpilot-window: unknown option \"" << arg << "\"\nusage: coolpilot-window [--socket PATH | --port N] [--page ID]\n";
+            QTextStream(stderr) << "coolpilot-window: unknown option \"" << arg << "\"\nusage: coolpilot-window [--socket PATH] [--page ID]\n";
             return 2;
         }
     }
-    if (socket.isEmpty() && port <= 0) {
-        const QString fromEnvironment = qEnvironmentVariable("COOLPILOT_SOCKET");
-        const int portFromEnvironment = qEnvironmentVariableIntValue("COOLPILOT_PORT");
-        if (!fromEnvironment.isEmpty())
-            socket = fromEnvironment;
-        else if (portFromEnvironment > 0)
-            port = portFromEnvironment;
-        else if (QFileInfo(Client::defaultSocket()).exists())
-            socket = Client::defaultSocket();
-    }
-    if (port <= 0 || port > 65535)
-        port = 8787;
+    if (socket.isEmpty())
+        socket = Client::defaultSocket();
 
     useIntegratedGraphics();
     QGuiApplication app(argc, argv);
@@ -196,7 +181,7 @@ int main(int argc, char *argv[]) {
         }
 
     Theme theme;
-    Client client(port, socket);
+    Client client(socket);
     Dashboard dashboard(&client);
 
     QQmlApplicationEngine engine;

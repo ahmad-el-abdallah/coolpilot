@@ -14,7 +14,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(HERE, "..", "..", "backend", "contract"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "tests", "contract"))
 import faketree  # noqa: E402  (builds the fake machine in temporary folders)
 import smoke  # noqa: E402
 

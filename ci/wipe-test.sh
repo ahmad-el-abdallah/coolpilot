@@ -12,7 +12,7 @@
 # The helpers are optional in CoolPilot and the other distros don't build it.
 set -euo pipefail
 
-pacman -Syu --noconfirm --needed base-devel cmake qt6-base qt6-declarative qt6-svg python python-flask python-waitress python-pytest util-linux sqlite >/dev/null
+pacman -Syu --noconfirm --needed base-devel cmake qt6-base qt6-declarative qt6-svg python python-pytest util-linux sqlite >/dev/null
 if [ "${SANITIZE:-}" = 1 ]; then
   rel="-DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'"
   san_env="export ASAN_OPTIONS=detect_leaks=0:exitcode=86 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1:exitcode=86"
@@ -34,8 +34,6 @@ su tester -c "
   cmake -S wipe -B wipe/build $rel
   cmake --build wipe/build -j\$(nproc)
   (cd wipe/build && ctest --output-on-failure)
-  # The page's backend tests that run the real helper, in temporary folders.
-  (cd backend && python -m pytest -q tests/test_wipe_files.py)
   # The status bar command (AF_UNIX, no event loop) is built in Release and checked below against both fake answers and coolpilotd.
   cmake -S bar -B bar/build $rel
   cmake --build bar/build -j\$(nproc)
@@ -48,7 +46,7 @@ su tester -c "
   python window/tests/smoke.py window/build/coolpilot-window
   # The sliders and the fan curve take mouse and keyboard input (QtQuickTest, no desktop).
   QMLTESTRUNNER=/usr/lib/qt6/bin/qmltestrunner window/tests/run-qml.sh
-  # The C++ service (phase 2) must pass the contract tests on its socket (backend/contract/socket_allowlist.txt),
+  # The C++ service must pass the contract tests on its socket (tests/contract, which also run the real wipe helper in temporary folders),
   # built with the address and undefined-behaviour checkers on, so a memory mistake fails here and not on a laptop.
   cmake -S service -B service/build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'
   cmake --build service/build -j\$(nproc)
@@ -57,5 +55,5 @@ su tester -c "
   python bar/tests/compare.py bar/build/coolpilot-bar service/build/coolpilotd
   # The window against the real service on the fake machine (every page draws, no QML warning, no sanitizer report).
   python window/tests/e2e.py window/build/coolpilot-window service/build/coolpilotd
-  (cd backend && ASAN_OPTIONS=detect_leaks=0:exitcode=86 UBSAN_OPTIONS=halt_on_error=1:exitcode=86 COOLPILOT_CONTRACT_CLI_CMD='$work/cli/build/coolpilot-cli' COOLPILOT_CONTRACT_TOOLS_CMD='$work/window/build/coolpilot-tools' COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD='$work/service/build/coolpilotd' COOLPILOT_CONTRACT_APPLY_CMD='$work/service/build/coolpilotd --apply' python -m pytest contract -q)
+  (cd tests && ASAN_OPTIONS=detect_leaks=0:exitcode=86 UBSAN_OPTIONS=halt_on_error=1:exitcode=86 COOLPILOT_CONTRACT_CLI_CMD='$work/cli/build/coolpilot-cli' COOLPILOT_CONTRACT_TOOLS_CMD='$work/window/build/coolpilot-tools' COOLPILOT_CONTRACT_CMD='$work/service/build/coolpilotd' COOLPILOT_CONTRACT_APPLY_CMD='$work/service/build/coolpilotd --apply' python -m pytest -q)
 "

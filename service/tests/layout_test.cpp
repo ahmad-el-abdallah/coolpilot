@@ -1,4 +1,4 @@
-// displayLayout equals Python's display_layout.py on every case of tests/golden/layout.json (made by tests/make_layout_golden.py)
+// displayLayout equals Python's display_layout.py on every case of tests/golden/layout.json (frozen when the Python version was removed)
 #include "../src/displaylayout.h"
 
 #include <QFile>
@@ -76,7 +76,7 @@ class LayoutTest : public QObject {
 private slots:
     void initTestCase() {
         QFile f(QStringLiteral(LAYOUT_GOLDEN));
-        QVERIFY2(f.open(QIODevice::ReadOnly), "the golden file is missing: python3 service/tests/make_layout_golden.py");
+        QVERIFY2(f.open(QIODevice::ReadOnly), "the golden file is missing");
         golden = QJsonDocument::fromJson(f.readAll()).object();
         QVERIFY(!golden.isEmpty());
     }

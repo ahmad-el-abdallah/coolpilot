@@ -1,7 +1,5 @@
-// coolpilot-cli: the `coolpilot` command on the C++ service (rewrite phase 2f). Same commands, words and exit codes as
-// backend/coolpilot/cli.py; the contract test backend/contract/test_cli.py runs both and compares. Differences are listed in
-// docs/native-rewrite-plan.md (2f): it asks the service on its Unix socket (no token, no port), `export` indents by 4,
-// and `open` starts coolpilot-window instead of a GTK window or a browser.
+// coolpilot-cli: the `coolpilot` command. It asks the service on its Unix socket (no token, no port), `export` indents by 4,
+// and `open` starts coolpilot-window. Run as a program by tests/contract/test_cli_command.py.
 #include "statustext.h"
 
 #include <QCoreApplication>

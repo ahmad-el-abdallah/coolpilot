@@ -1,0 +1,55 @@
+{
+ "_note": "What the Python `coolpilot bar` printed for each case in bar/tests/compare.py (frozen when the Python version was removed); the tooltip of 'service down' names the socket and is checked apart.",
+ "cases": {
+  "running": {
+   "text": "󰈐 51°",
+   "tooltip": "CoolPilot · X\nStability mode: off · Performance mode: Balanced\nCPU 51°C at 2.35 GHz · GPU 60°C\nFans 3000 / 2900 rpm (default fan mode)\nBattery 80% on charger · charge limit 80%\n\nLeft-click: open · Right-click: Stability on/off · Middle-click: next mode",
+   "class": "normal",
+   "alt": "balanced"
+  },
+  "stability and crash": {
+   "text": "⚠ 󰈐 51°",
+   "tooltip": "CoolPilot · X\nStability mode: ON · Performance mode: Silent\nCPU 51°C at 2.35 GHz · GPU asleep\nFans 3000 / 2900 rpm (default fan mode)\nBattery 80% on charger · charge limit 80%\n⚠ The laptop froze or restarted recently — open CoolPilot to see what happened\n\nLeft-click: open · Right-click: Stability on/off · Middle-click: next mode",
+   "class": [
+    "active",
+    "crash"
+   ],
+   "alt": "stability"
+  },
+  "rounds half to even (52.5, 53.5)": {
+   "text": "󰈐 52°",
+   "tooltip": "CoolPilot · X\nStability mode: off · Performance mode: Balanced\nCPU 52°C at 2.35 GHz · GPU 54°C\nFans 3000 / 2900 rpm (default fan mode)\nBattery 80% on charger · charge limit 80%\n\nLeft-click: open · Right-click: Stability on/off · Middle-click: next mode",
+   "class": "normal",
+   "alt": "balanced"
+  },
+  "turbo, charging once": {
+   "text": "󰈐 51°",
+   "tooltip": "CoolPilot · X\nStability mode: off · Performance mode: Turbo\nCPU 51°C at 2.35 GHz · GPU 60°C\nFans 3000 / 2900 rpm (default fan mode)\nBattery 80% on battery · charge limit 80% · charging to 100% once\n\nLeft-click: open · Right-click: Stability on/off · Middle-click: next mode",
+   "class": "normal",
+   "alt": "performance"
+  },
+  "unknown profile": {
+   "text": "󰈐 51°",
+   "tooltip": "CoolPilot · X\nStability mode: off · Performance mode: custom\nCPU 51°C at 2.35 GHz · GPU 60°C\nFans 3000 / 2900 rpm (default fan mode)\nBattery 80% on charger · charge limit 80%\n\nLeft-click: open · Right-click: Stability on/off · Middle-click: next mode",
+   "class": "normal",
+   "alt": "custom"
+  },
+  "nulls and missing": {
+   "text": "󰈐 —",
+   "tooltip": "CoolPilot · Y\nStability mode: off · Performance mode: ?\nCPU — at 0.00 GHz · GPU —\nFans 4100 rpm (default fan mode)\nBattery None% on battery · charge limit None%\n\nLeft-click: open · Right-click: Stability on/off · Middle-click: next mode",
+   "class": "normal",
+   "alt": ""
+  },
+  "no fans": {
+   "text": "󰈐 51°",
+   "tooltip": "CoolPilot · X\nStability mode: off · Performance mode: Balanced\nCPU 51°C at 2.35 GHz · GPU 60°C\nFans — rpm (default fan mode)\nBattery 80% on charger · charge limit 80%\n\nLeft-click: open · Right-click: Stability on/off · Middle-click: next mode",
+   "class": "normal",
+   "alt": "balanced"
+  },
+  "service down": {
+   "text": "󰈐 !",
+   "tooltip": "CoolPilot: CoolPilot isn't running on http://127.0.0.1:45855 (<urlopen error [Errno 111] Connection refused>)",
+   "class": "error"
+  }
+ }
+}

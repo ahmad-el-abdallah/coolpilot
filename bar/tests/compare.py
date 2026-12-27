@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
-"""Checks that coolpilot-bar prints the same as `coolpilot bar` (backend/coolpilot/cli.py), on fixed data.
+"""Checks what coolpilot-bar prints on fixed data, against golden.json (what the Python `coolpilot bar` printed for the same data).
 
     python3 bar/tests/compare.py path/to/coolpilot-bar [path/to/coolpilotd]
 
-Two tiny fake services answer with the same fixed status answers: HTTP on a free port for the Python command,
-and a Unix socket (JSON lines, kept open like coolpilotd) for coolpilot-bar. Their JSON is compared as data
-(not as bytes: Python escapes the icon, Qt doesn't). Only the words of the "service is down" reason may differ.
+A tiny fake service on a Unix socket (JSON lines, kept open like coolpilotd) answers with each case's status. The JSON is compared as
+data (not as bytes: Python escaped the icon, Qt doesn't). Only the words of the "service is down" reason may differ.
 When a coolpilotd binary is also given, coolpilot-bar is checked against the real C++ service on the fake machine.
-Exit 0 when everything matches.
-"""
+Exit 0 when everything matches."""
 import json
 import os
 import socket
@@ -17,7 +15,6 @@ import sys
 import tempfile
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 ICON = "\U000F0210"
@@ -35,26 +32,6 @@ CASES = {
     "no fans": {**BASE, "fans": []},
 }
 current = {"status": BASE, "reply": None}
-
-
-class Handler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.0"
-
-    def do_GET(self):
-        ok_host = self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
-        if self.path == "/" and ok_host:
-            body, code, kind = b'<html><head><meta name="coolpilot-token" content="t0k"></head></html>', 200, "text/html"
-        elif self.path == "/api/status?crash=1" and ok_host and self.headers.get("X-CoolPilot-Token") == "t0k":
-            body, code, kind = json.dumps(current["status"]).encode(), 200, "application/json"
-        else:
-            body, code, kind = b'{"error": "forbidden"}', 403, "application/json"
-        self.send_response(code)
-        self.send_header("Content-Type", kind)
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *args):
-        pass
 
 
 class FakeUnixServer:
@@ -118,14 +95,10 @@ class FakeUnixServer:
             os.unlink(self.path)
 
 
-def run(argv, port=None, sock=None, python_path=None, extra_env=None):
+def run(argv, sock=None, extra_env=None):
     env = dict(os.environ)
-    if port is not None:
-        env["COOLPILOT_PORT"] = str(port)
     if sock is not None:
         env["COOLPILOT_SOCKET"] = sock
-    if python_path:
-        env["PYTHONPATH"] = python_path
     if extra_env:
         env.update(extra_env)
     r = subprocess.run(argv, env=env, capture_output=True, timeout=20)
@@ -136,7 +109,7 @@ def run(argv, port=None, sock=None, python_path=None, extra_env=None):
 
 
 def check_against_service(binary, service):
-    sys.path.insert(0, os.path.join(ROOT, "backend", "contract"))
+    sys.path.insert(0, os.path.join(ROOT, "tests", "contract"))
     import faketree  # noqa: E402
     faketree.reset()
     sock = os.path.join(faketree.RUN_USER, "bar-e2e.sock")
@@ -168,20 +141,16 @@ def check_against_service(binary, service):
 
 
 def main(binary, service=None):
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    port = server.server_port
+    golden = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "golden.json")))["cases"]
     tmp = tempfile.TemporaryDirectory(prefix="coolpilot-bar-")
     sock = os.path.join(tmp.name, "socket")
     unix_server = FakeUnixServer(sock)
-    python = [sys.executable, "-m", "coolpilot.cli", "bar"]
-    backend = os.path.join(ROOT, "backend")
     failed = 0
     try:
         for name, status in CASES.items():
             current["status"] = status
             current["reply"] = None
-            a = run(python, port=port, python_path=backend)
+            a = golden[name]
             b = run([binary], sock=sock)
             print(("ok    " if a == b else "FAIL  ") + name)
             if a != b:
@@ -191,7 +160,7 @@ def main(binary, service=None):
         # UTF-8 output even in a C locale
         current["status"] = BASE
         current["reply"] = None
-        a = run(python, port=port, python_path=backend)
+        a = golden["running"]
         b = run([binary], sock=sock, extra_env={"LANG": "C", "LC_ALL": "C"})
         print(("ok    " if a == b else "FAIL  ") + "C locale")
         failed += a != b
@@ -210,12 +179,10 @@ def main(binary, service=None):
         print(("ok    " if ok else "FAIL  ") + "unreadable answer")
         failed += not ok
     finally:
-        server.shutdown()
-        server.server_close()
         unix_server.close()
 
-    # Nothing listens any more: both must still print valid JSON of the error class.
-    a = run(python, port=port, python_path=backend)
+    # Nothing listens any more: it must still print valid JSON of the error class.
+    a = golden["service down"]
     b = run([binary], sock=sock)
     same = {k: v for k, v in a.items() if k != "tooltip"} == {k: v for k, v in b.items() if k != "tooltip"}
     same = same and b["tooltip"].startswith(f"CoolPilot: CoolPilot isn't running ({sock}:")

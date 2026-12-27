@@ -2,8 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 project(coolpilot-window VERSION 0.1.0 LANGUAGES CXX)
 
 # The CoolPilot window: Qt Quick, drawn by the CPU or the integrated GPU, no browser engine.
-# It talks to the running CoolPilot service (src/client.*), so it can be tried next to the web page.
-# Built and used from this folder until the web page goes away (docs/native-rewrite-plan.md).
+# It talks to the running CoolPilot service on its Unix socket (src/client.*). install.sh builds it and installs it to /opt/coolpilot/libexec.
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

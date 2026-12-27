@@ -1,4 +1,4 @@
-// gvariant::parse equals Python's gnome_displays.parse on every case of tests/golden/gvariant.json (made by tests/make_gvariant_golden.py)
+// gvariant::parse equals Python's gnome_displays.parse on every case of tests/golden/gvariant.json (frozen when the Python version was removed)
 #include "../src/gvariant.h"
 
 #include <QFile>
@@ -12,7 +12,7 @@ class GvariantTest : public QObject {
 private slots:
     void golden() {
         QFile f(qEnvironmentVariableIsSet("GVARIANT_GOLDEN") ? qEnvironmentVariable("GVARIANT_GOLDEN") : QStringLiteral(GVARIANT_GOLDEN));   // another file for a one-off hunt
-        QVERIFY2(f.open(QIODevice::ReadOnly), "the golden file is missing: python3 service/tests/make_gvariant_golden.py");
+        QVERIFY2(f.open(QIODevice::ReadOnly), "the golden file is missing");
         const QJsonArray cases = QJsonDocument::fromJson(f.readAll()).array();
         QVERIFY(cases.size() > 500);
         int failures = 0;

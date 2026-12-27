@@ -1,5 +1,5 @@
-// What CoolPilot did for the user's own programs while the service ran as root, now done by the window itself, as the user (phase 3b of
-// docs/native-rewrite-plan.md): Set up Vibe, Omo Agent, and Wipe files. Same URLs and answers as backend/coolpilot/routes/{vibe_app,omo_agent,wipe_files}.py.
+// What CoolPilot does for the user's own programs, done by the window itself, as the user (the root service doesn't serve them):
+// Set up Vibe, Omo Agent, and Wipe files. Same URLs and answers as the old Python routes (tests/contract/test_vibe_app.py and friends are the spec).
 // The window answers these paths in-process; coolpilot-tools (window/tools/) serves them on a socket so the contract tests can ask them like the service.
 #pragma once
 

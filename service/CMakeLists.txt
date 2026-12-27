@@ -2,8 +2,8 @@ cmake_minimum_required(VERSION 3.21)
 project(coolpilotd VERSION 0.1.0 LANGUAGES CXX)
 
 # The CoolPilot service (rewrite phase 2): runs as root, no interface, Qt Core and Network only.
-# It is built next to the Python service and is not installed by install.sh yet (docs/native-rewrite-plan.md).
-# Tested with the contract suite: cd backend && COOLPILOT_CONTRACT_SOCKET=1 COOLPILOT_CONTRACT_CMD=<this binary> uv run pytest contract
+# install.sh builds and installs it as /opt/coolpilot/libexec/coolpilotd.
+# Tested with the contract suite: cd tests && COOLPILOT_CONTRACT_CMD=<this binary> pytest
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,12 +36,12 @@ if(TARGET Qt6::Test)
   add_executable(watcher_test tests/watcher_test.cpp src/watcher.cpp)
   target_link_libraries(watcher_test PRIVATE Qt6::Core Qt6::Test)
   add_test(NAME watcher COMMAND watcher_test)
-  # The display arithmetic must equal Python's on every case of tests/golden/layout.json (python3 tests/make_layout_golden.py makes it again)
+  # The display arithmetic must equal Python's on every case of tests/golden/layout.json (frozen when the Python version was removed)
   add_executable(layout_test tests/layout_test.cpp src/displaylayout.cpp)
   target_link_libraries(layout_test PRIVATE Qt6::Core Qt6::Test)
   target_compile_definitions(layout_test PRIVATE LAYOUT_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/layout.json")
   add_test(NAME layout COMMAND layout_test)
-  # Reading GVariant text (GNOME) must equal Python's on every case of tests/golden/gvariant.json (python3 tests/make_gvariant_golden.py makes it again)
+  # Reading GVariant text (GNOME) must equal Python's on every case of tests/golden/gvariant.json (frozen when the Python version was removed)
   add_executable(gvariant_test tests/gvariant_test.cpp src/gvariant.cpp)
   target_link_libraries(gvariant_test PRIVATE Qt6::Core Qt6::Test)
   target_compile_definitions(gvariant_test PRIVATE GVARIANT_GOLDEN="${CMAKE_CURRENT_SOURCE_DIR}/tests/golden/gvariant.json")

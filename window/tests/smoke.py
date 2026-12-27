@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Starts the window offscreen against a fake CoolPilot service and checks that it draws, asks for the
+"""Starts the window offscreen against a fake CoolPilot service on a Unix socket and checks that it draws, asks for the
 right things, and prints no QML warning.
 
     python3 window/tests/smoke.py path/to/coolpilot-window
 
-Cases: the Dashboard with a crash and a conflicting tool, a page the window doesn't have yet, and a
-service that isn't running. Exit 0 when all pass.
+Cases: every page, search, the Dashboard with a crash and a conflicting tool, a link that opens in the browser, one window at a
+time, and a service that isn't running. Exit 0 when all pass.
 """
 import json
 import os
@@ -15,7 +15,6 @@ import sys
 import tempfile
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 NOW = time.time()
 ANSWERS = {
@@ -26,7 +25,7 @@ ANSWERS = {
                      "profile": "balanced"},
     "/api/battery/full-once": {"available": True, "active": False, "since": None, "until": None, "back_to": 80, "percent": 80, "last": None},
 }
-# Answers copied from the demo server (backend/tests/demo_server.py), so the pages get the real shapes.
+# Answers copied from the old demo server (they were the real shapes of the Python service), so the pages get them.
 FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
 for name, path in (("settings", "/api/settings"), ("stability", "/api/stability"), ("fans", "/api/fans"), ("alerts", "/api/alerts"),
                    ("gpu-desktop-mode", "/api/gpu/desktop-mode"), ("monitors", "/api/monitors"), ("workspaces", "/api/workspaces"),
@@ -52,58 +51,8 @@ posted = []
 deleted = []
 
 
-class Handler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
-
-    def do_GET(self):
-        ok_host = self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
-        if self.path == "/" and ok_host:
-            code, body = 200, b'<html><head><meta name="coolpilot-token" content="t0k"></head></html>'
-        elif self.path in ANSWERS and ok_host and self.headers.get("X-CoolPilot-Token") == "t0k":
-            code, body = 200, json.dumps(ANSWERS[self.path]).encode()
-        else:
-            code, body = 403, b'{"error": "host not allowed"}'
-        seen.append((self.path, code))
-        self.send_response(code)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        try:
-            self.wfile.write(body)
-        except OSError:
-            pass  # the window quit while it was waiting
-
-    def do_POST(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        raw = self.rfile.read(length) if length else b""
-        ok = self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}" and self.headers.get("X-CoolPilot-Token") == "t0k"
-        posted.append((self.path, json.loads(raw or b"{}")))
-        body = json.dumps({"ok": True} if ok else {"error": "host not allowed"}).encode()
-        self.send_response(200 if ok else 403)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        try:
-            self.wfile.write(body)
-        except OSError:
-            pass
-
-    def do_DELETE(self):
-        ok = self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}" and self.headers.get("X-CoolPilot-Token") == "t0k"
-        deleted.append(self.path)
-        body = json.dumps({"ok": True} if ok else {"error": "host not allowed"}).encode()
-        self.send_response(200 if ok else 403)
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        try:
-            self.wfile.write(body)
-        except OSError:
-            pass
-
-    def log_message(self, *args):
-        pass
-
-
 class SocketHandler(socketserver.StreamRequestHandler):
-    """The C++ service's side of the socket: one JSON line in, one out. Answers like Handler, without a token or a Host."""
+    """The service's side of the socket: one JSON line in, one out."""
     def handle(self):
         for line in self.rfile:
             msg = json.loads(line)
@@ -111,26 +60,24 @@ class SocketHandler(socketserver.StreamRequestHandler):
             if msg["method"] == "GET":
                 found = path in ANSWERS
                 status, body = (200, ANSWERS[path]) if found else (404, {"error": "not found"})
-                socket_seen.append((path, status))
+                seen.append((path, status))
+            elif msg["method"] == "DELETE":
+                deleted.append(path)
+                status, body = 200, {"ok": True}
             else:
-                socket_posted.append((path, msg["method"], msg.get("body")))
+                posted.append((path, msg.get("body") or {}))
                 status, body = 200, {"ok": True}
             self.wfile.write(json.dumps({"status": status, "body": body}).encode() + b"\n")
 
 
-socket_seen = []
-socket_posted = []
-
-
-def run(binary, port, *extra, env_more=None):
+def run(binary, sock, *extra, env_more=None):
     shot = os.path.join(tempfile.mkdtemp(prefix="coolpilot-window-"), "shot.png")
     env = {k: v for k, v in os.environ.items() if k not in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY", "__EGL_VENDOR_LIBRARY_FILENAMES", "__GLX_VENDOR_LIBRARY_NAME")}
     # No desktop is touched: no session bus, no compositor, and the CPU draws (a CI container has no GPU).
     env.update(DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", QT_QUICK_BACKEND="software", QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1", OMARCHY_LOOK_SCREENSHOT=shot,
                OMARCHY_LOOK_SIZE="1280x900", OMARCHY_LOOK_DELAY_MS="2500", XDG_CONFIG_HOME=tempfile.mkdtemp(), COOLPILOT_VIBE_HOME=tempfile.mkdtemp(), COOLPILOT_OMEGA_HOME=tempfile.mkdtemp(), COOLPILOT_WIPE_HELPER="/nonexistent/coolpilot-wipe", COOLPILOT_WIPE_HOME=tempfile.mkdtemp())
     env.update(env_more or {})
-    where = ["--socket", port] if isinstance(port, str) else ["--port", str(port)]
-    r = subprocess.run([binary, *where, *extra], env=env, capture_output=True, text=True, timeout=60)
+    r = subprocess.run([binary, "--socket", sock, *extra], env=env, capture_output=True, text=True, timeout=60)
     return r, shot
 
 
@@ -146,17 +93,18 @@ def check(name, ok, why=""):
 
 
 def main(binary):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    port = server.server_port
+    folder = tempfile.mkdtemp(prefix="coolpilot-window-sock-")
+    sock = os.path.join(folder, "socket")
+    unix = socketserver.ThreadingUnixStreamServer(sock, SocketHandler)
+    unix.daemon_threads = True
+    threading.Thread(target=unix.serve_forever, daemon=True).start()
     failed = 0
 
     others = {"/api/settings", "/api/stability", "/api/fans", "/api/alerts", "/api/gpu/desktop-mode", "/api/monitors", "/api/workspaces",
               "/api/pointer", "/api/pointer/input-lua", "/api/keyboard", "/api/nightlight", "/api/alerts", "/api/history?range=24h",
               "/api/blackbox", "/api/report?days=30", "/api/diag", "/api/diag/logs", "/api/diag/crashes",
               "/api/processes", "/api/vibe", "/api/omega-agent", "/api/wipe-files", "/api/wipe-files/trash", "/api/wipe-files/leftovers", "/api/wipe-files/drives", "/api/docker/available", "/api/docker/daemon/status", "/api/docker/containers", "/api/docker/stats", "/api/docker/images", "/api/docker/networks", "/api/docker/volumes", "/api/docker/system/df", "/api/docker/containers/a1b2c3d4e5f6/details"}
-    r, shot = run(binary, port)
+    r, shot = run(binary, sock)
     asked = {p for p, c in seen if c == 200 and p != "/"}
     failed += check("dashboard draws", r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000, r.stderr[-300:])
     failed += check("no QML warnings", not warnings(r.stderr), r.stderr[-600:])
@@ -184,7 +132,7 @@ def main(binary):
     everything = set().union(*pages.values()) | {"/api/profiles", "/api/system", "/api/blackbox/crashes"}
     for page, wanted in pages.items():
         del seen[:]
-        r, shot = run(binary, port, "--page", page)
+        r, shot = run(binary, sock, "--page", page)
         asked = {p for p, c in seen if c == 200 and p != "/"}
         failed += check(f"{page} page draws without warnings", r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000 and not warnings(r.stderr), (r.stderr[-500:]))
         failed += check(f"{page} page asks for what it shows", asked == wanted, f"asked {sorted(asked)}, wanted {sorted(wanted)}")
@@ -192,7 +140,7 @@ def main(binary):
     # A display change waiting to be kept: the "Keep these display settings?" sheet opens by itself.
     real = ANSWERS["/api/monitors"]
     ANSWERS["/api/monitors"] = dict(real, confirm_seconds=12)
-    r, shot = run(binary, port, "--page", "displays")
+    r, shot = run(binary, sock, "--page", "displays")
     ANSWERS["/api/monitors"] = real
     failed += check("a change waiting to be kept draws its sheet without warnings", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-400:])
 
@@ -200,36 +148,36 @@ def main(binary):
     # wipe helper itself now, so a stand-in helper tells it what to show.
     fake = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-wipe-helper.py")
     for mode, name in (("find", "a finished look for deleted files draws without warnings"), ("wiping", "a wipe in progress draws without warnings")):
-        r, shot = run(binary, port, "--page", "wipe", env_more={"COOLPILOT_WIPE_HELPER": fake, "FAKE_WIPE_MODE": mode})
+        r, shot = run(binary, sock, "--page", "wipe", env_more={"COOLPILOT_WIPE_HELPER": fake, "FAKE_WIPE_MODE": mode})
         failed += check(name, r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000 and not warnings(r.stderr), r.stderr[-400:])
 
     # Docker that isn't running: the page offers to start it, and asks for no containers.
     real = ANSWERS["/api/docker/available"]
     ANSWERS["/api/docker/available"] = {"available": False}
     del seen[:]
-    r, shot = run(binary, port, "--page", "docker")
+    r, shot = run(binary, sock, "--page", "docker")
     ANSWERS["/api/docker/available"] = real
     asked = {p for p, c in seen if c == 200 and p != "/"}
     failed += check("docker that isn't running draws without warnings", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-400:])
     failed += check("and asks for no containers", "/api/docker/containers" not in asked, str(sorted(asked)))
 
     # Opening pages one after the other (and back) loads and drops them without a warning.
-    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TOUR": "stability,power,displays,input,workspaces,nightlight,history,report,diagnostics,alerts,profiles,system,processes,docker,wipe,vibe,omega-agent,fans", "OMARCHY_LOOK_DELAY_MS": "26000"})
+    r, shot = run(binary, sock, env_more={"OMARCHY_LOOK_TOUR": "stability,power,displays,input,workspaces,nightlight,history,report,diagnostics,alerts,profiles,system,processes,docker,wipe,vibe,omega-agent,fans", "OMARCHY_LOOK_DELAY_MS": "26000"})
     failed += check("pages come and go without warnings", "page=fans" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-400:])
 
     # "/" opens the search; a setting found there takes you to its page, an action does what it says.
     del seen[:]
-    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/max cpu freq\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
+    r, shot = run(binary, sock, env_more={"OMARCHY_LOOK_TYPE": "/max cpu freq\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
     failed += check("search finds a setting and opens its page", "page=power" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-300:])
-    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/touchpad speed\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
+    r, shot = run(binary, sock, env_more={"OMARCHY_LOOK_TYPE": "/touchpad speed\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
     failed += check("search finds a pointer speed and opens Input", "page=input" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-300:])
-    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/backup\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
+    r, shot = run(binary, sock, env_more={"OMARCHY_LOOK_TYPE": "/backup\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
     failed += check("search finds Backup and opens Profiles", "page=profiles" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-300:])
     del deleted[:]
-    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/clear recent alerts\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
+    r, shot = run(binary, sock, env_more={"OMARCHY_LOOK_TYPE": "/clear recent alerts\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
     failed += check("search can send a DELETE", deleted == ["/api/alerts/recent"] and not warnings(r.stderr), f"{deleted} {r.stderr[-300:]}")
     del posted[:]
-    r, shot = run(binary, port, env_more={"OMARCHY_LOOK_TYPE": "/turn stability mode off\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
+    r, shot = run(binary, sock, env_more={"OMARCHY_LOOK_TYPE": "/turn stability mode off\n", "OMARCHY_LOOK_DELAY_MS": "4000"})
     failed += check("search runs an action", ("/api/stability", {"enabled": False}) in posted and not warnings(r.stderr), f"{posted} {r.stderr[-300:]}")
 
     # A program the window starts must not get the variables that keep the window itself off the NVIDIA card.
@@ -239,36 +187,17 @@ def main(binary):
     with open(opener, "w") as f:
         f.write(f'#!/bin/sh\nenv > "{dump}"\n')
     os.chmod(opener, 0o755)
-    r, shot = run(binary, port, env_more={"PATH": folder + ":" + os.environ["PATH"], "OMARCHY_LOOK_OPEN": "http://example.invalid/"})
+    r, shot = run(binary, sock, env_more={"PATH": folder + ":" + os.environ["PATH"], "OMARCHY_LOOK_OPEN": "http://example.invalid/"})
     time.sleep(0.5)
     got = open(dump).read() if os.path.exists(dump) else None
     failed += check("a link opens in the user's browser", got is not None, "xdg-open was not started")
     leaked = [v for v in ("__EGL_VENDOR_LIBRARY_FILENAMES", "__GLX_VENDOR_LIBRARY_NAME") if got and (v + "=") in got]
     failed += check("what it starts doesn't inherit the graphics variables", got is not None and not leaked, str(leaked))
 
-    # The same window on the C++ service's socket: no token, no Host, one connection for each request.
-    folder = tempfile.mkdtemp(prefix="coolpilot-window-sock-")
-    sock = os.path.join(folder, "socket")
-    unix = socketserver.ThreadingUnixStreamServer(sock, SocketHandler)
-    unix.daemon_threads = True
-    threading.Thread(target=unix.serve_forever, daemon=True).start()
-    r, shot = run(binary, sock)
-    got = {p for p, c in socket_seen if c == 200}
-    failed += check("on the socket: dashboard draws", r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000, r.stderr[-300:])
-    failed += check("on the socket: no QML warnings", not warnings(r.stderr), r.stderr[-600:])
-    failed += check("on the socket: asks for what the page shows", set(ANSWERS) - others <= got, f"asked {sorted(got)}")
-    failed += check("on the socket: no web page, no token", "/" not in {p for p, c in socket_seen})
-    del socket_seen[:]
-    r, shot = run(binary, sock, "--page", "stability")
-    failed += check("on the socket: a page asks for its own answers", {"/api/stability"} <= {p for p, c in socket_seen}, str(socket_seen))
+    # The service is gone: the window still draws, and says so.
     unix.shutdown()
     unix.server_close()
     r, shot = run(binary, sock)
-    failed += check("on the socket: service not running", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-300:])
-
-    server.shutdown()
-    server.server_close()
-    r, shot = run(binary, port)
     failed += check("service not running", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-300:])
 
     # One window at a time: a second start tells the first and ends at once with 0
@@ -276,13 +205,13 @@ def main(binary):
     env = {k: v for k, v in os.environ.items() if k not in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY")}
     env.update(DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", QT_QUICK_BACKEND="software", QT_QPA_PLATFORM="offscreen", COOLPILOT_WINDOW_INSTANCE=name,
                XDG_CONFIG_HOME=tempfile.mkdtemp(), COOLPILOT_VIBE_HOME=tempfile.mkdtemp(), COOLPILOT_OMEGA_HOME=tempfile.mkdtemp(), COOLPILOT_WIPE_HELPER="/nonexistent/coolpilot-wipe")
-    first = subprocess.Popen([binary, "--port", "1"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    first = subprocess.Popen([binary, "--socket", "/nonexistent/coolpilot.sock"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     for _ in range(150):   # listening, not just started
         if os.path.exists(name) or first.poll() is not None:
             break
         time.sleep(0.1)
     started = time.time()
-    second = subprocess.run([binary, "--port", "1", "--page", "power"], env=env, capture_output=True, text=True, timeout=20)
+    second = subprocess.run([binary, "--socket", "/nonexistent/coolpilot.sock", "--page", "power"], env=env, capture_output=True, text=True, timeout=20)
     failed += check("a second window ends at once with 0 and the first keeps running", second.returncode == 0 and time.time() - started < 5 and first.poll() is None, f"{second.returncode} {second.stderr[-200:]}")
     first.terminate()
     out, err = first.communicate(timeout=20)
