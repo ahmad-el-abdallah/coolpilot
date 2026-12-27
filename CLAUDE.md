@@ -6,9 +6,9 @@ monitor arrangement, workspaces, night light, and crash diagnostics. No Python, 
 
 Born on an ASUS TUF A15 (FA507NVR) with intermittent freezes → ships **Stability mode**.
 
-> ⚠️ **Do NOT run `sudo ./install.sh` on this laptop until the user says so.** It builds the C++ stack and switches the hardware from the
-> old Python service (still installed in `/opt/coolpilot/venv`, pid under `python -m coolpilot`) to `coolpilotd`. The last Python version is the
-> git tag `python-last`. Test installs in a podman container (`ci/`), with `/sys` read-only (`-v /sys:/sys:ro`); never a privileged
+> ⚠️ **Do NOT run `sudo ./install.sh` on this laptop until the user says so.** It rebuilds everything and replaces the
+> running root service, which controls this laptop's hardware (the C++ version has been installed since 2026-12-27; the last Python version
+> is the git tag `python-last`). Test installs in a podman container (`ci/`), with `/sys` read-only (`-v /sys:/sys:ro`); never a privileged
 > one that runs `import` or the boot unit, it shares the host's `/sys`. Phase 4 (deleting `backend/` and `frontend/`) was done on 2026-12-27
 > at the user's request, skipping the day-long comparison and the two weeks of use.
 
