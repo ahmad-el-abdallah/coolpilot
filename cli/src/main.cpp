@@ -378,10 +378,15 @@ void exportSettings(const QStringList &args) {
             throw CliError{QStringLiteral("[Errno %1] %2: '%3'")
                                .arg(errno)
                                .arg(QString::fromLocal8Bit(std::strerror(errno)), args[0])};
-        f.write((data + QLatin1Char('\n')).toUtf8());
+        const QByteArray bytes = (data + QLatin1Char('\n')).toUtf8();
+        if (f.write(bytes) != bytes.size() || !f.flush())
+            throw CliError{QStringLiteral("can't write %1: %2").arg(args[0], f.errorString())};
         out(QStringLiteral("Settings saved to %1").arg(args[0]));
     } else {
         out(data);
+        if (std::fflush(stdout) != 0 || std::ferror(stdout))
+            throw CliError{
+                QStringLiteral("can't write the settings: %1").arg(QString::fromLocal8Bit(std::strerror(errno)))};
     }
 }
 
