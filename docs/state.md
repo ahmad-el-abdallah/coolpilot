@@ -7,7 +7,7 @@
 | `config.json` | Current settings (fan_mode, charge_limit_boot, boot_profile, active_profile, stability_on, etc.) |
 | `profiles.json` | User-saved profiles (name, description, settings, fans, created timestamp) |
 | `stability.json` | Stability mode config (only user changes stored; recommended values in code) |
-| `token` | API auth token (32 random bytes, URL-safe, mode 0600) |
+| `token` | not used by this version (the socket checks who is calling); kept so going back to the Python version works |
 
 ### config.json Example
 ```json
@@ -83,20 +83,11 @@ CREATE TABLE shutdowns (
 ### Crash Detection
 
 - **systemd**: Uses `journalctl --list-boots` + scans last 80 lines for shutdown messages
-- **OpenRC (no journald)**: Falls back to `blackbox.boots_from_samples()` — boot with no entry in `shutdowns` table = crash
+- **OpenRC (no journald)**: Falls back to `blackbox.cpp` — boot with no entry in `shutdowns` table = crash
 
 ### Shutdown Handler
 
-```python
-# monitoring/blackbox.py
-def install_shutdown_handler():
-    clear_clean_shutdown()  # a restart isn't a shutdown
-    signal.signal(signal.SIGTERM, _on_sigterm)
-
-def _on_sigterm(signum, frame):
-    mark_clean_shutdown()  # writes to shutdowns table
-    os._exit(0)
-```
+`service/src/blackbox.cpp` installs a SIGTERM/SIGINT handler that writes the boot into the `shutdowns` table and ends the program.
 
 Every init system sends SIGTERM before a real shutdown/reboot. Restarting the service sends it too, so
-`install_shutdown_handler()` first removes the marker of the running boot: a freeze after a restart still counts.
+the start of the service first removes the marker of the running boot: a freeze after a restart still counts.

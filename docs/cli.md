@@ -18,7 +18,7 @@ coolpilot alerts [on|off|test]
 coolpilot export [file]               # dump all settings
 coolpilot import <file>
 coolpilot bar                         # JSON for status bars (waybar, Omarchy bar)
-coolpilot open [--browser]            # open the window, or use a browser instead
+coolpilot open                        # open the window
 coolpilot help                        # list the commands
 ```
 
@@ -110,29 +110,14 @@ coolpilot import backup.json
 Restores settings from export. Shows warnings for mismatched hardware.
 
 ### `coolpilot` / `coolpilot open`
-Opens the CoolPilot window (`app_window.py`), or focuses it if it's already open. Keys: `F5` / `Ctrl+R` reload,
-`Ctrl` `+` / `-` / `0` zoom, `Ctrl+W` / `Ctrl+Q` close. Without a desktop (e.g. over SSH) it prints the address instead.
-
-With `--browser`, or when the window can't be shown (no WebKitGTK), it opens `http://127.0.0.1:8787/` in a browser:
-- Omarchy: `omarchy-launch-or-focus-webapp`
-- Chromium family: `--app=` window
-- Fallback: `xdg-open`
+Opens the CoolPilot window (`coolpilot-window`), or brings it to the front if it's already open (one window at a time). Without a
+desktop (e.g. over SSH) it says so and exits 1; run it as your own user, not with `sudo`. There is no browser version.
 
 ## Implementation
 
-`coolpilot bar` runs every few seconds in a status bar, so `/usr/local/bin/coolpilot` runs the small C++ program
-`/opt/coolpilot/libexec/coolpilot-bar` (`bar/`) for it when `install.sh` could build it (CMake, g++, Qt 6 base), and the Python
-command otherwise. One run costs about 8 ms of CPU instead of 62 ms (measured through the wrapper). Both print the same JSON: `bar/tests/compare.py` checks it
-on fixed answers, so change `bar_json` and `describe` in `cli.py` and `bar/src/main.cpp` together.
-
-`cli.py` uses stdlib only (`urllib`, `json`, `subprocess`) — runs from service venv without importing the app.
-
-Token is scraped from the served HTML page:
-```python
-def _token() -> str:
-    with urllib.request.urlopen(f"{BASE}/") as r:
-        page = r.read().decode()
-    return re.search(r'name="coolpilot-token" content="([^"]+)"', page).group(1)
-```
-
-Any local process can read the token; web pages cannot (same-origin policy).
+`/usr/local/bin/coolpilot` is a small `sh` wrapper: `coolpilot bar` runs `/opt/coolpilot/libexec/coolpilot-bar` (a Qt Core program that
+talks to the socket with plain `AF_UNIX` and no event loop, about 4–5 ms of CPU a run, because it runs every few seconds in a status
+bar), everything else runs `coolpilot-cli`. Both ask the service on its Unix socket (`COOLPILOT_SOCKET`, default
+`/run/coolpilot/socket`), so they work as your own user without a token. They share the words of `status` and `bar`
+(`bar/src/statustext.*`); `bar/tests/compare.py` checks `bar` against `bar/tests/golden.json`, and `tests/contract/test_cli_command.py`
+runs the command as a program.

@@ -22,7 +22,7 @@ Four modes stored in `config.json`:
 Re-applied at: boot, resume, platform-profile change. Stability mode's fan option wins while active.
 
 ```python
-# tuning/fan_mode.py
+# the logic (as the Python version wrote it), now in service/src/fanmode.cpp
 def enforce() -> dict:
     spec, _ = desired()  # considers stability mode, config, custom
     return profiles.apply_fans(spec)
@@ -35,7 +35,7 @@ def enforce() -> dict:
 **Solution**: CoolPilot remembers last value set and replays at boot/resume via `keyboard_rgb.enforce()`.
 
 ```python
-# hw/keyboard_rgb.py
+# the logic (as the Python version wrote it), now in service/src/keyboard.cpp
 def set(mode, rgb, speed, _save=True):
     sysfs.write(_rgb_file(), f"1 {mode_n} {r} {g} {b} {speed}")
     if _save:
@@ -53,7 +53,7 @@ hyprsunset daemon reads `~/.config/hypr/hyprsunset.conf` **once at launch**. Cha
 **Solution**: CoolPilot kills + restarts daemon on **any** config change (even temperature tweak).
 
 ```python
-# desktop/night_light.py set_mode() (shortened)
+# set_mode() (as the Python version wrote it, shortened), now in service/src/nightlight.cpp
 changed = _write_conf(uid, merged)
 if changed and was_running:
     _kill_daemon(uid)
@@ -109,7 +109,7 @@ Firmware reduces limits on battery:
 **Solution**: App clamps values to live range, shows 🔒 instead of failing.
 
 ```python
-# tuning/profiles.py resolve()
+# resolve() (as the Python version wrote it), now in service/src/profiles.cpp
 if lo is not None and hi is not None and lo == hi:
     raise Skip(f"fixed at {lo}{s.unit} by firmware {power_source()}")
 ```
@@ -123,7 +123,7 @@ On OpenRC (no systemd-journald), crash history falls back to black box:
 - Boot with no `shutdowns` entry (and not current boot) = crash
 
 ```python
-# monitoring/crash_diagnostics.py
+# the logic (as the Python version wrote it), now in service/src/crashdiag.cpp
 if not shutil.which("journalctl"):
     from . import blackbox
     return blackbox.boots_from_samples(limit)
@@ -168,20 +168,20 @@ omarchy restart shell
 ```
 
 
-## CoolPilot window (`app_window.py`)
+## CoolPilot window (`window/`)
 
-- **Hardware acceleration is off on purpose.** With it, WebKitGTK opens the NVIDIA GPU and keeps it awake while the window
-  is open, and uses more memory (about 370 MB instead of 250 MB). Without it the Dashboard costs about 2.5% of one core.
-- **Pin `Gdk` as well as `Gtk`.** Where GTK 3 and 4 are both installed, importing `Gdk` unpinned loads version 4 and then
-  `Gtk` 3.0 fails.
-- **A Wayland window can't raise itself**, so opening CoolPilot again asks Hyprland or Sway to focus it (`cli.py`).
-- **Dark mode comes from the desktop portal.** GTK 3 doesn't follow the desktop's light / dark choice by itself.
+- **It follows the Omarchy theme live** (`theme.*` watches the theme folder and Hyprland's events); keep every colour from `theme`, never a literal one.
+- **Nothing is asked while the window can't be seen**: every `Poller` and timer is tied to the window being visible. A new page that polls
+  must use `Poller`, or the window keeps the service and the CPU busy while hidden.
+- **A Wayland window can't raise itself**, so opening CoolPilot again asks Hyprland or Sway to focus it (`instance.cpp`).
+- **A program the window starts must not get the graphics variables the window sets** to stay off the NVIDIA GPU (`__EGL_VENDOR_LIBRARY_FILENAMES`,
+  `__GLX_VENDOR_LIBRARY_NAME`): `main.cpp` takes them away after the first frame; `smoke.py` checks it.
 
-## Opening desktop programs from the backend
+## Opening desktop programs
 
-- **A program started by the backend belongs to `coolpilot.service`**: restarting CoolPilot closes it, and it doesn't know
-  the desktop (`XDG_CURRENT_DESKTOP`, Hyprland's socket). `vibe_app._in_user_manager` starts Vibe and its installer through
-  the user's own systemd instead, and falls back to a plain start without systemd.
+- **A program started by the service belongs to `coolpilot.service`**: restarting CoolPilot closes it, and it doesn't know
+  the desktop (`XDG_CURRENT_DESKTOP`, Hyprland's socket). The window starts Vibe and its installer through the user's own systemd
+  instead (`window/src/tools/vibe.cpp`), and falls back to a plain start without systemd.
 
 ## Known bugs
 

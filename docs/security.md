@@ -2,45 +2,31 @@
 
 ## Network
 
-- **Listen address**: 127.0.0.1:8787 only (Waitress)
-- **No external exposure** — binds to localhost only
+- **No network at all.** The service listens on a Unix socket, `/run/coolpilot/socket`; nothing listens on a TCP port. There is no
+  web server, so DNS rebinding, CSRF and a token in a page do not exist any more.
 
-## Authentication
+## Who may talk to the service
 
-- **Token-based**: Every `/api` request requires `X-CoolPilot-Token` header
-- **Token generation**: 32 random bytes, URL-safe, created at install into `/etc/coolpilot/token` (mode 0600)
-- **Token injection**: Frontend page includes `<meta name="coolpilot-token" content="...">` for browser access
-- **CLI reads token** from the served HTML page (any local process can read it, web pages cannot)
+- The socket file is open to everyone (mode 0777), and **who may talk is decided by the caller's user id**, read from the kernel
+  with `SO_PEERCRED`: root and the account CoolPilot was installed for (`COOLPILOT_USER`, which the units set to the user who ran
+  `sudo ./install.sh`). Anyone else gets a 403 on their first line and is cut off after a few seconds if they send nothing.
+- One line is limited to 1 MiB, at most 64 connections are open at once, and a line that isn't JSON gets an error
+  answer. `tests/contract/test_security_socket.py` checks these rules.
+- `/etc/coolpilot/token` still exists (the installer makes it if missing) only so that going back to the Python version works;
+  nothing in this version reads it.
 
-## The CoolPilot window
+## The window and the commands
 
-`app_window.py` runs as the desktop user, never root, and loads the same page with the same token as a browser. It only
-shows the panel's own address: any other link opens in the user's browser. `identify_window.py` (the numbers of the Displays page)
-runs the same way.
-
-## Host Header Check (DNS Rebinding Protection)
-
-```python
-# security.py (shortened)
-def install(app, token):
-    hosts = allowed_hosts()  # 127.0.0.1:8787, localhost:8787 and COOLPILOT_EXTRA_HOSTS
-
-    @app.before_request
-    def _guard():
-        if request.host not in hosts:
-            abort(403, "host not allowed")
-```
-
-Rejects requests with any other Host header. The check is on the whole app, so it covers every blueprint in `routes/`.
+`coolpilot-window`, `coolpilot` and `coolpilot bar` run as the desktop user, never root, and ask the service on the socket. The only
+link the window opens in a browser is ASUS's warranty checker, started with the user's own environment.
 
 ## Wipe files runs as the desktop user
 
-The service is root, so the **Wipe files** page never wipes from it. `wipe_files.py` starts `coolpilot-wipe worker` as the
-logged-in desktop user (uid from `/run/user`, no extra groups), so a wipe can only remove what that user could delete, and
+The service is root, so the **Wipe files** page never wipes from it, and the service doesn't serve it at all. the window (`window/src/tools/wipe.cpp`) starts `coolpilot-wipe worker` as the
+logged-in desktop user (the window is already that user), so a wipe can only remove what that user could delete, and
 the "system folder / home folder" refusals use that user's own home. The helper refuses to run as root. The API can only add
 paths to a *review list* and then wipe that list: the wipe compares each file with how it looked at review (device, inode)
-and keeps anything that changed. Free space can only be wiped on a drive the helper itself lists. Any local process that can
-read the token can still use the page, as with every other page: it can delete what the desktop user can.
+and keeps anything that changed. Free space can only be wiped on a drive the helper itself lists. Any local process of that user can still ask the helper, as it could run `rm`.
 
 The **Trash** list is read by the helper, never by the root service. The uid it uses is the helper's own `getuid()`, never
 one the page sends. `.Trash-<uid>` and `.Trash/<uid>` are used only when they are real folders (not links) owned by that
@@ -56,40 +42,30 @@ It can't read a raw drive unless the user already could.
 
 The service is root and writes in the desktop user's home (`~/.config/hypr/input.lua`, `hyprsunset.conf`, `autostart.lua`, `monitors.lua`, the Sway
 config). A user could make one of those a link to a file only root can touch, so every read, write and copy there runs **with the user's own file
-rights** (`setfsuid` / `setfsgid`, for that thread and for the length of the call; the C++ service also drops root's extra groups, the Python one
-can't because its threads share them). The kernel then refuses what the user couldn't do, a link to the user's own files (dotfiles kept in a git
+rights** (`setfsuid` / `setfsgid`, for that thread and for the length of the call; the service also drops root's extra groups). The kernel then refuses what the user couldn't do, a link to the user's own files (dotfiles kept in a git
 folder) works, and what is created belongs to the user. `desktop/user_files.py` and `service/src/userfiles.*` are the only way into the home.
 **Not tested** (the tests don't run as root): that the rights really drop, and that a link to a root-only file or folder is refused.
 
 ## Sysfs Write Whitelist
 
-Only explicitly defined settings in `hw/sysfs.py::SETTINGS` can be written:
-- Each setting has a fixed key — no path traversal possible
-- Writes validated against **live firmware min/max** (change on battery vs AC)
-- `SettingError` raised for out-of-range or unavailable
-
-```python
-# sysfs.py
-def set_setting(key: str, value) -> dict:
-    s = SETTINGS.get(key)
-    if s is None:
-        raise SettingError(f"unknown setting '{key}'")
-    s.set(value)  # validates, then writes to all paths
-    return s.describe()
-```
+Only settings listed in `service/src/settings.cpp` can be written, through `service/src/sysfs.cpp`:
+- Each setting has a fixed key: no path from outside is ever used
+- Writes are validated against the **live firmware min/max** (they change on battery vs AC)
+- An unknown key, a value out of range or an unavailable setting is refused with an error
 
 ## Threat Model
 
 | Threat | Mitigation |
 |---|---|
-| Remote access | Binds 127.0.0.1 only |
-| DNS rebinding | Host header check |
-| CSRF | Token in header (not cookie), same-origin policy |
+| Remote access | No TCP port: a Unix socket only |
+| Another local user | Peer user id check: only root and the installed-for user |
 | Arbitrary sysfs writes | Whitelist-only, range-validated |
-| Token theft | Local-only (page meta tag, CLI scrapes page) |
+| Writing as root into the user's files | Done with the user's own file rights (see above) |
+| Bad input on the socket | Size limit per line, argument lists instead of shell lines, JSON parsed strictly |
+| A mistake in C++ code (here as root) | Every push runs all tests built with AddressSanitizer and UndefinedBehaviorSanitizer |
 
 ## Trust Assumptions
 
-- Trusts the local machine — any local process can read the token from the page
-- Does not protect against local users (single-user laptop assumption)
-- Runs as root for hardware access; token gates API access
+- Trusts the local machine and the account it was installed for (single-user laptop assumption): any process of that user can
+  change the laptop's settings, as with the window itself
+- Runs as root for hardware access; the socket check gates every call

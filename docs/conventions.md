@@ -2,66 +2,51 @@
 
 ## Code Style
 
-### Python (Backend)
-- **Type hints**: Full annotations, `from __future__ import annotations`
-- **Dataclasses**: For settings, process info, etc.
-- **Error classes**: one per feature, next to the code that raises it (`SettingError`, `FanError`, `MonitorError`, `ChargeLimitError`, `DockerError`, …) — all inherit from `ValueError` or `RuntimeError`
-- **No external deps** in `cli.py` (stdlib only)
+### C++ (service, window, command, bar, wipe)
+- **C++20**, Qt 6.4+ (Debian 12 and Ubuntu 24.04 ship 6.4: nothing newer may be used; for example `QTimeZone::UTC` is 6.5). `-Wall -Wextra`
+- The service links **Qt Core and Network and SQLite only**; the command and the bar link Qt Core only; the window adds Gui, Qml, Quick,
+  QuickControls2, Svg, DBus
+- No private Qt API, no `QT_NO_CAST_FROM_BYTEARRAY` escapes, argument lists instead of shell lines when starting programs
+- A refusal is an error answer with a sentence the user can read (`{"error": "..."}`, status 400, 403, 404, 409, 500...), never a crash
+- Run the tests built with `-fsanitize=address,undefined` (see below) before trusting a change in the service
 
-### TypeScript (Frontend)
-- **Strict mode**: `tsconfig.json` with `strict: true`
-- **No CSS framework**: All styles in `src/styles.css`
-- **No router library**: Manual hash-based routing in `src/app/` (`App.tsx`, `pages.tsx`)
-- **No state management**: Plain React hooks + direct API calls
-- **API types**: Mirror the backend. Types used by several features are in `src/shared/api/types.ts`, the others in the feature's `types.ts`
-
-### CSS
-- Single file: `src/styles.css`
-- CSS custom properties for colors (`--bg`, `--panel`, `--accent`, `--orange`, `--green`, `--blue`, `--purple`, `--red`, `--warn`)
-- Dark mode only (with `prefers-color-scheme: light` override)
-- Utility classes: `.btn`, `.btn-sm`, `.card`, `.stat`, `.badge`, `.banner`, `.row`, `.stats`, `.grid4`
+### QML (window)
+- Basic style of Qt Quick Controls; the theme comes from `theme.*` (Omarchy's colours), fonts are bundled
+- One file for each page (`<Name>Page.qml`) and one for each part used twice; shared arithmetic in `*.js` (`Format.js`, `Chart.js`, ...)
+- Only the open page is loaded; every timer is tied to the window being visible; no endless animation
+- Names used by a page's own delegates can't be `x`, `y` or other `Item` properties; a page can't have a property called `data`
+- Anything dragged with the mouse needs `preventStealing: true`
 
 ## Testing
 
-### Backend Tests
-- **Fake sysfs tree** under `backend/tests/` — safe anywhere, no root, no hardware
-- `conftest.py` creates temp sysfs with ASUS-like structure
-- One file per feature, `test_<feature>.py`
-- Run: `cd backend && uv run pytest`
-
-### Frontend
-- Type-check: `npm run lint` (runs `tsc -b --noEmit`)
-- Build: `npm run build` (outputs to `dist/`, committed)
+- **Contract tests** (`tests/contract/`, pytest): the service and the `coolpilot` command run as programs against a **fake machine** made
+  of temporary folders (a sysfs tree, fake programs on the service's whole `PATH`, a fake Hyprland, Sway, KDE, X11, GNOME and Docker
+  Engine). Safe anywhere, no root, no hardware. The tests see only the socket, the files it writes and the fake machine. Python is used
+  here only as the test harness; nothing of the product is Python
+- **ctest** in `service/` (alert rules, display arithmetic, GNOME text reader) and `wipe/` (the engine, trash, free space)
+- **Window**: `window/tests/smoke.py` (offscreen, against a fake service on a socket; any QML warning fails), `window/tests/e2e.py`
+  (every page against the real service on the fake machine), `window/tests/run-qml.sh` (QtQuickTest: sliders, fan curve, display drag)
+- **Bar**: `bar/tests/compare.py` checks the words against `bar/tests/golden.json` and against the real service
+- The golden files (`tests/contract/golden/`, `service/tests/golden/`, `bar/tests/golden.json`) were made from the last Python version and
+  are not made again; a test is never edited so that the service passes it
 
 ## Build & Deploy
 
-### Frontend
-- Prebuilt `dist/` committed to repo
-- Install needs no Node: `sudo ./install.sh` copies `dist/`
-- Dev with hot reload: `VITE_COOLPILOT_TOKEN=... npm run dev`
-
-### Backend
-- Python 3.9–3.14 tested
-- Venv at `/opt/coolpilot/venv/` created by installer
-- Dependencies: `flask>=3.0`, `waitress>=3.0`; the installer also adds `docker>=7.0` (without it the Docker page uses the `docker` command)
-
-### Installer
-- Auto-detects systemd vs OpenRC
-- Installs matching units/scripts + udev rule
-- Generates token if missing
-- Builds UI if Node 20.19+/22.12+ available, else uses prebuilt
+- CMake builds each program in its own folder (`<folder>/build`, git-ignored)
+- `sudo ./install.sh` builds everything first (a failed build changes nothing), stops the old service, copies the programs to
+  `/opt/coolpilot/libexec/`, writes the units or init scripts and the udev rule, and starts the service. It installs the build tools and Qt
+  itself on Arch, Debian/Ubuntu, Fedora, openSUSE and Alpine
+- Two init systems: the installer detects and installs systemd OR OpenRC (never both)
 
 ## Project Structure
 
 The folder tree is in the [README](../README.md#project-structure), and every file is listed in
 [development.md](development.md#project-layout).
 
-- **Backend**: a route reads the request and answers; the work is done in `hw/`, `desktop/`, `tuning/`, `monitoring/` or
-  `docker_engine/`. Those folders never import from `routes/`.
-- **Frontend**: a feature never imports from another feature. What two features need goes in `shared/`.
-- **New page**: add its component in `features/<area>/` and one entry in `app/pages.tsx` (id, label, icon, search keywords),
-  then its id to a section in `NAV_SECTIONS`.
-- **New API area**: add a file with a `bp` blueprint in `routes/` and register it in `app.py`.
+- **Service**: `api.cpp` routes a call to one area's function; the areas never include `api.h` (it includes them)
+- **Window**: a page never imports another page. What two pages need goes in a shared component or `.js` file
+- **New page**: add `<Name>Page.qml`, one entry in the page list in `Main.qml` / `SearchData.js`, and a line in `window/tests/smoke.py`
+- **New API call**: add it to `api.cpp` and a contract test in `tests/contract/`
 
 ## Naming
 
@@ -71,13 +56,11 @@ The naming rules for files, components and tests are in the [README](../README.m
 - **API paths**: `/api/settings/<key>`, `/api/fans/<n>`, `/api/processes`
 - **Config files**: JSON in `/etc/coolpilot/`
 - **Database**: SQLite at `/var/lib/coolpilot/blackbox.db`
-- **Never renamed**: API URLs, page ids, `COOLPILOT_*` variables, saved JSON keys, database columns, and the UI's
-  `localStorage` keys (`docker.view`, `docker.collapsed`)
+- **Never renamed**: API URLs, page ids, `COOLPILOT_*` variables, saved JSON keys and database columns
 - **Omo Agent**: `omo` in our own code. `omega` stays where something outside depends on it: `/api/omega-agent`,
   the page id `omega-agent`, `COOLPILOT_OMEGA_HOME`, and the engine's own names (`omega_gguf`, `/tmp/omega-serve-<port>.pid`)
 
 ## Git
 
-- Commit `frontend/dist/` — it's the deployable UI
-- `uv.lock` committed for reproducible backend deps
-- Other generated files are never committed (`.gitignore`: `__pycache__`, `.venv`, `node_modules`, `*.tsbuildinfo`, `wipe/build`)
+- Generated files are never committed (`.gitignore`: build folders, `__pycache__`)
+- The last Python version is the tag `python-last`

@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="frontend/public/icon-512.png" width="128" height="128" alt="CoolPilot icon">
+  <img src="window/icons/coolpilot.png" width="128" height="128" alt="CoolPilot icon">
 </p>
 
 <p align="center">
-  <img src="docs/banner.png" alt="CoolPilot: a web control panel that keeps your Linux laptop cool, quiet and stable" width="100%">
+  <img src="docs/banner.png" alt="CoolPilot: a control panel that keeps your Linux laptop cool, quiet and stable" width="100%">
 </p>
 
 <p align="center">
@@ -13,7 +13,7 @@
 
 # CoolPilot
 
-A local web control panel for **laptops on Linux**: power modes, CPU frequency and power
+A local control panel for **laptops on Linux**: power modes, CPU frequency and power
 limits, GPU limits, fan curves, battery charge limit, profiles that survive reboots, and
 built-in tools for diagnosing random freezes / resets.
 
@@ -160,28 +160,26 @@ cd coolpilot
 sudo ./install.sh
 ```
 
-Then launch **CoolPilot** from your app launcher, or run `coolpilot`: it opens in its own light window (WebKitGTK, no
-browser needed). **http://127.0.0.1:8787** works in any browser too, also at the same time.
+Then launch **CoolPilot** from your app launcher, or run `coolpilot`: it opens in its own light Qt window. There is no web page
+and nothing listens on a network port: the window, the `coolpilot` command and the status bar talk to the service on a Unix socket.
 
 `install.sh` will:
 
-1. check the system (Python, drivers, optional tools, conflicting services) and stop with the
-   exact package to install if something required is missing,
-2. rebuild the UI if a recent Node is available (system, `mise`, `nvm`, `fnm`, `volta`, `asdf`),
-   otherwise use the prebuilt one,
-3. copy the app to `/opt/coolpilot` and create a Python venv with Flask, Waitress and the Docker SDK,
-4. install WebKitGTK for the CoolPilot window if it's missing, with your package manager (on Gentoo it only prints the
-   command, because compiling it takes hours). Skip this with `sudo ./install.sh --no-window`,
-5. create a secret API token in `/etc/coolpilot/token`,
-6. install and enable the services (systemd units, or OpenRC init scripts on Alpine/Gentoo/Artix/...):
-   - `coolpilot` — the web panel (port **8787**, localhost only)
+1. check the system (CMake, a C++ compiler, Qt 6.4+, SQLite headers, drivers, optional tools, conflicting services) and install the
+   build tools and Qt with your package manager if they're missing (on Gentoo it only prints the command),
+2. **build** the service, the window, the `coolpilot` command, the status bar program and the Wipe files helper in a temporary folder,
+   before touching anything: if a build fails, the old install keeps running,
+3. stop the old service, then copy the programs to `/opt/coolpilot/libexec/` (`--no-window` leaves out the window),
+4. create a token file in `/etc/coolpilot/token` if there is none (not used by this version),
+5. install and enable the services (systemd units, or OpenRC init scripts on Alpine/Gentoo/Artix/...):
+   - `coolpilot` — the service (socket `/run/coolpilot/socket`, only you and root may talk to it)
    - `coolpilot-boot` — re-applies your "apply at boot" profile and fan mode after boot
    - `coolpilot-resume` — re-applies after sleep, when the charger is plugged / unplugged, and
      whenever the performance mode changes from any source - Fn+F5, another tool, not just
      CoolPilot itself (via two udev rules; ASUS firmware reloads its own fan curves and power
      limits each time)
-7. copy the crash-test scripts to `~/crashdiag` (existing logs are left alone),
-8. add a "CoolPilot" launcher entry.
+6. copy the crash-test scripts to `~/crashdiag` (existing logs are left alone),
+7. add a "CoolPilot" launcher entry.
 
 ### Other tools that manage the same settings
 
@@ -193,7 +191,7 @@ and the Dashboard warn when one of them is running — use one tool for these se
 ### Update
 
 Pull the new code and run the installer again — restarting the service alone does **not**
-pick up new code, because the service runs the copy in `/opt/coolpilot`:
+pick up new code, because the service runs the copy in `/opt/coolpilot/libexec`:
 
 ```bash
 git pull
@@ -233,7 +231,7 @@ coolpilot alerts [on|off|test]   # desktop alerts: show, switch on/off, send a t
 coolpilot export [file]          # save all settings to a file (or print them)
 coolpilot import <file>          # restore settings from an exported file
 coolpilot bar                    # one-line JSON for status bars
-coolpilot open [--browser]       # open the window, or use your browser instead
+coolpilot open                   # open the window
 coolpilot help                   # every command
 ```
 
@@ -265,7 +263,7 @@ unseen crash, and never wakes a sleeping NVIDIA GPU.
 - **Crash tests:** start a test on *Crash diagnostics*, wait ~2 minutes, then press or lift
   the laptop while clicking the matching area on the screen. After a freeze and reboot, open
   *Crash report* — the last log lines show the moment it died.
-- The crash-test script also works without the web app:
+- The crash-test script also works without the app:
 
   ```bash
   ~/crashdiag/crashdiag.sh test cpu 15     # idle | cpu | ram | gpu | disk | all
@@ -276,18 +274,14 @@ unseen crash, and never wakes a sleeping NVIDIA GPU.
 
 ## Security
 
-The backend must run as **root** to write to sysfs, so it is locked down:
+The service must run as **root** to write to sysfs, so it is locked down:
 
-- listens on **127.0.0.1 only**;
-- rejects any request whose `Host` header isn't `127.0.0.1:8787` / `localhost:8787`
-  (blocks DNS-rebinding attacks from web pages);
-- every `/api` call needs the secret `X-CoolPilot-Token` header — the token is only embedded in the
-  page the server itself serves, so other websites can't read it or call the API;
-- **it trusts this computer:** any program or user account on the laptop can open that page, read
-  the token and change settings (only the whitelisted ones below) — don't install it on a machine
-  you share with people you don't trust;
+- **no network port at all**: it listens on a Unix socket, `/run/coolpilot/socket`;
+- it checks **who is calling** (the kernel tells it): only root and the account CoolPilot was installed for may talk to it, anyone
+  else gets a 403;
+- **it trusts that account:** any program running as you can change settings (only the whitelisted ones) — as the window itself can;
 - only a **whitelist of settings** can be written, each validated against its type and the
-  firmware's live min/max (`backend/coolpilot/hw/sysfs.py`); nothing accepts raw file paths;
+  firmware's live min/max (`service/src/settings.cpp`, `sysfs.cpp`); nothing accepts raw file paths;
 - crash tests run as your normal user, not root.
 
 ---
@@ -295,66 +289,38 @@ The backend must run as **root** to write to sysfs, so it is locked down:
 ## Project structure
 
 ```
-backend/                 Flask API, runs as root
-  coolpilot/
-    app.py               builds the app: security, routes, the built UI
-    security.py          host check and API token
-    cli.py               the `coolpilot` command
-    app_window.py        the CoolPilot window (GTK 3 + WebKitGTK)
-    identify_window.py   the number on each display (Displays page)
-    apply_boot.py        re-applies settings at boot and after sleep
-    omo_agent.py         Omo Agent page
-    vibe_app.py          Set up Vibe page
-    wipe_files.py        Wipe files page: talks to the helper in wipe/
-    routes/              the /api URLs, one file per area; they call the folders below
-    hw/                  the hardware: settings whitelist (sysfs), sensors, fans, GPU, keyboard RGB
-    desktop/             the logged-in user's session: monitors, workspaces, pointer, night light
-    tuning/              profiles, Stability mode, fan mode, charge limit, backup, saved config
-    monitoring/          black box, alerts, processes, crash tests, repair report
-    docker_engine/       Docker: containers, images, networks, volumes, the daemon
-  tests/                 pytest on a fake sysfs tree, and demo_server.py
-frontend/                React + TypeScript UI
-  src/
-    app/                 the shell: page list, navigation, Ctrl+K search
-    features/            one folder per area, with its pages, parts and types
-    shared/              used by several features: API client, hooks, formatting, components
-    styles.css           all styles
-  dist/                  the built UI, committed so installing needs no Node
-wipe/                    C++ helper for the Wipe files page
-service/                 the new C++ root service (Qt Core + Network + SQLite), rewrite phase 2, not installed yet
-bar/                     C++ `coolpilot bar` for status bars (a few ms per run)
-window/                  the new Qt Quick window, in progress (see the native rewrite plan)
+service/                 coolpilotd: the root service (C++, Qt Core + Network + SQLite): socket, hardware, black box, alerts, displays, Docker
+window/                  coolpilot-window: the Qt Quick window (all 21 pages); src/qml/ has the pages; icons/
+cli/                     coolpilot-cli: the `coolpilot` command
+bar/                     coolpilot-bar: `coolpilot bar` for status bars (a few ms per run)
+wipe/                    coolpilot-wipe: the helper of the Wipe files page
+tests/contract/          the tests of the service and the command, on a fake machine
 crashdiag/               stand-alone crash-test script
 systemd/  openrc/        services and udev rules for each init system
-ci/                      install tests on several distros
+ci/                      C++ build and tests, install tests on several distros, the downgrade test
 docs/                    documentation
 install.sh  uninstall.sh
 ```
 
-**Where to look:** to change a page, start from its line in `frontend/src/app/pages.tsx`, which names its file in `features/`.
-To follow an API call, find its URL in `backend/coolpilot/routes/`, which names the function that does the work.
+**Where to look:** to change a page, start from `<Name>Page.qml` in `window/src/qml/` (the page list is in `Main.qml`).
+To follow a call, find its URL in `service/src/api.cpp`, which names the function that does the work.
 [Development](docs/development.md#project-layout) lists the files one by one.
 
 ### Naming rules
 
 | What | Rule | Example |
 |---|---|---|
-| Python files and functions | `snake_case`, named after the feature | `tuning/charge_limit.py` |
-| Python errors | `<Feature>Error` | `ChargeLimitError` |
-| Backend tests | `test_<feature>.py` | `test_charge_limit.py` |
-| Feature folders in the UI | `kebab-case` | `features/wipe-files/` |
-| Pages | `<Name>Page.tsx`, exporting `<Name>Page` | `FansPage.tsx` |
-| React components | `PascalCase.tsx`, named like the component it exports | `FanCurveEditor.tsx` |
-| Files with several small parts | `camelCase.tsx` | `icons.tsx`, `drawerTabs.tsx` |
-| React hooks | `use<Thing>` | `useContainerList.ts` |
-| Other TypeScript files | `camelCase.ts` | `formatBytes.ts` |
-| Types of one feature | `types.ts` in that feature's folder | `features/docker/types.ts` |
+| C++ files | lowercase, one word or joined, named after the feature | `chargelimit.cpp`, `displaylayout.cpp` |
+| Classes | `PascalCase` | `Poller`, `Client` |
+| Pages | `<Name>Page.qml` | `FansPage.qml` |
+| Parts and helpers of the window | `PascalCase.qml`, shared arithmetic `PascalCase.js` | `FanCurveEditor.qml`, `Format.js` |
+| Contract tests | `test_<feature>.py` | `test_charge_limit.py` |
 | API URLs | `/api/<area>/…`, words joined with `-` | `/api/wipe-files/trash` |
 
-- Code used by one feature stays in that feature's folder. It moves to `shared/` when a second feature needs it.
-- **Never rename** API URLs, page ids (`#/fans`), `COOLPILOT_*` environment variables, keys in the saved JSON files or
+- Code used by one page stays next to it. It becomes its own `.qml` or `.js` file when a second page needs it.
+- **Never rename** API URLs, page ids (`fans`), `COOLPILOT_* environment variables, keys in the saved JSON files or
   database columns: installed copies, bookmarks and backups depend on them. This is why Omo Agent still uses its old name in
-  `/api/omega-agent` and `#/omega-agent`.
+  `/api/omega-agent` and the page id `omega-agent`.
 
 ---
 
@@ -362,8 +328,8 @@ To follow an API call, find its URL in `backend/coolpilot/routes/`, which names 
 
 - [Troubleshooting](docs/troubleshooting.md): fixes for common problems
 - [Dual boot with Windows](docs/windows.md): the same Stability settings in G-Helper
-- [Development](docs/development.md): how it works, project layout, tests, demo server and CI
-- [Native rewrite plan](docs/native-rewrite-plan.md): the planned move from React and Flask to C++ and Qt Quick
+- [Development](docs/development.md): how it works, project layout, tests and CI
+- [Architecture](docs/architecture.md): the programs, the socket, what it costs, the decisions
 
 ---
 
