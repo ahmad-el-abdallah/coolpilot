@@ -8,10 +8,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QRegularExpression>
-#include <QStandardPaths>
 #include <cmath>
 
 namespace {
@@ -20,13 +17,13 @@ namespace {
 const QHash<QString, QColor> &fallbackColors(bool light) {
     static const QHash<QString, QColor> dark{
         {"accent", QColor("#82fb9c")}, {"background", QColor("#0b0c16")}, {"foreground", QColor("#ddf7ff")},
-        {"dark_background", QColor("#080910")}, {"darker_background", QColor("#06060c")}, {"lighter_background", QColor("#151828")},
+        {"dark_background", QColor("#080910")}, {"lighter_background", QColor("#151828")},
         {"selection", QColor("#1f253a")}, {"muted", QColor("#2d3450")}, {"dark_foreground", QColor("#6a6e95")},
         {"light_foreground", QColor("#b5c5db")}, {"red", QColor("#ff8b8b")}, {"yellow", QColor("#f0c56a")}, {"green", QColor("#82fb9c")},
     };
     static const QHash<QString, QColor> paper{
         {"accent", QColor("#157f3c")}, {"background", QColor("#fbfcfd")}, {"foreground", QColor("#141826")},
-        {"dark_background", QColor("#f1f3f7")}, {"darker_background", QColor("#f5f6f9")}, {"lighter_background", QColor("#eceff5")},
+        {"dark_background", QColor("#f1f3f7")}, {"lighter_background", QColor("#eceff5")},
         {"selection", QColor("#e3e7f0")}, {"muted", QColor("#c5cbd9")}, {"dark_foreground", QColor("#6b7289")},
         {"light_foreground", QColor("#3a4157")}, {"red", QColor("#c0352b")}, {"yellow", QColor("#8a5a00")}, {"green", QColor("#157f3c")},
     };
@@ -44,9 +41,8 @@ QColor mix(const QColor &a, const QColor &b, double amount) {
 const QList<QStringList> &aliases() {
     static const QList<QStringList> aliases{
         {"background", "bg", "color0"}, {"foreground", "fg", "color7"}, {"red", "color1"},
-        {"green", "color2"}, {"yellow", "color3"}, {"blue", "color4"}, {"magenta", "color5", "purple"},
-        {"cyan", "color6"}, {"muted", "color8", "dark_foreground"},
-        {"selection", "selection_background", "color8", "background"}, {"orange", "yellow"},
+        {"green", "color2"}, {"yellow", "color3"}, {"muted", "color8", "dark_foreground"},
+        {"selection", "selection_background", "color8", "background"},
     };
     return aliases;
 }
@@ -81,79 +77,16 @@ double Theme::contrast(const QColor &a, const QColor &b) {
     return x > y ? x / y : y / x;
 }
 
-Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, const QString &hyprlandEvents)
-    : QObject(parent),
-      m_directory(directory.isEmpty() ? QDir::homePath() + "/.local/state/omarchy/current" : directory) {
+Theme::Theme() : m_directory(QDir::homePath() + "/.local/state/omarchy/current") {
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_debounce.start(); });
     connect(&m_debounce, &QTimer::timeout, this, &Theme::reload);
 
-    // Corners follow Hyprland's effective rounding, which themes and personal
-    // overrides can both set, so ask hyprctl rather than reading its config.
-    // Without Hyprland the corners stay sharp, like Omarchy's default.
-    const bool hyprland = directory.isEmpty() && !qEnvironmentVariableIsEmpty("HYPRLAND_INSTANCE_SIGNATURE");
-    m_hyprctl = !hyprctl.isEmpty() ? hyprctl : hyprland ? QStandardPaths::findExecutable("hyprctl") : QString();
-    m_roundingTimeout.setSingleShot(true);
-    m_roundingTimeout.setInterval(500);
-    connect(&m_roundingTimeout, &QTimer::timeout, &m_roundingProcess, &QProcess::kill);
-    connect(&m_roundingProcess, &QProcess::errorOccurred, this, [this] { m_roundingTimeout.stop(); });
-    connect(&m_roundingProcess, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
-        m_roundingTimeout.stop();
-        const auto value = QJsonDocument::fromJson(m_roundingProcess.readAllStandardOutput()).object().value("int");
-        if (code == 0 && status == QProcess::NormalExit && value.isDouble() && value.toInt(-1) >= 0
-            && value.toInt() != m_radius) {
-            m_radius = value.toInt();
-            emit changed();
-        }
-        if (m_roundingAgain) {
-            m_roundingAgain = false;
-            refreshRounding();
-        }
-    });
-
-    // Hyprland announces a reload on its event socket once the new values are
-    // in effect (a theme switch, the user's own config), so ask again then
-    // rather than polling.
-    const QString events = !hyprlandEvents.isEmpty() ? hyprlandEvents
-                         : hyprland ? qEnvironmentVariable("XDG_RUNTIME_DIR") + "/hypr/"
-                                          + qEnvironmentVariable("HYPRLAND_INSTANCE_SIGNATURE") + "/.socket2.sock"
-                                    : QString();
-    connect(&m_events, &QLocalSocket::readyRead, this, [this] {
-        while (m_events.canReadLine())
-            if (m_events.readLine().startsWith("configreloaded>>"))
-                refreshRounding();
-    });
-    // Asked again on every connection, since a reload may have come between.
-    connect(&m_events, &QLocalSocket::connected, this, [this] {
-        m_reconnect.setInterval(1000);
-        refreshRounding();
-    });
-    // A socket that can't be reached or drops is tried again, less often each time.
-    m_reconnect.setSingleShot(true);
-    m_reconnect.setInterval(1000);
-    connect(&m_events, &QLocalSocket::disconnected, &m_reconnect, qOverload<>(&QTimer::start));
-    connect(&m_events, &QLocalSocket::errorOccurred, &m_reconnect, qOverload<>(&QTimer::start));
-    connect(&m_reconnect, &QTimer::timeout, this, [this, events] {
-        m_reconnect.setInterval(std::min(m_reconnect.interval() * 2, 60000));
-        m_events.abort();
-        m_events.connectToServer(events, QIODevice::ReadOnly);
-    });
-    if (!events.isEmpty())
-        m_events.connectToServer(events, QIODevice::ReadOnly);
-    refreshRounding();
     reload();
     derive();
-    if (directory.isEmpty())
-        askPortal();
-}
-
-void Theme::setMatchWindows(bool match) {
-    if (match == m_matchWindows)
-        return;
-    m_matchWindows = match;
-    emit changed();
+    askPortal();
 }
 
 void Theme::setLight(bool light) {
@@ -204,16 +137,6 @@ void Theme::portalChanged(const QString &space, const QString &key, const QDBusV
     setLight(v.toUInt() == 2); // 1 prefers dark, 2 light, 0 says nothing
 }
 
-QColor Theme::plate(const QColor &tint) const {
-    if (!tint.isValid())
-        return m_role.panel;
-    float h, s, l;
-    tint.getHslF(&h, &s, &l);
-    const QColor quiet = m_light ? QColor::fromHslF(qMax(0.f, h), qMin(s, .55f), .87f)
-                                 : QColor::fromHslF(qMax(0.f, h), qMin(s, .62f), qBound(.12f, l * .22f, .16f));
-    return mix(quiet, background(), .1);
-}
-
 void Theme::derive() {
     const QColor bg = background(), fg = foreground();
     // A theme's own shade, or one mixed from its background and text.
@@ -222,7 +145,6 @@ void Theme::derive() {
     };
     Roles r;
     r.side = own("dark_background", mix(bg, QColor(Qt::black), m_light ? .035 : .25));
-    r.code = own("darker_background", mix(bg, QColor(Qt::black), m_light ? .025 : .45));
     r.field = own("lighter_background", mix(bg, fg, .055));
     r.panel = m_light ? mix(bg, QColor(Qt::white), .6) : mix(bg, r.field, .55);
     r.button = own("selection", mix(bg, fg, .11));
@@ -237,7 +159,6 @@ void Theme::derive() {
     r.body = readable(own("light_foreground", mix(fg, bg, .2)), r.button, fg, 6);
     const QColor grey = own("dark_foreground", mix(fg, bg, .5));
     r.dim = readable(mix(grey, r.body, .45), bg, fg, 4.6);
-    r.faint = readable(mix(grey, bg, .12), bg, fg, 3);
     // Yellow means look here and red means broken, so a theme whose "red" is
     // a green gets Vibe's own instead.
     const QHash<QString, QColor> &plain = fallbackColors(m_light);
@@ -246,28 +167,6 @@ void Theme::derive() {
     r.bad = readable(hueWithin(red, 335, 18) ? red : plain["red"], bg, fg, 4.5);
     r.good = hueWithin(accent(), 85, 170) ? accent() : readable(hueWithin(green, 70, 170) ? green : plain["green"], bg, fg, 3.5);
     m_role = r;
-}
-
-Theme::~Theme() {
-    // Nothing reconnects or asks again while the members go.
-    m_events.disconnect();
-    m_roundingProcess.disconnect();
-    if (m_roundingProcess.state() != QProcess::NotRunning) {
-        m_roundingProcess.kill();
-        m_roundingProcess.waitForFinished(1000);
-    }
-}
-
-void Theme::refreshRounding() {
-    if (m_hyprctl.isEmpty())
-        return;
-    // A query still running may have read the value from before the reload.
-    if (m_roundingProcess.state() != QProcess::NotRunning) {
-        m_roundingAgain = true;
-        return;
-    }
-    m_roundingProcess.start(m_hyprctl, {"-j", "getoption", "decoration:rounding"});
-    m_roundingTimeout.start();
 }
 
 // Every `key = "#rrggbb"` in a colors.toml, quoted or bare, with or without a
@@ -311,15 +210,6 @@ QColor Theme::color(const QString &key) const {
         return *it;
     const auto &fallback = fallbackColors(m_light);
     return fallback.value(key, fallback.value("foreground"));
-}
-
-QVariantMap Theme::colors() const {
-    QVariantMap colors;
-    for (auto it = fallbackColors(m_light).begin(); it != fallbackColors(m_light).end(); ++it)
-        colors.insert(it.key(), it.value());
-    for (auto it = m_colors.begin(); it != m_colors.end(); ++it)
-        colors.insert(it.key(), it.value());
-    return colors;
 }
 
 // Black or white, whichever reads on the accent (WCAG relative luminance).
