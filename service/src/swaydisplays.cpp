@@ -2,8 +2,11 @@
 // Sway can't duplicate a display by itself. wl-mirror does it, if it's installed: a full-screen window on the second display that shows the first one.
 #include "displaybackends.h"
 
+#include "jsonutil.h"
+#include "markedblock.h"
 #include "pyformat.h"
 #include "session.h"
+#include "tools.h"
 #include "userfiles.h"
 
 #include <QDir>
@@ -18,8 +21,7 @@ namespace displays {
 
 namespace {
 
-const QString BEGIN = QStringLiteral("# BEGIN COOLPILOT DISPLAYS (managed by CoolPilot - edits only this block) #");
-const QString END = QStringLiteral("# END COOLPILOT DISPLAYS #");
+const markedBlock::Markers BLOCK{QStringLiteral("# BEGIN COOLPILOT DISPLAYS (managed by CoolPilot - edits only this block) #"), QStringLiteral("# END COOLPILOT DISPLAYS #")};
 const QString SYSTEM_CONFIG = QStringLiteral("/etc/sway/config");
 const QString MIRROR_TAG = QStringLiteral("coolpilot-mirror");
 
@@ -52,11 +54,8 @@ QPair<QString, QString> configText(const Desktop &s) {
 // {copy: source} for the wl-mirror windows we started, from our own block
 QHash<QString, QString> mirrors(const Desktop &s) {
     QHash<QString, QString> out;
-    const QRegularExpression block(QRegularExpression::escape(BEGIN) + QStringLiteral("(.*?)") + QRegularExpression::escape(END), QRegularExpression::DotMatchesEverythingOption);
-    const auto b = block.match(configText(s).second);
-    if (!b.hasMatch()) return out;
     static const QRegularExpression line(QStringLiteral("^exec .*wl-mirror .*--fullscreen-output (\\S+) (\\S+)$"), QRegularExpression::MultilineOption);
-    auto it = line.globalMatch(b.captured(1));
+    auto it = line.globalMatch(markedBlock::body(configText(s).second, BLOCK).value_or(QString()));
     while (it.hasNext()) {
         const auto m = it.next();
         out.insert(m.captured(1), m.captured(2));
@@ -85,8 +84,8 @@ QList<Monitor> readMonitors(const Desktop &s) {
         const bool active = py::truthy(o["active"]);
         QJsonArray modeList;
         for (const QString &m : modes) modeList.append(m);
-        out.append({{"name", o["name"]}, {"description", parts.join(QLatin1Char(' ')).trimmed()}, {"make", o["make"].isUndefined() ? QJsonValue(QJsonValue::Null) : o["make"]},
-                    {"model", o["model"].isUndefined() ? QJsonValue(QJsonValue::Null) : o["model"]},
+        out.append({{"name", o["name"]}, {"description", parts.join(QLatin1Char(' ')).trimmed()}, {"make", json::orNull(o["make"])},
+                    {"model", json::orNull(o["model"])},
                     {"width", now["width"].toInteger(0)}, {"height", now["height"].toInteger(0)},
                     {"refresh_rate", refresh != 0 ? QJsonValue(refresh) : QJsonValue(QJsonValue::Null)},
                     {"x", rect["x"]}, {"y", rect["y"]}, {"scale", o["scale"].toDouble(0) > 0 ? o["scale"].toDouble() : 1.0},
@@ -119,7 +118,7 @@ void apply(const Desktop &s, const displayLayout::Layout &layout) {
     displayLayout::Layout copies;
     for (const auto &m : layout)
         if (!m.mirrorOf.isEmpty()) copies.append(m);
-    if (!copies.isEmpty() && !onPath(QStringLiteral("wl-mirror")))
+    if (!copies.isEmpty() && !tools::onPath(QStringLiteral("wl-mirror")))
         throw DisplayError{QStringLiteral("Sway needs the program wl-mirror to duplicate a display: install the package wl-mirror and try again")};
     run(s, {QStringLiteral("pkill"), QStringLiteral("-u"), QString::number(s.uid), QStringLiteral("-f"), QStringLiteral("wl-mirror --title ") + MIRROR_TAG});
     // turn displays on before turning any off, so there is always one
@@ -145,27 +144,16 @@ void apply(const Desktop &s, const displayLayout::Layout &layout) {
     QString body;
     for (const QString &c : commands(layout)) body += c + QLatin1Char('\n');
     for (const auto &m : copies) body += QStringLiteral("exec ") + mirrorCommand(m).join(QLatin1Char(' ')) + QLatin1Char('\n');
-    const QString block = BEGIN + QLatin1Char('\n') + body + END + QLatin1Char('\n');
-    const QRegularExpression pattern(QRegularExpression::escape(BEGIN) + QStringLiteral(".*?") + QRegularExpression::escape(END) + QStringLiteral("\\n?"),
-                                     QRegularExpression::DotMatchesEverythingOption);
     try {
-        if (!pattern.match(text).hasMatch()) {
-            if (QFileInfo::exists(path)) userFiles::backUp(path, s.uid);
-            text += (text.isEmpty() || text.endsWith(QLatin1Char('\n')) ? QString() : QStringLiteral("\n")) + QStringLiteral("\n") + block;
+        if (markedBlock::isIn(text, BLOCK)) {
+            text = markedBlock::replaceAll(text, BLOCK, markedBlock::make(BLOCK, body));
         } else {
-            QString replaced;
-            qsizetype last = 0;
-            auto it = pattern.globalMatch(text);
-            while (it.hasNext()) {
-                const auto m = it.next();
-                replaced += text.mid(last, m.capturedStart() - last) + block;
-                last = m.capturedEnd();
-            }
-            text = replaced + text.mid(last);
+            if (QFileInfo::exists(path)) userFiles::backUp(path, s.uid);
+            text += (text.isEmpty() || text.endsWith(QLatin1Char('\n')) ? QString() : QStringLiteral("\n")) + QStringLiteral("\n") + markedBlock::make(BLOCK, body);
         }
         userFiles::write(path, text, s.uid);
     } catch (const userFiles::FileFailure &e) {
-        throw DisplayError{QStringLiteral("applied, but it couldn't be saved in %1 (%2)").arg(path, e.reason.isEmpty() ? e.message : e.reason)};
+        throw DisplayError{QStringLiteral("applied, but it couldn't be saved in %1 (%2)").arg(path, e.reason)};
     }
 }
 

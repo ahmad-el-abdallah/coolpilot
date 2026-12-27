@@ -4,6 +4,8 @@
 // after applying here their saved choice for these monitors is dropped, so whichever of the two was used last counts.
 #include "displaybackends.h"
 
+#include "jsonutil.h"
+#include "markedblock.h"
 #include "pyformat.h"
 #include "session.h"
 #include "userfiles.h"
@@ -20,10 +22,8 @@ namespace displays {
 
 namespace {
 
-const QString BEGIN = QStringLiteral("-- BEGIN COOLPILOT MONITORS (managed by CoolPilot - edits only this block) --");
-const QString END = QStringLiteral("-- END COOLPILOT MONITORS --");
-const QString CONF_BEGIN = QStringLiteral("# BEGIN COOLPILOT MONITORS (managed by CoolPilot - edits only this block) #");
-const QString CONF_END = QStringLiteral("# END COOLPILOT MONITORS #");
+const markedBlock::Markers LUA_BLOCK{QStringLiteral("-- BEGIN COOLPILOT MONITORS (managed by CoolPilot - edits only this block) --"), QStringLiteral("-- END COOLPILOT MONITORS --")};
+const markedBlock::Markers CONF_BLOCK{QStringLiteral("# BEGIN COOLPILOT MONITORS (managed by CoolPilot - edits only this block) #"), QStringLiteral("# END COOLPILOT MONITORS #")};
 // Omarchy's switches for "laptop screen off" and "mirror the laptop screen"
 const QStringList OMARCHY_SWITCHES{QStringLiteral("internal-monitor-disable.lua"), QStringLiteral("internal-monitor-mirror.lua")};
 
@@ -34,8 +34,6 @@ std::optional<QString> ctl(const Desktop &s, const QStringList &args) {
     return r->out;
 }
 
-QJsonValue orNull(const QJsonValue &v) { return v.isUndefined() ? QJsonValue(QJsonValue::Null) : v; }
-
 QList<Monitor> readMonitors(const Desktop &s) {
     QList<Monitor> out;
     QJsonParseError err;
@@ -44,7 +42,7 @@ QList<Monitor> readMonitors(const Desktop &s) {
     const QJsonArray live = doc.array();
     // mirrorOf is the *number* of the other monitor, not its name
     QHash<QString, QJsonValue> names;
-    for (const QJsonValue &v : live) names.insert(py::str(v.toObject().value(QStringLiteral("id"))), orNull(v.toObject().value(QStringLiteral("name"))));
+    for (const QJsonValue &v : live) names.insert(py::str(v.toObject().value(QStringLiteral("id"))), json::orNull(v.toObject().value(QStringLiteral("name"))));
     for (const QJsonValue &v : live) {
         const QJsonObject m = v.toObject();
         QJsonValue mirror = m.value(QStringLiteral("mirrorOf"));
@@ -53,9 +51,9 @@ QList<Monitor> readMonitors(const Desktop &s) {
         else if (names.contains(py::str(mirror))) mirror = names.value(py::str(mirror));
         if (m.value(QStringLiteral("name")).toString() == QLatin1String("FALLBACK")) continue;   // Hyprland's stand-in when no real screen is on
         const qint64 transform = m.value(QStringLiteral("transform")).toInteger(0);
-        out.append({{"name", orNull(m["name"])}, {"description", orNull(m["description"])}, {"make", orNull(m["make"])}, {"model", orNull(m["model"])},
-                    {"width", orNull(m["width"])}, {"height", orNull(m["height"])}, {"refresh_rate", orNull(m["refreshRate"])},
-                    {"x", orNull(m["x"])}, {"y", orNull(m["y"])}, {"scale", m.contains(QStringLiteral("scale")) ? m["scale"] : QJsonValue(1.0)},
+        out.append({{"name", json::orNull(m["name"])}, {"description", json::orNull(m["description"])}, {"make", json::orNull(m["make"])}, {"model", json::orNull(m["model"])},
+                    {"width", json::orNull(m["width"])}, {"height", json::orNull(m["height"])}, {"refresh_rate", json::orNull(m["refreshRate"])},
+                    {"x", json::orNull(m["x"])}, {"y", json::orNull(m["y"])}, {"scale", m.contains(QStringLiteral("scale")) ? m["scale"] : QJsonValue(1.0)},
                     {"transform", static_cast<int>(((transform % 4) + 4) % 4)}, {"focused", py::truthy(m["focused"])},
                     {"disabled", py::truthy(m["disabled"])}, {"mirror_of", mirror},
                     {"available_modes", m["availableModes"].isArray() ? m["availableModes"] : QJsonValue(QJsonArray())}});
@@ -171,29 +169,12 @@ void writeChange(const QString &path, const std::optional<QString> &text, uint u
 
 void apply(const Desktop &s, const displayLayout::Layout &layout) {
     const ConfigFile file = configFile(s);
-    const QString begin = file.lua ? BEGIN : CONF_BEGIN, end = file.lua ? END : CONF_END;
-    const QString body = file.lua ? luaLines(layout) : confLines(layout);
+    const markedBlock::Markers &markers = file.lua ? LUA_BLOCK : CONF_BLOCK;
     const QString errorsBefore = ctl(s, {QStringLiteral("configerrors")}).value_or(QString()).trimmed();
     const QString text = readText(file.path, s.uid);
-    const QString block = begin + QLatin1Char('\n') + body + end + QLatin1Char('\n');
-    const QRegularExpression pattern(QRegularExpression::escape(begin) + QStringLiteral(".*?") + QRegularExpression::escape(end) + QStringLiteral("\\n?"),
-                                     QRegularExpression::DotMatchesEverythingOption);
-    const bool firstTime = !pattern.match(text).hasMatch();
-    QString newText;
-    if (firstTime) {
-        newText = text + (!text.isEmpty() && !text.endsWith(QLatin1Char('\n')) ? QStringLiteral("\n") : QString()) + (!text.isEmpty() ? QStringLiteral("\n") : QString()) + block;
-    } else {
-        qsizetype last = 0;   // every block, each replaced by the new one (not by regex replacement: a backslash in it would mean something)
-        auto it = pattern.globalMatch(text);
-        while (it.hasNext()) {
-            const auto m = it.next();
-            newText += text.mid(last, m.capturedStart() - last) + block;
-            last = m.capturedEnd();
-        }
-        newText += text.mid(last);
-    }
+    const bool firstTime = !markedBlock::isIn(text, markers);
 
-    QList<Change> changes{{file.path, newText}};
+    QList<Change> changes{{file.path, markedBlock::put(text, markers, file.lua ? luaLines(layout) : confLines(layout))}};
     if (file.lua) changes += withoutOmarchysChoice(s, readMonitors(s));
     QList<Change> before;
     for (const Change &c : changes) before.append({c.first, QFileInfo::exists(c.first) ? std::optional<QString>(readText(c.first, s.uid)) : std::nullopt});
@@ -201,7 +182,7 @@ void apply(const Desktop &s, const displayLayout::Layout &layout) {
         if (firstTime && before.first().second) userFiles::backUp(file.path, s.uid);   // the user's own file, once, before the first block goes in
         for (const Change &c : changes) writeChange(c.first, c.second, s.uid);
     } catch (const userFiles::FileFailure &e) {
-        throw DisplayError{QStringLiteral("couldn't write %1 (%2)").arg(QFileInfo(file.path).fileName(), e.reason.isEmpty() ? e.message : e.reason)};
+        throw DisplayError{QStringLiteral("couldn't write %1 (%2)").arg(QFileInfo(file.path).fileName(), e.reason)};
     }
 
     const bool reloaded = ctl(s, {QStringLiteral("reload")}).has_value();

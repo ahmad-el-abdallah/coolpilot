@@ -1,6 +1,8 @@
 #include "session.h"
 
 #include "config.h"
+#include "jsonutil.h"
+#include "markedblock.h"
 #include "pyformat.h"
 #include "tools.h"
 #include "tuning.h"
@@ -20,21 +22,13 @@ namespace {
 
 const QStringList MODES{"off", "permanent", "schedule"};
 const int MIN_TEMP = 1000, MAX_TEMP = 6500;
-const QString CONF_BEGIN = QStringLiteral("# BEGIN COOLPILOT NIGHTLIGHT (managed by CoolPilot - edits only this block) #");
-const QString CONF_END = QStringLiteral("# END COOLPILOT NIGHTLIGHT #");
-const QString AUTOSTART_BEGIN = QStringLiteral("-- BEGIN COOLPILOT NIGHTLIGHT (managed by CoolPilot - edits only this block) --");
-const QString AUTOSTART_END = QStringLiteral("-- END COOLPILOT NIGHTLIGHT --");
+const markedBlock::Markers CONF_BLOCK{QStringLiteral("# BEGIN COOLPILOT NIGHTLIGHT (managed by CoolPilot - edits only this block) #"), QStringLiteral("# END COOLPILOT NIGHTLIGHT #")};
+const markedBlock::Markers AUTOSTART_BLOCK{QStringLiteral("-- BEGIN COOLPILOT NIGHTLIGHT (managed by CoolPilot - edits only this block) --"), QStringLiteral("-- END COOLPILOT NIGHTLIGHT --")};
 const int RETRY_ATTEMPTS = 10, RETRY_DELAY_MS = 200;
 const int KILL_WAIT_ATTEMPTS = 20, KILL_WAIT_DELAY_MS = 100;
 
 QJsonObject defaults() {
     return {{"mode", "off"}, {"permanent_temp", 4000}, {"day_temp", 6500}, {"day_time", "07:00"}, {"night_temp", 4000}, {"night_time", "20:00"}};
-}
-
-QJsonObject overlaid(const QJsonObject &base, const QJsonObject &top) {
-    QJsonObject out = base;
-    for (auto it = top.begin(); it != top.end(); ++it) out.insert(it.key(), it.value());
-    return out;
 }
 
 QJsonObject saved() { return config::get()["nightlight"].toObject(); }
@@ -59,14 +53,6 @@ void validate(const QString &mode, const QJsonObject &cfg) {
 
 QString confPath(uint uid) { return QDir(session::home(uid)).filePath(QStringLiteral(".config/hypr/hyprsunset.conf")); }
 QString autostartPath(uint uid) { return QDir(session::home(uid)).filePath(QStringLiteral(".config/hypr/autostart.lua")); }
-
-QString waylandDisplay(const QString &rundir) {
-    QStringList names = QDir(rundir).entryList({QStringLiteral("wayland-*")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
-    std::sort(names.begin(), names.end());
-    for (const QString &n : names)
-        if (!n.endsWith(QStringLiteral(".lock"))) return n;
-    return {};
-}
 
 bool daemonRunning(uint uid) {
     return tools::status(QStringLiteral("pgrep"), {QStringLiteral("-u"), QString::number(uid), QStringLiteral("-x"), QStringLiteral("hyprsunset")}, 3000) == 0;
@@ -98,8 +84,8 @@ bool push(uint uid, const QString &rundir, std::optional<qint64> target) {
 
 void ensureDaemon(uint uid, const QString &rundir) {
     if (daemonRunning(uid)) return;
-    const auto sig = session::hyprSignaturePublic(rundir);
-    const QString wl = waylandDisplay(rundir);
+    const auto sig = session::hyprSignature(rundir);
+    const QString wl = session::waylandSocket(rundir);
     if (!sig || wl.isEmpty()) return;
     session::startAsUser(uid, rundir, {QStringLiteral("setsid"), QStringLiteral("uwsm-app"), QStringLiteral("--"), QStringLiteral("hyprsunset")},
                          {QStringLiteral("HYPRLAND_INSTANCE_SIGNATURE=") + *sig, QStringLiteral("WAYLAND_DISPLAY=") + wl});
@@ -151,58 +137,14 @@ QString neutralizeForeignProfiles(const QString &text) {
     return out + text.mid(last);
 }
 
-QRegularExpression blockPattern(const QString &begin, const QString &end) {
-    return QRegularExpression(QRegularExpression::escape(begin) + QStringLiteral(".*?") + QRegularExpression::escape(end) + QStringLiteral("\\n?"),
-                              QRegularExpression::DotMatchesEverythingOption);
-}
-
-// Replace (or insert, or remove when body is null) CoolPilot's own marked block, touching nothing else
-QString rewriteBlock(const QString &text, const QString &begin, const QString &end, const std::optional<QString> &body) {
-    const QRegularExpression pattern = blockPattern(begin, end);
-    const auto m = pattern.match(text);
-    if (!body) {
-        if (!m.hasMatch()) return text;
-        QString out;
-        qsizetype last = 0;
-        auto it = pattern.globalMatch(text);
-        while (it.hasNext()) {
-            const auto x = it.next();
-            out += text.mid(last, x.capturedStart() - last);
-            last = x.capturedEnd();
-        }
-        return out + text.mid(last);
-    }
-    const QString block = QStringLiteral("%1\n%2%3\n").arg(begin, *body, end);
-    if (m.hasMatch()) {
-        QString out;
-        qsizetype last = 0;
-        auto it = pattern.globalMatch(text);
-        while (it.hasNext()) {
-            const auto x = it.next();
-            out += text.mid(last, x.capturedStart() - last) + block;
-            last = x.capturedEnd();
-        }
-        return out + text.mid(last);
-    }
-    return text + (!text.isEmpty() && !text.endsWith(QLatin1Char('\n')) ? QStringLiteral("\n") : QString()) + (!text.isEmpty() ? QStringLiteral("\n") : QString()) + block;
-}
-
 // Whether the file's content really changed: a running daemon reads it only at its own start, so it has to be restarted when it did
 bool writeConf(uint uid, const QJsonObject &cfg) {
     const QString path = confPath(uid);
     const QString text = userFiles::read(path, uid).value_or(QString());
-    const QRegularExpression pattern = blockPattern(CONF_BEGIN, CONF_END);
-    const auto own = pattern.match(text);
-    QString before = own.hasMatch() ? text.left(own.capturedStart()) : text;
-    QString after = own.hasMatch() ? text.mid(own.capturedEnd()) : QString();
-    if (cfg["mode"].toString() != QLatin1String("off")) {
-        before = neutralizeForeignProfiles(before);
-        after = neutralizeForeignProfiles(after);
-    }
-    const QString block = QStringLiteral("%1\n%2%3\n").arg(CONF_BEGIN, confBody(cfg), CONF_END);
-    const QString updated = own.hasMatch()
-        ? before + block + after
-        : before + (!before.isEmpty() && !before.endsWith(QLatin1Char('\n')) ? QStringLiteral("\n") : QString()) + (!before.isEmpty() ? QStringLiteral("\n") : QString()) + block;
+    const auto foreign = [&](const QString &part) { return cfg["mode"].toString() == QLatin1String("off") ? part : neutralizeForeignProfiles(part); };
+    const auto around = markedBlock::around(text, CONF_BLOCK);
+    const QString updated = around ? foreign(around->before) + markedBlock::make(CONF_BLOCK, confBody(cfg)) + foreign(around->after)
+                                   : markedBlock::put(foreign(text), CONF_BLOCK, confBody(cfg));
     if (updated == text) return false;
     if (QFileInfo::exists(path)) userFiles::backUp(path, uid);
     userFiles::write(path, updated, uid);
@@ -213,7 +155,7 @@ bool writeConf(uint uid, const QJsonObject &cfg) {
 void writeAutostart(uint uid, bool enabled) {
     const QString path = autostartPath(uid);
     const QString text = userFiles::read(path, uid).value_or(QString());
-    const QString updated = rewriteBlock(text, AUTOSTART_BEGIN, AUTOSTART_END, enabled ? std::optional<QString>(QStringLiteral("o.launch_on_start(\"hyprsunset\")\n")) : std::nullopt);
+    const QString updated = enabled ? markedBlock::put(text, AUTOSTART_BLOCK, QStringLiteral("o.launch_on_start(\"hyprsunset\")\n")) : markedBlock::replaceAll(text, AUTOSTART_BLOCK, QString());
     if (updated != text) userFiles::write(path, updated, uid);
 }
 
@@ -243,16 +185,16 @@ QJsonObject checkSaved(const QJsonValue &savedValue) {
 }
 
 QJsonObject describe() {
-    const QJsonObject cfg = overlaid(defaults(), saved());
+    const QJsonObject cfg = json::merged(defaults(), saved());
     const auto found = session::findHyprland();
-    if (!found) return overlaid({{"available", false}, {"daemon_running", false}, {"live_temp", QJsonValue(QJsonValue::Null)}}, cfg);
+    if (!found) return json::merged({{"available", false}, {"daemon_running", false}, {"live_temp", QJsonValue(QJsonValue::Null)}}, cfg);
     const bool running = daemonRunning(found->first);
     const auto temp = running ? queryTemp(found->first, found->second) : std::nullopt;
-    return overlaid({{"available", true}, {"daemon_running", running}, {"live_temp", temp ? QJsonValue(*temp) : QJsonValue(QJsonValue::Null)}}, cfg);
+    return json::merged({{"available", true}, {"daemon_running", running}, {"live_temp", json::orNull(temp)}}, cfg);
 }
 
 QJsonObject setMode(const QString &mode, const QJsonObject &over, bool save) {
-    QJsonObject merged = overlaid(defaults(), saved());
+    QJsonObject merged = json::merged(defaults(), saved());
     for (const char *k : {"permanent_temp", "day_temp", "day_time", "night_temp", "night_time"})
         if (over.contains(QLatin1String(k)) && !over[QLatin1String(k)].isNull()) merged[QLatin1String(k)] = over[QLatin1String(k)];
     merged["mode"] = mode;
@@ -285,29 +227,28 @@ QJsonObject setMode(const QString &mode, const QJsonObject &over, bool save) {
     return result;
 }
 
-QJsonObject enforce() {
-    const QJsonObject cfg = saved();
-    if (cfg.isEmpty() || cfg["mode"].toString(QStringLiteral("off")) == QLatin1String("off")) return {};
+// setMode() for a saved setup, with what came of it as a result line
+static QJsonObject apply(const QJsonObject &cfg, bool save) {
     if (!session::findHyprland()) return {{"nightlight", "skipped: no Hyprland session"}};
     try {
-        setMode(cfg["mode"].toString(QStringLiteral("off")), cfg, false);
+        setMode(cfg["mode"].toString(QStringLiteral("off")), cfg, save);
         return {{"nightlight", "ok"}};
     } catch (const Failure &e) {
         return {{"nightlight", QStringLiteral("error: %1").arg(e.message)}};
     }
 }
 
+static bool isOff(const QJsonObject &cfg) { return cfg["mode"].toString(QStringLiteral("off")) == QLatin1String("off"); }
+
+QJsonObject enforce() {
+    const QJsonObject cfg = saved();
+    return isOff(cfg) ? QJsonObject() : apply(cfg, false);
+}
+
 QJsonObject restore(const QJsonObject &cfg) {
-    const QString was = saved().value(QStringLiteral("mode")).toString(QStringLiteral("off"));
+    const bool wasOff = isOff(saved());
     config::update({{"nightlight", cfg}});
-    if (cfg["mode"].toString() == QLatin1String("off") && was == QLatin1String("off")) return {};
-    if (!session::findHyprland()) return {{"nightlight", "skipped: no Hyprland session"}};
-    try {
-        setMode(cfg["mode"].toString(), cfg, true);
-        return {{"nightlight", "ok"}};
-    } catch (const Failure &e) {
-        return {{"nightlight", QStringLiteral("error: %1").arg(e.message)}};
-    }
+    return wasOff && isOff(cfg) ? QJsonObject() : apply(cfg, true);
 }
 
 }  // namespace nightLight

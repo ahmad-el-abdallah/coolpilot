@@ -1,11 +1,12 @@
 #include "crashdiag.h"
 
 #include "blackbox.h"
+#include "jsonutil.h"
 #include "pyformat.h"
+#include "timestamp.h"
 #include "tools.h"
 #include "tuning.h"
 
-#include <QDateTime>
 #include <QHash>
 #include <QJsonDocument>
 #include <QRegularExpression>
@@ -18,7 +19,6 @@
 #include <QStandardPaths>
 #include <csignal>
 #include <unistd.h>
-#include <ctime>
 
 namespace crashdiag {
 
@@ -51,14 +51,8 @@ QList<QJsonObject> listBoots() {
     for (const QString &line : text->split(QLatin1Char('\n'))) {
         const QRegularExpressionMatch m = BOOT_LINE.match(line);
         if (!m.hasMatch()) continue;
-        const auto at = [](const QString &s) {  // local time, as Python's time.mktime
-            const QDate d = QDate::fromString(s.left(10), QStringLiteral("yyyy-MM-dd"));
-            const QTime t = QTime::fromString(s.mid(11), QStringLiteral("HH:mm:ss"));
-            std::tm tm{};
-            tm.tm_year = d.year() - 1900; tm.tm_mon = d.month() - 1; tm.tm_mday = d.day();
-            tm.tm_hour = t.hour(); tm.tm_min = t.minute(); tm.tm_sec = t.second();
-            tm.tm_isdst = -1;
-            return static_cast<double>(std::mktime(&tm));
+        const auto at = [](const QString &s) {
+            return timestamp::local(QDate::fromString(s.left(10), QStringLiteral("yyyy-MM-dd")), QTime::fromString(s.mid(11), QStringLiteral("HH:mm:ss")));
         };
         out.append({{"index", m.captured(1).toInt()}, {"boot_id", m.captured(2)}, {"first_entry", at(m.captured(3)) * 1e6}, {"last_entry", at(m.captured(4)) * 1e6}});
     }
@@ -68,7 +62,7 @@ QList<QJsonObject> listBoots() {
 }  // namespace
 
 QJsonArray crashHistory(int limit) {
-    if (QStandardPaths::findExecutable(QStringLiteral("journalctl")).isEmpty()) return blackbox::bootsFromSamples(limit);
+    if (!tools::onPath(QStringLiteral("journalctl"))) return blackbox::bootsFromSamples(limit);
     const QList<QJsonObject> boots = listBoots();
     QJsonArray out;
     for (int i = std::max(0, static_cast<int>(boots.size()) - limit); i < boots.size(); ++i) {
@@ -85,7 +79,7 @@ QJsonArray crashHistory(int limit) {
             ending = !t ? QStringLiteral("unknown") : CLEAN_END.match(*t).hasMatch() ? QStringLiteral("clean") : QStringLiteral("crash");
             g_bootCache[id] = ending;
         }
-        out.prepend(QJsonObject{{"index", b["index"].isUndefined() ? QJsonValue(QJsonValue::Null) : b["index"]}, {"boot_id", b["boot_id"].isUndefined() ? QJsonValue(QJsonValue::Null) : b["boot_id"]},
+        out.prepend(QJsonObject{{"index", json::orNull(b["index"])}, {"boot_id", json::orNull(b["boot_id"])},
                                 {"start", start}, {"end", end}, {"ending", ending}, {"minutes", py::round((end - start) / 60, 1)}});
     }
     return out;
@@ -167,9 +161,8 @@ QJsonObject status() {
     for (const auto &a : AREAS) areas[a.first] = a.second;
     QJsonArray tests;
     for (const QString &t : TESTS) tests.append(t);
-    const auto orNull = [](const QJsonValue &v) { return v.isUndefined() ? QJsonValue(QJsonValue::Null) : v; };
-    return {{"available", available()}, {"running", running()}, {"test", g_run.test.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(g_run.test)},
-            {"minutes", orNull(g_run.minutes)}, {"started", orNull(g_run.started)}, {"output", out}, {"tests", tests}, {"areas", areas}};
+    return {{"available", available()}, {"running", running()}, {"test", json::nullIfEmpty(g_run.test)},
+            {"minutes", json::orNull(g_run.minutes)}, {"started", json::orNull(g_run.started)}, {"output", out}, {"tests", tests}, {"areas", areas}};
 }
 
 QJsonObject start(const QString &test, qint64 minutes) {
@@ -201,7 +194,7 @@ QJsonObject start(const QString &test, qint64 minutes) {
     QObject::connect(p, &QProcess::readyReadStandardOutput, p, [] { takeOutput(); });
     g_run.test = test;
     g_run.minutes = static_cast<double>(minutes);
-    g_run.started = static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0;
+    g_run.started = timestamp::now();
     return status();
 }
 

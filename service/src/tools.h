@@ -6,6 +6,8 @@
 
 namespace tools {
 
+bool onPath(const QString &program);
+
 // Runs `program` to the end and returns what it printed (standard output; with `withErrors` also standard error).
 // None if the program isn't on the PATH, can't start, or takes longer than the timeout (it is killed then). The exit code is not looked at.
 std::optional<QString> run(const QString &program, const QStringList &args, int timeoutMs, bool withErrors = false);

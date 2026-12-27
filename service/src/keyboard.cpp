@@ -1,10 +1,12 @@
 #include "hardware.h"
 
 #include "config.h"
+#include "jsonutil.h"
 #include "pyformat.h"
 #include "sysfs.h"
 
 #include <QJsonArray>
+#include <algorithm>
 
 namespace keyboard {
 
@@ -19,49 +21,42 @@ bool available() { return rgbFile().has_value(); }
 QJsonObject state() {
     QJsonObject saved = config::get().value(QStringLiteral("keyboard_rgb")).toObject();
     if (saved.isEmpty()) saved = {{"mode", "static"}, {"rgb", QJsonArray{255, 255, 255}}, {"speed", 0}};
-    QJsonObject out{{"available", available()}};
-    for (auto it = saved.begin(); it != saved.end(); ++it) out.insert(it.key(), it.value());
-    return out;
+    return json::merged({{"available", available()}}, saved);
 }
 
-void set(const QString &mode, const QJsonArray &rgb, const QJsonValue &speedValue) {
-    if (!available()) throw HardwareError{QStringLiteral("keyboard RGB isn't exposed by this kernel")};
-    static const QStringList modes{"static", "breathing", "color_cycle", "strobe"};
-    if (!modes.contains(mode)) {
-        QStringList sorted = modes;
+static const QStringList MODES{"static", "breathing", "color_cycle", "strobe"};   // the position is the number the driver wants
+
+static void check(const QString &mode, const QJsonArray &rgb, const QJsonValue &speed) {
+    if (!MODES.contains(mode)) {
+        QStringList sorted = MODES;
         sorted.sort();
         throw HardwareError{QStringLiteral("mode must be one of ") + py::repr(sorted)};
     }
-    qint64 c[3] = {0, 0, 0};
-    bool good = rgb.size() == 3;
-    for (int i = 0; good && i < 3; ++i) good = py::wholeNumber(rgb[i], &c[i]) && c[i] >= 0 && c[i] <= 255;
-    if (!good) throw HardwareError{QStringLiteral("rgb must be three integers 0-255")};
-    qint64 speed = 0;
-    if (!py::wholeNumber(speedValue, &speed) || speed < 0 || speed > 2) throw HardwareError{QStringLiteral("speed must be 0, 1 or 2")};
-    const QString err = sysfs::write(*rgbFile(), QStringLiteral("1 %1 %2 %3 %4 %5").arg(modes.indexOf(mode)).arg(c[0]).arg(c[1]).arg(c[2]).arg(speed));
+    const auto inRange = [](const QJsonValue &v, qint64 max) {
+        qint64 n = 0;
+        return py::wholeNumber(v, &n) && n >= 0 && n <= max;
+    };
+    if (rgb.size() != 3 || !std::all_of(rgb.begin(), rgb.end(), [&](const QJsonValue &v) { return inRange(v, 255); }))
+        throw HardwareError{QStringLiteral("rgb must be three integers 0-255")};
+    if (!inRange(speed, 2)) throw HardwareError{QStringLiteral("speed must be 0, 1 or 2")};
+}
+
+void set(const QString &mode, const QJsonArray &rgb, const QJsonValue &speed) {
+    if (!available()) throw HardwareError{QStringLiteral("keyboard RGB isn't exposed by this kernel")};
+    check(mode, rgb, speed);
+    const auto whole = [](const QJsonValue &v) { return static_cast<qint64>(v.toDouble()); };
+    const QString err = sysfs::write(*rgbFile(), QStringLiteral("1 %1 %2 %3 %4 %5").arg(MODES.indexOf(mode)).arg(whole(rgb[0])).arg(whole(rgb[1])).arg(whole(rgb[2])).arg(whole(speed)));
     if (!err.isEmpty()) throw HardwareError{QStringLiteral("kbd_rgb_mode: write failed (%1)").arg(err)};
-    config::update({{"keyboard_rgb", QJsonObject{{"mode", mode}, {"rgb", rgb}, {"speed", speed}}}});
+    config::update({{"keyboard_rgb", QJsonObject{{"mode", mode}, {"rgb", rgb}, {"speed", whole(speed)}}}});
 }
 
 // A saved keyboard state (from a backup), or HardwareError
 QJsonObject checkSaved(const QJsonValue &saved) {
-    if (!saved.isObject() || !saved.toObject()["rgb"].isArray()) throw HardwareError{QStringLiteral("keyboard lighting is malformed")};
     const QJsonObject o = saved.toObject();
-    static const QStringList modes{"static", "breathing", "color_cycle", "strobe"};
-    if (!o["mode"].isString() || !modes.contains(o["mode"].toString())) {
-        QStringList sorted = modes;
-        sorted.sort();
-        throw HardwareError{QStringLiteral("mode must be one of ") + py::repr(sorted)};
-    }
-    qint64 c = 0;
-    const QJsonArray rgb = o["rgb"].toArray();
-    bool good = rgb.size() == 3;
-    for (int i = 0; good && i < 3; ++i) good = py::wholeNumber(rgb[i], &c) && c >= 0 && c <= 255;
-    if (!good) throw HardwareError{QStringLiteral("rgb must be three integers 0-255")};
-    qint64 speed = 0;
-    const QJsonValue sp = o.contains(QStringLiteral("speed")) ? o["speed"] : QJsonValue(0);
-    if (!py::wholeNumber(sp, &speed) || speed < 0 || speed > 2) throw HardwareError{QStringLiteral("speed must be 0, 1 or 2")};
-    return {{"mode", o["mode"]}, {"rgb", o["rgb"]}, {"speed", sp}};
+    if (!o["rgb"].isArray()) throw HardwareError{QStringLiteral("keyboard lighting is malformed")};
+    const QJsonValue speed = o.contains(QStringLiteral("speed")) ? o["speed"] : QJsonValue(0);
+    check(o["mode"].toString(), o["rgb"].toArray(), speed);
+    return {{"mode", o["mode"]}, {"rgb", o["rgb"]}, {"speed", speed}};
 }
 
 // Re-apply the last saved colours (boot, resume): the hardware can't be read back, and the firmware may not keep them.

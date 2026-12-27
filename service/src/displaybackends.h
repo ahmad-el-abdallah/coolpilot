@@ -51,7 +51,6 @@ std::optional<session::Run> run(const Desktop &s, const QStringList &cmd, int ti
 std::optional<QString> output(const Desktop &s, const QStringList &cmd);
 // Starts a program that is left running by itself (a daemon, a mirror window)
 void start(const Desktop &s, const QStringList &cmd);
-bool onPath(const QString &program);
 // round(scale, 6) as Python writes it, and "%.2f"
 QString scaleText(double scale);
 QString fixed2(double v);

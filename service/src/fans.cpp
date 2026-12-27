@@ -15,19 +15,6 @@ QJsonArray curve(std::initializer_list<std::pair<int, int>> pts) {
     return a;
 }
 
-// Temps and pwm (0-255) for 8 points; used for both fans. "stability": fans never stop and ramp early and smoothly,
-// so the chips stay steadier (fewer heat swings, less stress on weak solder joints).
-QJsonObject presets() {
-    return {
-        {"stability", curve({{30, 60}, {40, 75}, {50, 95}, {58, 120}, {66, 150}, {74, 190}, {82, 230}, {88, 255}})},
-        {"silent", curve({{45, 0}, {55, 20}, {65, 40}, {72, 60}, {78, 90}, {84, 130}, {90, 190}, {95, 255}})},
-        {"balanced", curve({{40, 10}, {50, 35}, {60, 60}, {68, 90}, {75, 120}, {82, 160}, {88, 210}, {94, 255}})},
-        {"performance", curve({{35, 20}, {45, 45}, {55, 80}, {62, 120}, {70, 170}, {77, 210}, {84, 240}, {90, 255}})},
-        {"cool", curve({{35, 40}, {45, 70}, {55, 100}, {62, 130}, {70, 170}, {77, 210}, {84, 245}, {90, 255}})},
-        {"max", curve({{30, 255}, {40, 255}, {48, 255}, {56, 255}, {64, 255}, {72, 255}, {80, 255}, {88, 255}})},
-    };
-}
-
 QString label(int fan) { return fan == 1 ? QStringLiteral("CPU fan") : QStringLiteral("GPU fan"); }
 
 std::optional<QString> dir() { return sysfs::findHwmon(QStringLiteral("asus_custom_fan_curve")); }
@@ -41,6 +28,19 @@ QString curveFile(const QString &d, int fan, int i, const char *what) {
 namespace fans {
 
 bool available() { return dir().has_value(); }
+
+// Temps and pwm (0-255) for 8 points; used for both fans. "stability": fans never stop and ramp early and smoothly,
+// so the chips stay steadier (fewer heat swings, less stress on weak solder joints).
+QJsonObject presets() {
+    return {
+        {"stability", curve({{30, 60}, {40, 75}, {50, 95}, {58, 120}, {66, 150}, {74, 190}, {82, 230}, {88, 255}})},
+        {"silent", curve({{45, 0}, {55, 20}, {65, 40}, {72, 60}, {78, 90}, {84, 130}, {90, 190}, {95, 255}})},
+        {"balanced", curve({{40, 10}, {50, 35}, {60, 60}, {68, 90}, {75, 120}, {82, 160}, {88, 210}, {94, 255}})},
+        {"performance", curve({{35, 20}, {45, 45}, {55, 80}, {62, 120}, {70, 170}, {77, 210}, {84, 240}, {90, 255}})},
+        {"cool", curve({{35, 40}, {45, 70}, {55, 100}, {62, 130}, {70, 170}, {77, 210}, {84, 245}, {90, 255}})},
+        {"max", curve({{30, 255}, {40, 255}, {48, 255}, {56, 255}, {64, 255}, {72, 255}, {80, 255}, {88, 255}})},
+    };
+}
 
 QJsonObject readAll() {
     const auto d = dir();
@@ -56,14 +56,6 @@ QJsonObject readAll() {
                                 {"custom", sysfs::readInt(QStringLiteral("%1/pwm%2_enable").arg(*d).arg(n)) == 1}, {"points", pts}});
     }
     return {{"available", true}, {"fans", list}, {"presets", presets()}};
-}
-
-static QList<QPair<qint64, qint64>> validate(const QJsonValue &points);
-
-QJsonArray checkPoints(const QJsonValue &points) {
-    QJsonArray out;
-    for (const auto &p : validate(points)) out.append(QJsonArray{p.first, p.second});
-    return out;
 }
 
 static QList<QPair<qint64, qint64>> validate(const QJsonValue &points) {
@@ -83,6 +75,26 @@ static QList<QPair<qint64, qint64>> validate(const QJsonValue &points) {
         if (out[i].second < out[i - 1].second) throw HardwareError{QStringLiteral("fan speed must not decrease as temperature rises")};
     }
     return out;
+}
+
+QJsonArray checkPoints(const QJsonValue &points) {
+    QJsonArray out;
+    for (const auto &p : validate(points)) out.append(QJsonArray{p.first, p.second});
+    return out;
+}
+
+QJsonObject currentSpec() {
+    QJsonObject spec;
+    for (const QJsonValue &v : readAll()["fans"].toArray()) {
+        const QJsonObject fan = v.toObject();
+        spec.insert(QString::number(fan["fan"].toInt()), QJsonObject{{"custom", fan["custom"]}, {"points", fan["points"]}});
+    }
+    return spec;
+}
+
+QJsonObject bothOnCurve(const QJsonValue &points) {
+    const QJsonObject fan{{"custom", true}, {"points", points}};
+    return {{"1", fan}, {"2", fan}};
 }
 
 static void writeOrThrow(const QString &rel, const QString &value) {
@@ -114,11 +126,5 @@ void reset(int fan) {
     writeOrThrow(QStringLiteral("%1/pwm%2_enable").arg(*d).arg(fan), QStringLiteral("3"));
     writeOrThrow(QStringLiteral("%1/pwm%2_enable").arg(*d).arg(fan), QStringLiteral("2"));
 }
-
-}  // namespace fans
-
-namespace fans {
-
-QJsonObject presetsObject() { return presets(); }
 
 }  // namespace fans

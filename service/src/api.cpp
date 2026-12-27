@@ -6,15 +6,16 @@
 #include "crashdiag.h"
 #include "gpumode.h"
 #include "hardware.h"
+#include "jsonutil.h"
 #include "monitors.h"
 #include "processes.h"
 #include "pyformat.h"
 #include "session.h"
 #include "system.h"
 #include "settings.h"
+#include "timestamp.h"
 #include "tuning.h"
 
-#include <QDateTime>
 #include <algorithm>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -38,12 +39,6 @@ QJsonObject objectBody(const QJsonValue &body) {
     return body.toObject();
 }
 
-QJsonObject merged(const QJsonObject &a, const QJsonObject &b) {
-    QJsonObject out = a;
-    for (auto it = b.begin(); it != b.end(); ++it) out.insert(it.key(), it.value());
-    return out;
-}
-
 Reply changeSetting(const QString &key, const QJsonObject &body) {
     if (!body.contains(QStringLiteral("value"))) return error(QStringLiteral("missing 'value'"));
     const QJsonValue value = body[QStringLiteral("value")];
@@ -63,7 +58,7 @@ Reply changeSetting(const QString &key, const QJsonObject &body) {
     return ok(res);
 }
 
-QJsonObject fansAnswer() { return merged(fans::readAll(), fanMode::state()); }
+QJsonObject fansAnswer() { return json::merged(fans::readAll(), fanMode::state()); }
 
 QJsonObject objectField(const QJsonObject &body, const QString &name) {
     const QJsonValue v = body[name];
@@ -159,7 +154,7 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
             if (!is("POST")) return wrong();
             const QJsonObject body = objectBody(rawBody);
             const QJsonObject results = fanMode::setMode(py::str(body["mode"]));
-            return ok(merged(fansAnswer(), {{"results", results}}));
+            return ok(json::merged(fansAnswer(), {{"results", results}}));
         }
         if (seg.size() == 4 && area == QLatin1String("fans")) {
             bool isNumber = false;
@@ -368,7 +363,7 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
             if (seg[3] == QLatin1String("crashes") && seg.size() == 4) {
                 if (!is("GET")) return wrong();
                 const QJsonValue seen = config::get()["crash_seen"];
-                return ok(QJsonObject{{"crashes", blackbox::crashEvents()}, {"seen", seen.isUndefined() ? QJsonValue(QJsonValue::Null) : seen}});
+                return ok(QJsonObject{{"crashes", blackbox::crashEvents()}, {"seen", json::orNull(seen)}});
             }
             if (seg[3] == QLatin1String("crashes") && seg.size() == 5) {
                 if (!is("GET")) return wrong();
@@ -391,7 +386,7 @@ Reply handle(const QString &method, const QString &pathAndQuery, const QJsonValu
         }
         if (seg.size() == 4 && area == QLatin1String("diag") && seg[3] == QLatin1String("crashes")) {
             if (!is("GET")) return wrong();
-            return ok(QJsonObject{{"boots", crashdiag::crashHistory()}, {"now", static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0}});
+            return ok(QJsonObject{{"boots", crashdiag::crashHistory()}, {"now", timestamp::now()}});
         }
 
         // ---- night light (Hyprland only)

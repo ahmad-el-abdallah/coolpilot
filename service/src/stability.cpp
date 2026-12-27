@@ -1,3 +1,4 @@
+#include "jsonutil.h"
 #include "tuning.h"
 
 #include "config.h"
@@ -33,7 +34,7 @@ static QStringList sectionKeys(const QString &id) {
     if (id == QLatin1String("battery")) return {"charge_limit"};
     return {};
 }
-static bool isKey(const QString &key) {
+bool isKey(const QString &key) {
     for (const Item &i : recommended())
         if (i.key == key) return true;
     return false;
@@ -59,16 +60,7 @@ QJsonObject settingsConfig() {
         items[i.key] = QJsonObject{{"enabled", user.contains(QStringLiteral("enabled")) ? user["enabled"] : QJsonValue(true)},
                                    {"value", user.contains(QStringLiteral("value")) ? user["value"] : i.recommended}};
     }
-    QJsonObject fan = fansRecommended();
-    const QJsonObject userFans = stored["fans"].toObject();
-    for (auto it = userFans.begin(); it != userFans.end(); ++it) fan[it.key()] = it.value();
-    return {{"items", items}, {"fans", fan}};
-}
-
-static QJsonObject fanSpec(const QString &preset) {
-    QJsonObject o;
-    for (int n : {1, 2}) o.insert(QString::number(n), QJsonObject{{"custom", true}, {"points", fans::presetsObject()[preset]}});
-    return o;
+    return {{"items", items}, {"fans", json::merged(fansRecommended(), stored["fans"].toObject())}};
 }
 
 QJsonObject profile() {
@@ -80,7 +72,7 @@ QJsonObject profile() {
     }
     QJsonObject prof{{"description", "Cool and steady: low power, no boost. Helps laptops that freeze or reset under load."}, {"settings", settingsOut}};
     const QJsonObject fan = cfg["fans"].toObject();
-    if (fan["enabled"].toBool() && fans::available()) prof["fans"] = fanSpec(fan["preset"].toString());
+    if (fan["enabled"].toBool() && fans::available()) prof["fans"] = fans::bothOnCurve(fans::presets()[fan["preset"].toString()]);
     return prof;
 }
 
@@ -88,14 +80,7 @@ QJsonObject profile() {
 
 static void snapshotBefore() {
     QJsonObject snap{{"settings", settings::snapshot()}};
-    if (fans::available()) {
-        QJsonObject f;
-        for (const QJsonValue &v : fans::readAll()["fans"].toArray()) {
-            const QJsonObject o = v.toObject();
-            f.insert(QString::number(o["fan"].toInt()), QJsonObject{{"custom", o["custom"]}, {"points", o["points"]}});
-        }
-        snap["fans"] = f;
-    }
+    if (fans::available()) snap["fans"] = fans::currentSpec();
     QJsonObject profs = profiles::userProfiles();
     profs[profiles::BEFORE_STABILITY] = snap;
     config::save(QStringLiteral("profiles.json"), profs);
@@ -106,16 +91,12 @@ static std::optional<QJsonObject> before() {
     return profs.contains(profiles::BEFORE_STABILITY) ? std::optional<QJsonObject>(profs[profiles::BEFORE_STABILITY].toObject()) : std::nullopt;
 }
 
-static void merge(QJsonObject &into, const QJsonObject &from) {
-    for (auto it = from.begin(); it != from.end(); ++it) into[it.key()] = it.value();
-}
-
 QJsonObject turnOn() {
     if (!isOn()) snapshotBefore();  // remember what to restore when it's turned off
     const QJsonObject prof = profile();
     QJsonObject results = profiles::applySettings(prof["settings"].toObject());
     config::update({{"stability_on", true}, {"active_profile", "Stability"}});
-    merge(results, fanMode::enforce());  // Stability's fan option, or the Fans page mode
+    json::merge(results, fanMode::enforce());  // Stability's fan option, or the Fans page mode
     return results;
 }
 
@@ -145,7 +126,7 @@ QJsonObject turnOff() {
         results = profiles::applySettings(want);
     }
     config::update({{"stability_on", false}, {"active_profile", QJsonValue::Null}});
-    merge(results, fanMode::enforce());  // back to the Fans page mode
+    json::merge(results, fanMode::enforce());  // back to the Fans page mode
     return results;
 }
 
@@ -174,7 +155,7 @@ static QJsonObject afterChange(const QJsonObject &was) {
     for (const Item &i : recommended())
         if (was["items"].toObject()[i.key].toObject()["enabled"].toBool() && !after["items"].toObject()[i.key].toObject()["enabled"].toBool()) off << i.key;
     QJsonObject results = restore(off);
-    merge(results, turnOn());  // also puts the right fans back
+    json::merge(results, turnOn());  // also puts the right fans back
     return results;
 }
 
@@ -202,7 +183,7 @@ QJsonObject update(const QJsonObject &items, const QJsonObject &fanPatch) {
             entry["enabled"] = fanPatch["enabled"];
         }
         if (fanPatch.contains(QStringLiteral("preset"))) {
-            if (!fanPatch["preset"].isString() || !fans::presetsObject().contains(fanPatch["preset"].toString()))
+            if (!fanPatch["preset"].isString() || !fans::presets().contains(fanPatch["preset"].toString()))
                 throw Failure{QStringLiteral("unknown fan preset '%1'").arg(py::str(fanPatch["preset"]))};
             entry["preset"] = fanPatch["preset"];
         }
@@ -246,9 +227,9 @@ QJsonObject setSection(const QString &section, const QString &mode) {
         config::save(FILE, stored);
         if (!include) {
             config::update({{"fan_mode", "default"}, {"fan_custom", QJsonValue::Null}});  // factory automatic fans
-            merge(results, fanMode::enforce());
+            json::merge(results, fanMode::enforce());
         } else if (isOn()) {
-            merge(results, fanMode::enforce());
+            json::merge(results, fanMode::enforce());
         }
         return results;
     }
@@ -265,9 +246,9 @@ QJsonObject setSection(const QString &section, const QString &mode) {
         QJsonObject defaults;
         for (const QString &k : keys)
             if (settings::find(k)->available()) defaults.insert(k, profiles::DEFAULT);
-        merge(results, profiles::applySettings(defaults));
+        json::merge(results, profiles::applySettings(defaults));
     }
-    if (isOn()) merge(results, turnOn());  // re-apply the included sections too: a performance-mode change makes the firmware reload its power limits
+    if (isOn()) json::merge(results, turnOn());  // re-apply the included sections too: a performance-mode change makes the firmware reload its power limits
     return results;
 }
 
@@ -319,16 +300,16 @@ QJsonObject state() {
         QJsonValue restoreValue;
         if (prev && enabled) restoreValue = (*prev)["settings"].toObject().value(rec.key);
         items.append(QJsonObject{{"key", rec.key}, {"enabled", item["enabled"]}, {"value", item["value"]}, {"recommended", rec.recommended},
-                                 {"customized", customized}, {"target", target.isUndefined() ? QJsonValue(QJsonValue::Null) : target},
-                                 {"note", note.isUndefined() ? QJsonValue(QJsonValue::Null) : note}, {"skip", skip.isUndefined() ? QJsonValue(QJsonValue::Null) : skip},
-                                 {"status", status}, {"restore", restoreValue.isUndefined() ? QJsonValue(QJsonValue::Null) : restoreValue}, {"setting", d}});
+                                 {"customized", customized}, {"target", json::orNull(target)},
+                                 {"note", json::orNull(note)}, {"skip", json::orNull(skip)},
+                                 {"status", status}, {"restore", json::orNull(restoreValue)}, {"setting", d}});
         if (enabled && d["available"].toBool()) ++enabledCount;
         if (d["available"].toBool()) ++totalCount;
     }
     const QJsonObject fan = cfg["fans"].toObject();
     QJsonValue fanStatus;
     if (on && fan["enabled"].toBool() && fans::available()) {
-        const QJsonArray want = fans::presetsObject()[fan["preset"].toString()].toArray();
+        const QJsonArray want = fans::presets()[fan["preset"].toString()].toArray();
         bool ok = true;
         for (const QJsonValue &f : fans::readAll()["fans"].toArray())
             ok = ok && f.toObject()["custom"].toBool() && f.toObject()["points"].toArray() == want;
@@ -339,9 +320,9 @@ QJsonObject state() {
         sections.append(QJsonObject{{"id", id}, {"keys", QJsonArray::fromStringList(sectionKeys(id))}, {"mode", sectionMode(sectionKeys(id), cfg)}});
     QJsonObject fansOut = fan;
     fansOut["recommended"] = fansRecommended();
-    fansOut["presets"] = fans::presetsObject();
+    fansOut["presets"] = fans::presets();
     fansOut["available"] = fans::available();
-    fansOut["status"] = fanStatus.isUndefined() ? QJsonValue(QJsonValue::Null) : fanStatus;
+    fansOut["status"] = json::orNull(fanStatus);
     return {{"on", on}, {"sections", sections}, {"boot", config::get()["boot_profile"].toString() == QLatin1String("Stability")},
             {"power_source", profiles::powerSource()}, {"items", items}, {"fans", fansOut},
             {"enabled_count", enabledCount + (fan["enabled"].toBool() ? 1 : 0)}, {"total_count", totalCount + (fans::available() ? 1 : 0)}};

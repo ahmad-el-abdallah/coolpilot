@@ -1,10 +1,11 @@
+#include "jsonutil.h"
+#include "timestamp.h"
 #include "tuning.h"
 
 #include "config.h"
 #include "settings.h"
 #include "sysfs.h"
 
-#include <QDateTime>
 #include <QCoreApplication>
 #include <QTimer>
 
@@ -15,8 +16,6 @@
 namespace chargeLimit {
 
 static constexpr int MAX_HOURS = 24;
-
-static double now() { return static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0; }
 
 std::optional<QJsonObject> fullOnceActive() {
     const QJsonValue o = config::get().value(QStringLiteral("charge_full_once"));
@@ -49,14 +48,14 @@ QJsonObject fullOnceState() {
     return {{"available", available}, {"active", o.has_value()},
             {"since", o ? (*o)["since"] : QJsonValue(QJsonValue::Null)}, {"until", o ? (*o)["until"] : QJsonValue(QJsonValue::Null)},
             {"back_to", o ? QJsonValue(normalLimit(o)) : QJsonValue(QJsonValue::Null)},
-            {"percent", pct ? QJsonValue(*pct) : QJsonValue(QJsonValue::Null)},
-            {"last", last.isUndefined() ? QJsonValue(QJsonValue::Null) : last}};
+            {"percent", json::orNull(pct)},
+            {"last", json::orNull(last)}};
 }
 
 QJsonObject startFullOnce() {
     const Setting &s = limitSetting();
     auto o = fullOnceActive();
-    if (!o) o = QJsonObject{{"since", now()}, {"until", now() + MAX_HOURS * 3600}, {"restore", s.get()}};
+    if (!o) o = QJsonObject{{"since", timestamp::now()}, {"until", timestamp::now() + MAX_HOURS * 3600}, {"restore", s.get()}};
     s.set(100);
     config::update({{"charge_full_once", *o}});
     return fullOnceState();
@@ -65,7 +64,7 @@ QJsonObject startFullOnce() {
 QJsonObject stopFullOnce(const QString &reason, bool restore) {
     const auto o = fullOnceActive();
     if (!o) return fullOnceState();
-    config::update({{"charge_full_once", QJsonValue::Null}, {"charge_full_once_last", QJsonObject{{"reason", reason}, {"at", now()}}}});
+    config::update({{"charge_full_once", QJsonValue::Null}, {"charge_full_once_last", QJsonObject{{"reason", reason}, {"at", timestamp::now()}}}});
     if (restore) {
         try {
             limitSetting().set(static_cast<double>(normalLimit(o)));
@@ -110,7 +109,7 @@ QString tick() {
         stopFullOnce(QStringLiteral("full"));
         return QStringLiteral("full");
     }
-    if (now() >= (*o)["until"].toDouble()) {
+    if (timestamp::now() >= (*o)["until"].toDouble()) {
         stopFullOnce(QStringLiteral("timeout"));
         return QStringLiteral("timeout");
     }

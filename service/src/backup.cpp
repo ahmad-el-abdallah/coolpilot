@@ -1,3 +1,5 @@
+#include "jsonutil.h"
+#include "timestamp.h"
 #include "tuning.h"
 
 #include "config.h"
@@ -5,8 +7,6 @@
 #include "pyformat.h"
 #include "session.h"
 #include "settings.h"
-
-#include <QDateTime>
 
 // Export and import CoolPilot's choices as one JSON file: saved profiles, the Stability setup and preferences. Values are checked for type,
 // not against this laptop's live ranges: they're fitted into the firmware's range when applied, like any profile. Things that only make
@@ -18,22 +18,13 @@ static constexpr int VERSION = 1;
 static const QStringList PARTS{"profiles", "stability", "preferences"};
 static const QStringList PREFERENCE_KEYS{"boot_profile", "active_profile", "stability_on", "fan_mode", "fan_custom", "charge_limit_boot",
                                          "keyboard_rgb", "nightlight", "blackbox", "alerts", "warranty", "report_symptoms"};
-static const QStringList BUILTIN_NAMES{"Stability", "Quiet", "Balanced", "Performance", "Gaming", "Factory defaults"};
-static const QStringList STABILITY_KEYS{"platform_profile", "cpu_boost", "cpu_max_mhz", "epp", "ppt_pl1", "ppt_pl2", "ppt_pl3", "gpu_dynamic_boost", "gpu_temp_target", "charge_limit"};
-static const QStringList FAN_MODES{"default", "stability", "performance", "custom"};
-
-static double now() { return static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0; }
 
 QJsonObject exportAll() {
     const QJsonObject cfg = config::get();
-    QJsonObject mine;
-    const QJsonObject user = profiles::userProfiles();
-    for (auto it = user.begin(); it != user.end(); ++it)
-        if (!it.key().startsWith(QLatin1Char('_'))) mine.insert(it.key(), it.value());
     QJsonObject prefs;
     for (const QString &k : PREFERENCE_KEYS)
         if (cfg.contains(k)) prefs.insert(k, cfg[k]);
-    return {{"format", FORMAT}, {"version", VERSION}, {"exported", now()}, {"device", device::name()}, {"profiles", mine},
+    return {{"format", FORMAT}, {"version", VERSION}, {"exported", timestamp::now()}, {"device", device::name()}, {"profiles", profiles::visibleProfiles()},
             {"stability", stability::storedConfig()}, {"preferences", prefs}};
 }
 
@@ -77,7 +68,7 @@ static QJsonValue checkedFanSpec(const QJsonValue &spec, const QString &where, Q
             warn << QStringLiteral("%1: fan %2 skipped (%3)").arg(where, it.key(), e.message);
         }
     }
-    return out.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(out);
+    return json::nullIfEmpty(out);
 }
 
 static QJsonObject checkedProfiles(const QJsonValue &data, QStringList &warn) {
@@ -90,7 +81,7 @@ static QJsonObject checkedProfiles(const QJsonValue &data, QStringList &warn) {
             warn << QStringLiteral("skipped a profile with an invalid name (%1)").arg(py::repr(name.left(40)));
             continue;
         }
-        if (BUILTIN_NAMES.contains(name)) {
+        if (profiles::isBuiltin(name)) {
             warn << QStringLiteral("skipped “%1”: that name belongs to a built-in profile").arg(name);
             continue;
         }
@@ -110,12 +101,12 @@ static QJsonObject checkedProfiles(const QJsonValue &data, QStringList &warn) {
         }
         const QJsonValue desc = p["description"];
         QJsonObject prof{{"description", py::truthy(desc) ? py::str(desc).left(200) : QString()}, {"settings", settingsOut},
-                         {"created", p["created"].isDouble() ? p["created"] : QJsonValue(now())}};
+                         {"created", p["created"].isDouble() ? p["created"] : QJsonValue(timestamp::now())}};
         if (!p["fans"].isNull() && !p["fans"].isUndefined()) {
             const QJsonValue spec = checkedFanSpec(p["fans"], QStringLiteral("“%1”").arg(name), warn);
             if (py::truthy(spec)) prof["fans"] = spec;
         }
-        if (p["fans_preset"].isString() && fans::presetsObject().contains(p["fans_preset"].toString())) prof["fans_preset"] = p["fans_preset"];
+        if (p["fans_preset"].isString() && fans::presets().contains(p["fans_preset"].toString())) prof["fans_preset"] = p["fans_preset"];
         out[name] = prof;
     }
     return out;
@@ -127,7 +118,7 @@ static QJsonObject checkedStability(const QJsonValue &data, QStringList &warn) {
     QJsonObject items;
     const QJsonObject given = py::truthy(in["items"]) ? in["items"].toObject() : QJsonObject();
     for (auto it = given.begin(); it != given.end(); ++it) {
-        if (!STABILITY_KEYS.contains(it.key()) || !it.value().isObject()) {
+        if (!stability::isKey(it.key()) || !it.value().isObject()) {
             warn << QStringLiteral("Stability: skipped unknown item %1").arg(it.key());
             continue;
         }
@@ -148,7 +139,7 @@ static QJsonObject checkedStability(const QJsonValue &data, QStringList &warn) {
         const QJsonObject f = in["fans"].toObject();
         QJsonObject clean;
         if (f["enabled"].isBool()) clean["enabled"] = f["enabled"];
-        if (f["preset"].isString() && fans::presetsObject().contains(f["preset"].toString())) clean["preset"] = f["preset"];
+        if (f["preset"].isString() && fans::presets().contains(f["preset"].toString())) clean["preset"] = f["preset"];
         if (!clean.isEmpty()) out["fans"] = clean;
     }
     return out;
@@ -162,7 +153,7 @@ static QJsonObject checkedPreferences(const QJsonValue &data, QStringList &warn)
         if (in[QLatin1String(k)].isString() && in[QLatin1String(k)].toString().size() <= 40) out[QLatin1String(k)] = in[QLatin1String(k)];
     for (const char *k : {"stability_on", "blackbox"})
         if (in[QLatin1String(k)].isBool()) out[QLatin1String(k)] = in[QLatin1String(k)];
-    if (in["fan_mode"].isString() && FAN_MODES.contains(in["fan_mode"].toString())) out["fan_mode"] = in["fan_mode"];
+    if (fanMode::isMode(in["fan_mode"])) out["fan_mode"] = in["fan_mode"];
     if (!in["fan_custom"].isNull() && !in["fan_custom"].isUndefined()) {
         const QJsonValue spec = checkedFanSpec(in["fan_custom"], QStringLiteral("custom fan curves"), warn);
         out["fan_custom"] = spec;
@@ -198,7 +189,7 @@ static QJsonObject checkedPreferences(const QJsonValue &data, QStringList &warn)
         QJsonObject clean;
         for (const char *k : {"start", "end", "territory", "note"})
             if (w[QLatin1String(k)].isString() && !w[QLatin1String(k)].toString().isEmpty()) clean[QLatin1String(k)] = w[QLatin1String(k)].toString().left(120);
-        out["warranty"] = clean.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(clean);
+        out["warranty"] = json::nullIfEmpty(clean);
     }
     if (in["report_symptoms"].isString()) out["report_symptoms"] = in["report_symptoms"].toString().left(4000);
     return out;
@@ -224,7 +215,7 @@ static Checked check(const QJsonValue &data) {
     c.stability = checkedStability(part("stability"), c.warnings);
     c.preferences = checkedPreferences(part("preferences"), c.warnings);
     const QString dev = py::truthy(o["device"]) ? py::str(o["device"]).left(80) : QString();
-    c.device = dev.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(dev);
+    c.device = json::nullIfEmpty(dev);
     c.exported = o["exported"].isDouble() ? o["exported"] : QJsonValue(QJsonValue::Null);
     return c;
 }
@@ -241,10 +232,6 @@ QJsonObject inspect(const QJsonValue &data) {
             {"preferences", QJsonArray::fromStringList(prefs)}, {"warnings", QJsonArray::fromStringList(c.warnings)}};
 }
 
-static void merge(QJsonObject &into, const QJsonObject &from) {
-    for (auto it = from.begin(); it != from.end(); ++it) into[it.key()] = it.value();
-}
-
 QJsonObject restore(const QJsonValue &data, const QJsonArray &requested) {
     QStringList parts;
     for (const QJsonValue &r : requested)
@@ -257,11 +244,11 @@ QJsonObject restore(const QJsonValue &data, const QJsonArray &requested) {
 
     // hand the hardware back cleanly first, so Stability restores what it changed
     const bool wasOn = stability::isOn();
-    if (wasOn && touchesModes) merge(results, stability::turnOff());
+    if (wasOn && touchesModes) json::merge(results, stability::turnOff());
 
     if (parts.contains(QStringLiteral("profiles"))) {
         QJsonObject mine = profiles::userProfiles();
-        merge(mine, c.profiles);
+        json::merge(mine, c.profiles);
         config::save(QStringLiteral("profiles.json"), mine);
     }
     if (parts.contains(QStringLiteral("stability"))) config::save(stability::FILE, c.stability);
@@ -281,18 +268,18 @@ QJsonObject restore(const QJsonValue &data, const QJsonArray &requested) {
             }
         }
         if (!keep.isEmpty()) config::update(keep);
-        if (pref.contains(QStringLiteral("charge_limit_boot"))) merge(results, chargeLimit::enforceBootLimit());  // before Stability mode notes what to go back to
-        if (pref.contains(QStringLiteral("keyboard_rgb"))) merge(results, keyboard::enforce());
-        if (pref.contains(QStringLiteral("nightlight"))) merge(results, nightLight::restore(pref["nightlight"].toObject()));
+        if (pref.contains(QStringLiteral("charge_limit_boot"))) json::merge(results, chargeLimit::enforceBootLimit());  // before Stability mode notes what to go back to
+        if (pref.contains(QStringLiteral("keyboard_rgb"))) json::merge(results, keyboard::enforce());
+        if (pref.contains(QStringLiteral("nightlight"))) json::merge(results, nightLight::restore(pref["nightlight"].toObject()));
     }
 
     // put the laptop into the state the backup describes
     if (touchesModes) {
         const bool wantOn = !pref.isEmpty() && pref.contains(QStringLiteral("stability_on")) ? pref["stability_on"].toBool() : wasOn;
         const QString name = pref.isEmpty() ? QString() : pref["active_profile"].toString();
-        if (wantOn) merge(results, stability::turnOn());
-        else if (!name.isEmpty() && name != QLatin1String("Stability") && profiles::get(name)) merge(results, profiles::apply(name));
-        else merge(results, fanMode::enforce());
+        if (wantOn) json::merge(results, stability::turnOn());
+        else if (!name.isEmpty() && name != QLatin1String("Stability") && profiles::get(name)) json::merge(results, profiles::apply(name));
+        else json::merge(results, fanMode::enforce());
     }
     return {{"restored", QJsonArray::fromStringList(parts)}, {"warnings", QJsonArray::fromStringList(c.warnings)}, {"results", results}};
 }

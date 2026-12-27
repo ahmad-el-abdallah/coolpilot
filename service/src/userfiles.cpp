@@ -83,6 +83,22 @@ std::optional<QByteArray> slurp(int fd) {
     }
 }
 
+// Writes everything and closes the file
+void writeAll(int fd, const QByteArray &bytes, const QString &path) {
+    qsizetype done = 0;
+    while (done < bytes.size()) {
+        const ssize_t n = ::write(fd, bytes.constData() + done, static_cast<size_t>(bytes.size() - done));
+        if (n < 0 && errno == EINTR) continue;
+        if (n < 0) {
+            const int e = errno;
+            ::close(fd);
+            throw failure(e, path);
+        }
+        done += n;
+    }
+    ::close(fd);
+}
+
 }  // namespace
 
 std::optional<QString> read(const QString &path, uint uid) {
@@ -101,19 +117,7 @@ void write(const QString &path, const QString &text, uint uid) {
     makeFolders(QFileInfo(path).absolutePath());
     const int fd = ::open(QFile::encodeName(path).constData(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666 & ~022);
     if (fd < 0) throw failure(errno, path);
-    const QByteArray bytes = text.toUtf8();
-    qsizetype done = 0;
-    while (done < bytes.size()) {
-        const ssize_t n = ::write(fd, bytes.constData() + done, static_cast<size_t>(bytes.size() - done));
-        if (n < 0 && errno == EINTR) continue;
-        if (n < 0) {
-            const int e = errno;
-            ::close(fd);
-            throw failure(e, path);
-        }
-        done += n;
-    }
-    ::close(fd);
+    writeAll(fd, text.toUtf8(), path);
 }
 
 void remove(const QString &path, uint uid) {
@@ -135,19 +139,8 @@ QString backUp(const QString &path, uint uid) {
     if (!data) throw failure(EIO, path);
     const int out = ::open(QFile::encodeName(copy).constData(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, st.st_mode & 0777);
     if (out < 0) throw failure(errno, copy);
-    qsizetype done = 0;
-    while (done < data->size()) {
-        const ssize_t n = ::write(out, data->constData() + done, static_cast<size_t>(data->size() - done));
-        if (n < 0 && errno == EINTR) continue;
-        if (n < 0) {
-            const int e = errno;
-            ::close(out);
-            throw failure(e, copy);
-        }
-        done += n;
-    }
     ::fchmod(out, st.st_mode & 0777);   // the copy keeps the original's mode, whatever the umask said
-    ::close(out);
+    writeAll(out, *data, copy);
     return copy;
 }
 

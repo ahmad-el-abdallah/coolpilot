@@ -1,10 +1,11 @@
 #include "settings.h"
 
+#include "jsonutil.h"
 #include "pyformat.h"
 #include "sysfs.h"
+#include "tools.h"
 
 #include <QJsonArray>
-#include <QStandardPaths>
 
 using sysfs::read;
 using sysfs::readInt;
@@ -38,7 +39,6 @@ QJsonValue Setting::get() const {
     return *raw;
 }
 
-static QJsonValue number(const std::optional<qint64> &v) { return v ? QJsonValue(*v) : QJsonValue(QJsonValue::Null); }
 
 QJsonObject Setting::describe() const {
     QJsonObject d{{"key", key}, {"label", label}, {"group", group}, {"kind", kind}, {"unit", unit}, {"help", help},
@@ -48,8 +48,8 @@ QJsonObject Setting::describe() const {
     d["value"] = avail ? get() : QJsonValue(QJsonValue::Null);
     if (choices) d["choices"] = QJsonArray::fromStringList(choices());
     std::optional<qint64> lo, hi;
-    if (min) { lo = min(); d["min"] = number(lo); }
-    if (max) { hi = max(); d["max"] = number(hi); }
+    if (min) { lo = min(); d["min"] = json::orNull(lo); }
+    if (max) { hi = max(); d["max"] = json::orNull(hi); }
     if (defaultValue) d["default"] = defaultValue();
     // firmware can pin a range (e.g. GPU Dynamic Boost is 0-0 W on battery)
     d["locked"] = kind == QLatin1String("int") && lo && lo == hi;
@@ -121,7 +121,7 @@ static Setting armoury(const QString &attr, const QString &key, const QString &l
     if (!isBool) {
         s.min = [=] { return readInt(base + QStringLiteral("/min_value")); };
         s.max = [=] { return readInt(base + QStringLiteral("/max_value")); };
-        s.defaultValue = [=] { return number(readInt(base + QStringLiteral("/default_value"))); };
+        s.defaultValue = [=] { return json::orNull(readInt(base + QStringLiteral("/default_value"))); };
     }
     return s;
 }
@@ -280,7 +280,7 @@ static std::vector<Setting> build() {
 }
 
 static QJsonValue defaultEpp() {
-    if (QStandardPaths::findExecutable(QStringLiteral("powerprofilesctl")).isEmpty()) return QStringLiteral("balance_performance");
+    if (!tools::onPath(QStringLiteral("powerprofilesctl"))) return QStringLiteral("balance_performance");
     const QString prof = read(QStringLiteral("sys/firmware/acpi/platform_profile")).value_or(QStringLiteral("balanced"));
     if (prof == QLatin1String("performance") || prof == QLatin1String("balanced-performance")) return QStringLiteral("performance");
     if (prof == QLatin1String("quiet") || prof == QLatin1String("low-power") || prof == QLatin1String("cool")) return QStringLiteral("power");

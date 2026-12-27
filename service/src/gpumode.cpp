@@ -1,13 +1,14 @@
 #include "gpumode.h"
 
 #include "displaybackends.h"
+#include "jsonutil.h"
 #include "session.h"
 #include "sysfs.h"
 #include "tuning.h"
+#include "tools.h"
 #include "userfiles.h"
 
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QRegularExpression>
@@ -29,8 +30,6 @@ QRegularExpression blockRe() {
     return QRegularExpression(QStringLiteral("\\n?") + QRegularExpression::escape(BEGIN) + QStringLiteral(".*?") + QRegularExpression::escape(END) + QStringLiteral("\\n?"),
                               QRegularExpression::DotMatchesEverythingOption);
 }
-
-QJsonValue orNull(const QString &s) { return s.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(s); }
 
 struct Devices {
     std::optional<QJsonObject> igpu, dgpu;
@@ -79,7 +78,7 @@ std::optional<User> targetUser() {
     const auto sessions = session::sessions();
     std::optional<QPair<uint, QString>> chosen;
     for (const auto &s : sessions)
-        if (session::hyprSignaturePublic(s.second)) {
+        if (session::hyprSignature(s.second)) {
             chosen = s;
             break;
         }
@@ -99,16 +98,8 @@ std::optional<QHash<QString, QString>> hyprlandEnv(uint uid) {
         if (!isNumber) continue;
         const QString dir = proc + QLatin1Char('/') + pid;
         if (QFileInfo(dir).ownerId() != uid) continue;
-        QFile comm(dir + QStringLiteral("/comm"));
-        if (!comm.open(QIODevice::ReadOnly) || QString::fromUtf8(comm.readAll()).trimmed() != QLatin1String("Hyprland")) continue;
-        QFile environ(dir + QStringLiteral("/environ"));
-        if (!environ.open(QIODevice::ReadOnly)) continue;
-        QHash<QString, QString> env;
-        for (const QByteArray &part : environ.readAll().split('\0')) {
-            const int eq = part.indexOf('=');
-            if (eq >= 0) env.insert(QString::fromUtf8(part.left(eq)), QString::fromUtf8(part.mid(eq + 1)));
-        }
-        return env;
+        if (session::processName(dir) != QLatin1String("Hyprland")) continue;
+        if (const auto env = session::processEnvironment(dir)) return env;
     }
     return std::nullopt;
 }
@@ -133,8 +124,6 @@ QString activeMode(uint uid, const Devices &g, const QString &owner) {
     if (MODES.contains(owner)) return owner;
     return QStringLiteral("dgpu");
 }
-
-QString fileReason(const userFiles::FileFailure &e) { return e.reason.isEmpty() ? e.message : e.reason; }
 
 void updateHyprLua(const QString &home, uint uid, const QString &mode, const QString &vaapi) {
     const QString luaPath = QDir(home).filePath(HYPR_LUA_REL);
@@ -172,7 +161,7 @@ void updateHyprLua(const QString &home, uint uid, const QString &mode, const QSt
         userFiles::backUp(luaPath, uid);
         userFiles::write(luaPath, newText, uid);
     } catch (const userFiles::FileFailure &e) {
-        throw Failure{QStringLiteral("couldn't update hyprland.lua (%1)").arg(fileReason(e))};
+        throw Failure{QStringLiteral("couldn't update hyprland.lua (%1)").arg(e.reason)};
     }
 }
 
@@ -182,14 +171,14 @@ QJsonObject describe() {
     const Devices g = gpuDevices();
     const QString owner = displayOwner(g);
     const auto user = targetUser();
-    const QJsonValue igpu = g.igpu ? QJsonValue(*g.igpu) : QJsonValue(QJsonValue::Null), dgpu = g.dgpu ? QJsonValue(*g.dgpu) : QJsonValue(QJsonValue::Null);
+    const QJsonValue igpu = json::orNull(g.igpu), dgpu = json::orNull(g.dgpu);
     if (!g.igpu || !g.dgpu || !user)
-        return {{"available", false}, {"configured", "dgpu"}, {"active", QJsonValue::Null}, {"restart_required", false}, {"display_owner", orNull(owner)},
+        return {{"available", false}, {"configured", "dgpu"}, {"active", QJsonValue::Null}, {"restart_required", false}, {"display_owner", json::nullIfEmpty(owner)},
                 {"igpu", igpu}, {"dgpu", dgpu}, {"env_file", QJsonValue::Null}};
     const QString configured = configuredMode(user->home, user->uid);
     const QString active = activeMode(user->uid, g, owner);
-    return {{"available", true}, {"configured", configured}, {"active", orNull(active)}, {"restart_required", !active.isEmpty() && active != configured},
-            {"display_owner", orNull(owner)}, {"igpu", igpu}, {"dgpu", dgpu}, {"env_file", QDir(user->home).filePath(UWSM_ENV_REL)}};
+    return {{"available", true}, {"configured", configured}, {"active", json::nullIfEmpty(active)}, {"restart_required", !active.isEmpty() && active != configured},
+            {"display_owner", json::nullIfEmpty(owner)}, {"igpu", igpu}, {"dgpu", dgpu}, {"env_file", QDir(user->home).filePath(UWSM_ENV_REL)}};
 }
 
 bool available() {
@@ -224,7 +213,7 @@ QJsonObject setMode(const QString &mode) {
             userFiles::remove(envPath, user->uid);
         }
     } catch (const userFiles::FileFailure &e) {
-        throw Failure{QStringLiteral("couldn't update %1 (%2)").arg(UWSM_ENV_REL, fileReason(e))};
+        throw Failure{QStringLiteral("couldn't update %1 (%2)").arg(UWSM_ENV_REL, e.reason)};
     }
     updateHyprLua(user->home, user->uid, mode, vaapi);
     return describe();
@@ -233,12 +222,12 @@ QJsonObject setMode(const QString &mode) {
 QJsonObject restartSession() {
     const auto user = targetUser();
     if (!user || user->rundir.isEmpty()) throw Failure{QStringLiteral("no active desktop session found to restart")};
-    if (displays::onPath(QStringLiteral("uwsm"))) {
+    if (tools::onPath(QStringLiteral("uwsm"))) {
         session::startAsUser(user->uid, user->rundir, {QStringLiteral("uwsm"), QStringLiteral("stop")});
         return {{"restarting", true}, {"method", "uwsm"}};
     }
-    const auto sig = session::hyprSignaturePublic(user->rundir);
-    if (sig && displays::onPath(QStringLiteral("hyprctl"))) {
+    const auto sig = session::hyprSignature(user->rundir);
+    if (sig && tools::onPath(QStringLiteral("hyprctl"))) {
         session::startAsUser(user->uid, user->rundir, {QStringLiteral("hyprctl"), QStringLiteral("dispatch"), QStringLiteral("exit")}, {QStringLiteral("HYPRLAND_INSTANCE_SIGNATURE=") + *sig});
         return {{"restarting", true}, {"method", "hyprctl"}};
     }

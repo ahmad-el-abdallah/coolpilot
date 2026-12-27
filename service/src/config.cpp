@@ -1,4 +1,5 @@
 #include "config.h"
+#include "jsonutil.h"
 
 #include <QDir>
 #include <QFile>
@@ -39,7 +40,7 @@ QJsonObject get() {
 
 QJsonObject update(const QJsonObject &changes) {
     QJsonObject c = get();
-    for (auto it = changes.begin(); it != changes.end(); ++it) c.insert(it.key(), it.value());
+    json::merge(c, changes);
     save(QStringLiteral("config.json"), c);
     return c;
 }

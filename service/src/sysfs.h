@@ -1,5 +1,6 @@
 #pragma once
 // The fake-able view of /sys and /proc: every path is relative to COOLPILOT_SYSFS_ROOT (default /).
+#include <QHash>
 #include <QString>
 #include <QStringList>
 #include <optional>
@@ -25,5 +26,8 @@ std::optional<QString> battery();
 bool onAc();
 std::optional<QString> firstBacklight();
 std::optional<QString> kbdBacklightDir();
+
+qint64 numberAfterColon(const QString &line);        // of a line such as "MemTotal:  16384 kB", 0 without a number
+QHash<QString, qint64> meminfo();                    // /proc/meminfo in kB
 
 }  // namespace sysfs

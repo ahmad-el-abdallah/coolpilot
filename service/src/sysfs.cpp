@@ -116,4 +116,16 @@ std::optional<QString> kbdBacklightDir() {
     return found.first();
 }
 
+qint64 numberAfterColon(const QString &line) {
+    const QStringList v = line.mid(line.indexOf(QLatin1Char(':')) + 1).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    return v.isEmpty() ? 0 : v.first().toLongLong();
+}
+
+QHash<QString, qint64> meminfo() {
+    QHash<QString, qint64> out;
+    for (const QString &line : read(QStringLiteral("proc/meminfo")).value_or(QString()).split(QLatin1Char('\n')))
+        if (line.contains(QLatin1Char(':'))) out[line.section(QLatin1Char(':'), 0, 0).trimmed()] = numberAfterColon(line);
+    return out;
+}
+
 }  // namespace sysfs

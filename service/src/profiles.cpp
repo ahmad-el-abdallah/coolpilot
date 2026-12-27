@@ -1,3 +1,5 @@
+#include "jsonutil.h"
+#include "timestamp.h"
 #include "tuning.h"
 
 #include "config.h"
@@ -7,7 +9,6 @@
 #include "settings.h"
 #include "sysfs.h"
 
-#include <QDateTime>
 #include <QFile>
 #include <QHash>
 #include <QProcess>
@@ -27,9 +28,10 @@ static const QStringList APPLY_ORDER{"platform_profile", "cpu_boost", "cpu_max_m
 
 static const QStringList BUILTIN_ORDER{"Stability", "Quiet", "Balanced", "Performance", "Gaming", "Factory defaults"};
 
+bool isBuiltin(const QString &name) { return BUILTIN_ORDER.contains(name); }
+
+// The built-in profiles except Stability, which depends on its own page: stability::profile()
 static QJsonObject builtin(const QString &name) {
-    if (name == QLatin1String("Stability"))
-        return {{"description", "Cool and steady: low power, no boost. Helps laptops that freeze or reset under load."}, {"settings", QJsonObject()}};
     if (name == QLatin1String("Quiet"))
         return {{"description", "Silent fans, power-saving CPU, boost still allowed."},
                 {"settings", QJsonObject{{"platform_profile", "quiet"}, {"epp", "power"}, {"cpu_boost", true}, {"cpu_max_mhz", DEFAULT}}}};
@@ -68,9 +70,17 @@ static QStringList aliases(const QString &mode) {
 
 QJsonObject userProfiles() { return config::load(QStringLiteral("profiles.json"), QJsonObject()).toObject(); }
 
+QJsonObject visibleProfiles() {
+    QJsonObject out;
+    const QJsonObject all = userProfiles();
+    for (auto it = all.begin(); it != all.end(); ++it)
+        if (!it.key().startsWith(QLatin1Char('_'))) out.insert(it.key(), it.value());
+    return out;
+}
+
 std::optional<QJsonObject> get(const QString &name) {
     if (name == QLatin1String("Stability")) return stability::profile();
-    if (BUILTIN_ORDER.contains(name)) return builtin(name);
+    if (isBuiltin(name)) return builtin(name);
     const QJsonObject user = userProfiles();
     if (user.contains(name) && user[name].isObject()) return user[name].toObject();
     return std::nullopt;
@@ -88,10 +98,8 @@ QJsonArray list() {
     };
     for (const QString &name : BUILTIN_ORDER) finish(*get(name), name, true);
     // in the order they were made (profiles.json keeps its keys in that order; a JSON object here is sorted, so `created` says it)
-    const QJsonObject user = userProfiles();
-    QStringList names;
-    for (auto it = user.begin(); it != user.end(); ++it)
-        if (!it.key().startsWith(QLatin1Char('_'))) names << it.key();
+    const QJsonObject user = visibleProfiles();
+    QStringList names = user.keys();
     std::stable_sort(names.begin(), names.end(), [&](const QString &a, const QString &b) {
         return user[a].toObject()["created"].toDouble() < user[b].toObject()["created"].toDouble();
     });
@@ -102,24 +110,17 @@ QJsonArray list() {
 void saveCurrent(const QString &rawName, const QString &description, bool includeFans) {
     const QString name = rawName.trimmed();
     if (name.isEmpty() || name.size() > 40) throw Failure{QStringLiteral("profile name must be 1-40 characters")};
-    if (BUILTIN_ORDER.contains(name)) throw Failure{QStringLiteral("that name is used by a built-in profile")};
+    if (isBuiltin(name)) throw Failure{QStringLiteral("that name is used by a built-in profile")};
     QJsonObject prof{{"description", description.left(200)}, {"settings", settings::snapshot()},
-                     {"created", static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0}};
-    if (includeFans && fans::available()) {
-        QJsonObject f;
-        for (const QJsonValue &v : fans::readAll()["fans"].toArray()) {
-            const QJsonObject o = v.toObject();
-            f.insert(QString::number(o["fan"].toInt()), QJsonObject{{"custom", o["custom"]}, {"points", o["points"]}});
-        }
-        prof["fans"] = f;
-    }
+                     {"created", timestamp::now()}};
+    if (includeFans && fans::available()) prof["fans"] = fans::currentSpec();
     QJsonObject profs = userProfiles();
     profs[name] = prof;
     config::save(QStringLiteral("profiles.json"), profs);
 }
 
 void remove(const QString &name) {
-    if (BUILTIN_ORDER.contains(name)) throw Failure{QStringLiteral("built-in profiles can't be deleted")};
+    if (isBuiltin(name)) throw Failure{QStringLiteral("built-in profiles can't be deleted")};
     QJsonObject profs = userProfiles();
     if (!profs.contains(name)) throw Failure{QStringLiteral("no such profile")};
     profs.remove(name);
@@ -130,7 +131,7 @@ void remove(const QString &name) {
 
 void setBoot(const std::optional<QString> &name) {
     if (name && !get(*name)) throw Failure{QStringLiteral("no such profile")};
-    config::update({{"boot_profile", name ? QJsonValue(*name) : QJsonValue(QJsonValue::Null)}});
+    config::update({{"boot_profile", json::orNull(name)}});
 }
 
 QString powerSource() { return sysfs::onAc() ? QStringLiteral("on charger") : QStringLiteral("on battery"); }
@@ -245,8 +246,7 @@ QJsonObject applySettings(const QJsonObject &input) {
             results[key] = e.message;
         }
     }
-    if (profileChanged)  // the firmware just reloaded its own fan curves: put the chosen fan mode back
-        for (const QJsonObject r = fanMode::enforce(); const QString &k : r.keys()) results[k] = r[k];
+    if (profileChanged) json::merge(results, fanMode::enforce());  // the firmware just reloaded its own fan curves: put the chosen fan mode back
     return results;
 }
 
@@ -286,10 +286,6 @@ QJsonObject applyFans(const QJsonValue &spec) {
     return results;
 }
 
-static void merge(QJsonObject &into, const QJsonObject &from) {
-    for (auto it = from.begin(); it != from.end(); ++it) into[it.key()] = it.value();
-}
-
 QJsonObject apply(const QString &name) {
     if (name == QLatin1String("Stability")) return stability::turnOn();
     const auto prof = get(name);
@@ -297,12 +293,8 @@ QJsonObject apply(const QString &name) {
     // a profile's fans become the fan mode, so they stick like the Fans page choice
     QJsonValue spec = (*prof)["fans"];
     const QString preset = (*prof)["fans_preset"].toString();
-    const QJsonObject presets = fans::presetsObject();
-    if (presets.contains(preset)) {
-        QJsonObject all;
-        for (int n : {1, 2}) all.insert(QString::number(n), QJsonObject{{"custom", true}, {"points", presets[preset]}});
-        spec = all;
-    }
+    const QJsonObject presets = fans::presets();
+    if (presets.contains(preset)) spec = fans::bothOnCurve(presets[preset]);
     const bool reset = spec.isString() && spec.toString() == QLatin1String("reset");
     if (reset) {
         config::update({{"fan_mode", "default"}, {"fan_custom", QJsonValue::Null}});
@@ -318,8 +310,8 @@ QJsonObject apply(const QString &name) {
     // choosing another profile ends Stability mode (without restoring anything)
     config::update({{"active_profile", name.startsWith(QLatin1Char('_')) ? QJsonValue(QJsonValue::Null) : QJsonValue(name)}, {"stability_on", false}});
     QJsonObject results = applySettings(settingsOf);
-    if (reset) merge(results, applyFans(QStringLiteral("reset")));
-    merge(results, fanMode::enforce());
+    if (reset) json::merge(results, applyFans(QStringLiteral("reset")));
+    json::merge(results, fanMode::enforce());
     return results;
 }
 
@@ -338,10 +330,10 @@ QJsonObject applyBoot(bool reapply) {
         if (name.isEmpty()) name = cfg["boot_profile"].toString();
         if (!name.isEmpty() && get(name)) results = apply(name);
     }
-    merge(results, fanMode::enforce());
-    merge(results, keyboard::enforce());
-    merge(results, nightLight::enforce());
-    merge(results, chargeLimit::enforceBootLimit());
+    json::merge(results, fanMode::enforce());
+    json::merge(results, keyboard::enforce());
+    json::merge(results, nightLight::enforce());
+    json::merge(results, chargeLimit::enforceBootLimit());
     return results;
 }
 
@@ -349,18 +341,12 @@ QJsonObject applyBoot(bool reapply) {
 // recommended, nothing applied at boot. Saved profiles are kept unless asked.
 QJsonObject factoryReset(bool deleteProfiles) {
     QFile::remove(config::path(stability::FILE));
-    QJsonObject profs;
-    if (!deleteProfiles) {
-        const QJsonObject user = userProfiles();
-        for (auto it = user.begin(); it != user.end(); ++it)
-            if (!it.key().startsWith(QLatin1Char('_'))) profs.insert(it.key(), it.value());
-    }
-    config::save(QStringLiteral("profiles.json"), profs);
+    config::save(QStringLiteral("profiles.json"), deleteProfiles ? QJsonObject() : visibleProfiles());
     // "Factory defaults" stays the active profile, so plugging in or unplugging re-applies it and the performance mode follows the charger
     config::update({{"stability_on", false}, {"active_profile", "Factory defaults"}, {"boot_profile", QJsonValue::Null}, {"fan_mode", "default"},
                     {"fan_custom", QJsonValue::Null}, {"charge_full_once", QJsonValue::Null}, {"charge_limit_boot", QJsonValue::Null}});
     QJsonObject results = applySettings(builtinSettings(QStringLiteral("Factory defaults")));
-    merge(results, applyFans(QStringLiteral("reset")));
+    json::merge(results, applyFans(QStringLiteral("reset")));
     return results;
 }
 

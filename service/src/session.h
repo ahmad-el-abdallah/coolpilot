@@ -1,10 +1,11 @@
 #pragma once
 // The user's desktop, as far as the service needs to find it. (Talking to it, the night light itself, displays: phase 2e.)
-#include <functional>
+#include <QHash>
 #include <QJsonObject>
 #include <QList>
 #include <QPair>
 #include <QString>
+#include <functional>
 #include <optional>
 
 namespace session {
@@ -16,8 +17,13 @@ QList<QPair<uint, QString>> sessions();
 std::optional<QPair<uint, QString>> findHyprland();
 // The home folder of a session user (COOLPILOT_SESSION_HOME replaces it, for tests); empty when there is none
 QString home(uint uid);
-// The Hyprland instance name in `rundir`, if there is one
-std::optional<QString> hyprSignaturePublic(const QString &rundir);
+// The Hyprland instance name in `rundir`, if there is one, preferring one still running: hyprctl can't find the instance without it
+std::optional<QString> hyprSignature(const QString &rundir);
+// The first compositor socket in `rundir`, as WAYLAND_DISPLAY wants it ("wayland-1"); empty when there is none
+QString waylandSocket(const QString &rundir);
+// The name of the program in a folder of /proc (empty when it can't be read), and its environment
+QString processName(const QString &procDir);
+std::optional<QHash<QString, QString>> processEnvironment(const QString &procDir);
 
 struct Run {
     int exitCode = -1;

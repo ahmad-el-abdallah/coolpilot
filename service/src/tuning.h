@@ -23,7 +23,9 @@ struct Skip {
     QString why;
 };
 
-QJsonObject userProfiles();
+bool isBuiltin(const QString &name);
+QJsonObject userProfiles();     // everything in profiles.json, with what CoolPilot keeps there for itself (names that start with _)
+QJsonObject visibleProfiles();  // only the profiles the user made
 QJsonArray list();
 std::optional<QJsonObject> get(const QString &name);
 void saveCurrent(const QString &name, const QString &description, bool includeFans);  // throws Failure
@@ -43,6 +45,7 @@ void setPlatformProfile(const QString &value);
 }  // namespace profiles
 
 namespace fanMode {
+bool isMode(const QJsonValue &v);
 QString mode();
 QJsonObject enforce();                          // put the chosen fan mode back (the firmware just reloaded its own curves)
 QJsonObject setMode(const QString &mode);       // throws Failure
@@ -63,6 +66,7 @@ void startWatcher(double everySeconds);
 namespace stability {
 extern const QString FILE;
 bool isOn();
+bool isKey(const QString &key);                 // a setting that Stability mode manages
 QJsonObject settingsConfig();
 QJsonObject profile();
 QJsonObject storedConfig();

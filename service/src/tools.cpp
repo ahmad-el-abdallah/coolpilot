@@ -7,6 +7,8 @@
 
 namespace tools {
 
+bool onPath(const QString &program) { return !QStandardPaths::findExecutable(program).isEmpty(); }
+
 std::optional<QString> run(const QString &program, const QStringList &args, int timeoutMs, bool withErrors) {
     const QString path = QStandardPaths::findExecutable(program);
     if (path.isEmpty()) return std::nullopt;

@@ -16,18 +16,6 @@ namespace processes {
 
 namespace {
 
-qint64 meminfoNumber(const QString &line) {
-    const QStringList v = line.mid(line.indexOf(QLatin1Char(':')) + 1).split(QLatin1Char(' '), Qt::SkipEmptyParts);
-    return v.isEmpty() ? 0 : v.first().toLongLong();
-}
-
-QHash<QString, qint64> readMeminfo() {
-    QHash<QString, qint64> out;
-    for (const QString &line : sysfs::read(QStringLiteral("proc/meminfo")).value_or(QString()).split(QLatin1Char('\n')))
-        if (line.contains(QLatin1Char(':'))) out[line.section(QLatin1Char(':'), 0, 0).trimmed()] = meminfoNumber(line);
-    return out;
-}
-
 QByteArray readRaw(const QString &rel, bool *ok) {
     QFile f(sysfs::abs(rel));
     *ok = f.open(QIODevice::ReadOnly);
@@ -42,7 +30,7 @@ struct Info {
 }  // namespace
 
 QJsonObject list(int limit) {
-    const QHash<QString, qint64> mem = readMeminfo();
+    const QHash<QString, qint64> mem = sysfs::meminfo();
     const qint64 total = mem.value(QStringLiteral("MemTotal"), 0);
     QList<Info> procs;
     for (const QString &entry : QDir(sysfs::abs(QStringLiteral("proc"))).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
@@ -55,7 +43,7 @@ QJsonObject list(int limit) {
         Info info;
         info.pid = pid;
         for (const QString &line : status.split(QLatin1Char('\n'))) {
-            if (line.startsWith(QLatin1String("VmRSS:"))) info.rssKb = meminfoNumber(line);
+            if (line.startsWith(QLatin1String("VmRSS:"))) info.rssKb = sysfs::numberAfterColon(line);
             else if (line.startsWith(QLatin1String("Name:"))) info.name = line.mid(5).trimmed();
         }
         if (info.rssKb == 0) continue;
@@ -94,12 +82,12 @@ QJsonObject dropCaches(bool compact) {
         ::close(fd);
         return n == static_cast<ssize_t>(std::strlen(text));
     };
-    const auto before = readMeminfo();
+    const auto before = sysfs::meminfo();
     int err = 0;
     if (!write(QStringLiteral("proc/sys/vm/drop_caches"), "3\n", &err))
         throw Failure{QStringLiteral("drop_caches failed: [Errno %1] %2: %3").arg(err).arg(QString::fromLocal8Bit(std::strerror(err)), py::repr(sysfs::abs(QStringLiteral("proc/sys/vm/drop_caches"))))};
     if (compact) write(QStringLiteral("proc/sys/vm/compact_memory"), "1\n", &err);  // not fatal
-    const auto after = readMeminfo();
+    const auto after = sysfs::meminfo();
 
     const auto cached = [](const QHash<QString, qint64> &m) { return m.value(QStringLiteral("Cached"), 0) + m.value(QStringLiteral("SReclaimable"), 0); };
     const qint64 freed = std::max<qint64>(0, cached(before) - cached(after));

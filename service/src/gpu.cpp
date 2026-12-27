@@ -1,5 +1,6 @@
 #include "hardware.h"
 
+#include "jsonutil.h"
 #include "sysfs.h"
 
 #include <QProcess>
@@ -32,7 +33,7 @@ static QJsonValue number(const QString &s) {
 // Skips nvidia-smi while the GPU is runtime-suspended: asking it would wake the card up.
 QJsonObject snapshot() {
     const auto state = powerState();
-    QJsonObject out{{"present", state.has_value()}, {"state", state ? QJsonValue(*state) : QJsonValue(QJsonValue::Null)}};
+    QJsonObject out{{"present", state.has_value()}, {"state", json::orNull(state)}};
     const QString smi = QStandardPaths::findExecutable(QStringLiteral("nvidia-smi"));
     if ((state && *state == QLatin1String("suspended")) || smi.isEmpty()) return out;
     QProcess p;

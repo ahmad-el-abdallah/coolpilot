@@ -1,12 +1,14 @@
 #include "session.h"
+#include "timestamp.h"
 #include "watcher.h"
 
 #include "config.h"
+#include "jsonutil.h"
 #include "pyformat.h"
 #include "sysfs.h"
+#include "tools.h"
 #include "tuning.h"
 
-#include <QDateTime>
 #include <QTimer>
 #include <memory>
 #include <cmath>
@@ -62,8 +64,7 @@ static bool hyprRunning(const QString &folder) {
     return ok && QFileInfo(QStringLiteral("/proc/%1").arg(pid)).isDir();
 }
 
-// hyprctl won't find the running instance without the signature: a folder in $XDG_RUNTIME_DIR/hypr, preferring one still running
-static std::optional<QString> hyprSignature(const QString &rundir) {
+std::optional<QString> hyprSignature(const QString &rundir) {
     QFileInfoList sigs = QDir(rundir + QStringLiteral("/hypr")).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
     if (sigs.isEmpty()) return std::nullopt;
     std::sort(sigs.begin(), sigs.end(), [](const QFileInfo &a, const QFileInfo &b) { return a.lastModified() > b.lastModified(); });
@@ -72,13 +73,35 @@ static std::optional<QString> hyprSignature(const QString &rundir) {
     return sigs.first().fileName();
 }
 
+QString waylandSocket(const QString &rundir) {
+    QStringList names = QDir(rundir).entryList({QStringLiteral("wayland-*")}, QDir::AllEntries | QDir::System | QDir::NoDotAndDotDot);
+    std::sort(names.begin(), names.end());
+    for (const QString &n : names)
+        if (!n.endsWith(QStringLiteral(".lock"))) return n;
+    return {};
+}
+
+QString processName(const QString &procDir) {
+    QFile comm(procDir + QStringLiteral("/comm"));
+    return comm.open(QIODevice::ReadOnly) ? QString::fromUtf8(comm.readAll()).trimmed() : QString();
+}
+
+std::optional<QHash<QString, QString>> processEnvironment(const QString &procDir) {
+    QFile environ(procDir + QStringLiteral("/environ"));
+    if (!environ.open(QIODevice::ReadOnly)) return std::nullopt;
+    QHash<QString, QString> env;
+    for (const QByteArray &part : environ.readAll().split('\0')) {
+        const int eq = part.indexOf('=');
+        if (eq >= 0) env.insert(QString::fromUtf8(part.left(eq)), QString::fromUtf8(part.mid(eq + 1)));
+    }
+    return env;
+}
+
 std::optional<QPair<uint, QString>> findHyprland() {
     for (const auto &s : sessions())
         if (hyprSignature(s.second)) return s;
     return std::nullopt;
 }
-
-std::optional<QString> hyprSignaturePublic(const QString &rundir) { return hyprSignature(rundir); }
 
 QString home(uint uid) {
     const QByteArray over = qgetenv("COOLPILOT_SESSION_HOME");
@@ -318,13 +341,12 @@ QJsonObject state() {
     for (const Kind &k : kinds()) {
         QJsonObject o{{"kind", k.id}, {"label", k.label}, {"help", k.help}};
         if (k.hasThreshold) { o["threshold"] = k.threshold; o["min"] = k.min; o["max"] = k.max; o["unit"] = k.unit; }
-        const QJsonObject mine = s["items"].toObject()[k.id].toObject();
-        for (auto it = mine.begin(); it != mine.end(); ++it) o[it.key()] = it.value();
+        json::merge(o, s["items"].toObject()[k.id].toObject());
         items.append(o);
     }
     QJsonArray tools;
     for (const char *t : {"notify-send", "gdbus", "busctl"})
-        if (!QStandardPaths::findExecutable(QLatin1String(t)).isEmpty()) tools.append(QLatin1String(t));
+        if (::tools::onPath(QLatin1String(t))) tools.append(QLatin1String(t));
     QJsonValue recent = config::get()["alerts_recent"];
     return {{"enabled", s["enabled"]}, {"items", items}, {"recent", recent.isArray() ? recent : QJsonValue(QJsonArray())},
             {"desktops", static_cast<int>(session::sessions().size())}, {"tools", tools}};
@@ -348,9 +370,6 @@ static const int SHOW_MS = 15000;           // how long a normal pop-up stays
 static const int RECENT_MAX = 30;
 static const double PENDING_MAX_AGE = 3600;  // an alert that found no desktop is retried for an hour
 
-static double nowSeconds() { return static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0; }
-
-static bool onPath(const char *tool) { return !QStandardPaths::findExecutable(QLatin1String(tool)).isEmpty(); }
 
 // The notification tools to try, in order. Omarchy hides notifications in quiet mode, except critical ones from a sender named exactly
 // "notify-send": a low battery must not be swallowed by that. (COOLPILOT_OMARCHY_SHELL replaces the folder that says it is Omarchy, for tests.)
@@ -363,13 +382,13 @@ static QList<QStringList> commands(const QString &title, const QString &body, bo
     const QString timeout = critical ? QStringLiteral("0") : QString::number(SHOW_MS);   // 0 = stays until dismissed (freedesktop spec)
     const QString level = critical ? QStringLiteral("2") : QStringLiteral("1");
     QList<QStringList> cmds;
-    if (onPath("notify-send"))
+    if (tools::onPath(QStringLiteral("notify-send")))
         cmds.append({"notify-send", "-a", app, "-i", "coolpilot", "-u", urgency, "-t", timeout, title, body});
-    if (onPath("gdbus"))
+    if (tools::onPath(QStringLiteral("gdbus")))
         cmds.append({"gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications",
                      "--method", "org.freedesktop.Notifications.Notify", app, "0", "coolpilot", title, body, "[]",
                      QStringLiteral("{'urgency': <byte %1>}").arg(level), timeout});
-    if (onPath("busctl"))
+    if (tools::onPath(QStringLiteral("busctl")))
         cmds.append({"busctl", "--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
                      "Notify", "susssasa{sv}i", app, "0", "coolpilot", title, body, "0", "1", "urgency", "y", level, timeout});
     return cmds;
@@ -446,9 +465,9 @@ static void deliverLater(QJsonObject alert) {
     QTimer::singleShot(0, [alert]() mutable {
         deliverAsync(session::sessions(), alert, 0, [alert](int sent) mutable {
             if (sent > 0) {
-                alert["sent"] = nowSeconds();
+                alert["sent"] = timestamp::now();
                 remember(alert);
-            } else if (nowSeconds() - alert["ts"].toDouble() < PENDING_MAX_AGE) {
+            } else if (timestamp::now() - alert["ts"].toDouble() < PENDING_MAX_AGE) {
                 pending().append(alert);
             }
         });
@@ -458,7 +477,7 @@ static void deliverLater(QJsonObject alert) {
 static void retryPending() {
     QList<QJsonObject> todo;
     for (const QJsonObject &a : pending())
-        if (nowSeconds() - a["ts"].toDouble() < PENDING_MAX_AGE) todo.append(a);
+        if (timestamp::now() - a["ts"].toDouble() < PENDING_MAX_AGE) todo.append(a);
     pending().clear();
     if (!todo.isEmpty() && !session::sessions().isEmpty()) {
         for (const QJsonObject &a : todo) deliverLater(a);
@@ -494,16 +513,15 @@ void watchReading(const QJsonObject &s) {
     for (const watch::Alert &a : watcher.check(r, s["ts"].toDouble(), rules)) fire(a);
     static double lastRetry = 0;   // a minute (COOLPILOT_ALERT_RETRY_SECONDS replaces it, for tests)
     static const double every = [] { bool ok = false; const double v = qEnvironmentVariable("COOLPILOT_ALERT_RETRY_SECONDS").toDouble(&ok); return ok ? qMax(0.05, v) : 60.0; }();
-    const double t = nowSeconds();
+    const double t = timestamp::now();
     if (lastRetry > 0 && std::floor(t / every) != std::floor(lastRetry / every)) retryPending();
     lastRetry = t;
 }
 
 void crashHappened(const QJsonObject &event) {
     const QJsonObject cfg = config::get();
-    const double now = static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0;
     const QString boot = event["boot"].toString();
-    const auto a = watch::crashAlert(boot, event["end"].toDouble(), now, isOn(QStringLiteral("crash")),
+    const auto a = watch::crashAlert(boot, event["end"].toDouble(), timestamp::now(), isOn(QStringLiteral("crash")),
                                      cfg["crash_alerted"].toString(), cfg["crash_seen"].toString());
     if (!a) return;
     config::update({{"crash_alerted", boot}});

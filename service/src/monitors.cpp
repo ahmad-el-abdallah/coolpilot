@@ -3,6 +3,7 @@
 #include "config.h"
 #include "displaybackends.h"
 #include "displaylayout.h"
+#include "jsonutil.h"
 #include "pyformat.h"
 #include "session.h"
 #include "sysfs.h"
@@ -50,12 +51,6 @@ double confirmSeconds() { static const double v = seconds("COOLPILOT_DISPLAY_CON
 double settleSeconds() { static const double v = seconds("COOLPILOT_DISPLAY_SETTLE_SECONDS", 4.0); return v; }
 
 double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
-
-QString fixed2(double v) {
-    char buf[64];
-    std::snprintf(buf, sizeof buf, "%.2f", v);
-    return QString::fromLatin1(buf);
-}
 
 double roundTo(double v, int digits) {   // round(v, digits), the exact way
     char buf[64];
@@ -138,7 +133,7 @@ Mons readMonitors(const Backend &backend, const Desktop &s) {
         const bool hasWidth = py::truthy(m["width"]);
         if (modeList.isEmpty() && hasWidth) {   // a virtual display
             const double rate = py::truthy(m["refresh_rate"]) ? m["refresh_rate"].toDouble() : 60.0;
-            const QString mode = QStringLiteral("%1x%2@%3Hz").arg(m["width"].toInteger()).arg(m["height"].toInteger()).arg(fixed2(rate));
+            const QString mode = QStringLiteral("%1x%2@%3Hz").arg(m["width"].toInteger()).arg(m["height"].toInteger()).arg(displays::fixed2(rate));
             modes.append(mode);
             modeList.append(mode);
         }
@@ -222,13 +217,11 @@ Layout layoutOf(const Mons &monitors) {
     return out;
 }
 
-QJsonValue textOrNull(const QString &s) { return s.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(s); }
-
 QJsonArray layoutJson(const Layout &layout) {
     QJsonArray out;
     for (const Item &m : layout)
-        out.append(QJsonObject{{"name", m.name}, {"enabled", m.enabled}, {"x", m.x}, {"y", m.y}, {"mode", textOrNull(m.mode)}, {"scale", m.scale},
-                               {"transform", m.transform}, {"primary", m.primary}, {"mirror_of", textOrNull(m.mirrorOf)}});
+        out.append(QJsonObject{{"name", m.name}, {"enabled", m.enabled}, {"x", m.x}, {"y", m.y}, {"mode", json::nullIfEmpty(m.mode)}, {"scale", m.scale},
+                               {"transform", m.transform}, {"primary", m.primary}, {"mirror_of", json::nullIfEmpty(m.mirrorOf)}});
     return out;
 }
 
@@ -264,12 +257,12 @@ Layout checked(const QJsonValue &itemsValue, const Mons &monitors) {
     for (const QJsonValue &iv : items) {
         const QJsonObject item = iv.toObject();
         const QJsonValue nameV = item.value(QStringLiteral("name"));
-        if (!nameV.isString() || !known.contains(nameV.toString())) fail(QStringLiteral("unknown monitor '%1'").arg(py::str(nameV.isUndefined() ? QJsonValue(QJsonValue::Null) : nameV)));
+        if (!nameV.isString() || !known.contains(nameV.toString())) fail(QStringLiteral("unknown monitor '%1'").arg(py::str(json::orNull(nameV))));
         const QString name = nameV.toString();
         const int index = known[name];
         const Mon &knownMon = monitors[index];
         Item &m = layout[index];
-        const QJsonValue mirrorV = item.contains(QStringLiteral("mirror_of")) ? item["mirror_of"] : (m.mirrorOf.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(m.mirrorOf));
+        const QJsonValue mirrorV = item.contains(QStringLiteral("mirror_of")) ? item["mirror_of"] : json::nullIfEmpty(m.mirrorOf);
         QString mirror;
         if (py::truthy(mirrorV)) {
             mirror = py::str(mirrorV);

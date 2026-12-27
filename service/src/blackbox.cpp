@@ -3,13 +3,14 @@
 #include "config.h"
 #include "crashdiag.h"
 #include "hardware.h"
+#include "jsonutil.h"
 #include "pyformat.h"
 #include "session.h"
 #include "sqlite.h"
 #include "sysfs.h"
+#include "timestamp.h"
 #include "tuning.h"
 
-#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -53,8 +54,6 @@ QString g_error;
 QJsonObject g_last;
 QTimer *g_timer = nullptr;
 
-double now() { return static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0; }
-
 QString dbPath() { return g_dir + QStringLiteral("/blackbox.db"); }
 
 QString bootId() { return sysfs::read(QStringLiteral("proc/sys/kernel/random/boot_id")).value_or(QStringLiteral("unknown")).remove(QLatin1Char('-')); }
@@ -77,19 +76,10 @@ sqlite::Database &db() {
     return *g_db;
 }
 
-QJsonValue number(const std::optional<double> &v) { return v ? QJsonValue(*v) : QJsonValue(QJsonValue::Null); }
-
 class Sampler {
 public:
     QJsonObject sample() {
-        const double t = now();
-        std::optional<QString> cpu;
-        for (const char *driver : {"k10temp", "zenpower", "coretemp"}) {
-            cpu = sysfs::findHwmon(QString::fromLatin1(driver));
-            if (cpu) break;
-        }
-        const auto nvme = sysfs::findHwmon(QStringLiteral("nvme"));
-        const auto asus = sysfs::findHwmon(QStringLiteral("asus"));
+        const double t = timestamp::now();
         std::optional<double> ram;
         for (const QString &d : sysfs::findAllHwmon(QStringLiteral("spd5118"))) {
             const auto v = sensors::readMilli(d + QStringLiteral("/temp1_input"));
@@ -99,62 +89,45 @@ public:
         const auto [volt, power] = sensors::batteryVoltPower(bat);
         const auto [gpuTemp, gpuWatts, gpuState] = gpuReading(t);
         const QStringList load = sysfs::read(QStringLiteral("proc/loadavg")).value_or(QStringLiteral("0")).split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        const auto fan = [&](int n) -> QJsonValue {
-            const auto v = asus ? sysfs::readInt(*asus + QStringLiteral("/fan%1_input").arg(n)) : std::nullopt;
-            return v ? QJsonValue(static_cast<double>(*v)) : QJsonValue(QJsonValue::Null);
-        };
+        const QJsonArray fans = sensors::fanSpeeds();
         const auto capacity = sysfs::readInt(bat + QStringLiteral("/capacity"));
         const auto profile = sysfs::read(QStringLiteral("sys/firmware/acpi/platform_profile"));
         return {
             {"ts", t}, {"boot", bootId()},
-            {"cpu_temp", cpu ? number(sensors::readMilli(*cpu + QStringLiteral("/temp1_input"))) : QJsonValue(QJsonValue::Null)},
+            {"cpu_temp", json::orNull(sensors::cpuTemp())},
             {"cpu_mhz", sensors::cpuMhz()["avg"]},
-            {"cpu_usage", number(usage())},
+            {"cpu_usage", json::orNull(m_usage.sinceLastCall())},
             {"load1", load.isEmpty() ? 0.0 : load.first().toDouble()},
             {"gpu_temp", gpuTemp}, {"gpu_w", gpuWatts}, {"gpu_state", gpuState},
-            {"ssd_temp", nvme ? number(sensors::readMilli(*nvme + QStringLiteral("/temp1_input"))) : QJsonValue(QJsonValue::Null)},
-            {"ram_temp", number(ram)},
-            {"fan1", fan(1)}, {"fan2", fan(2)},
+            {"ssd_temp", json::orNull(sensors::ssdTemp())},
+            {"ram_temp", json::orNull(ram)},
+            {"fan1", json::orNull(fans.at(0))}, {"fan2", json::orNull(fans.at(1))},
             {"bat_w", power && *power ? QJsonValue(std::round(static_cast<double>(*power) / 1e6 * 100) / 100) : QJsonValue(QJsonValue::Null)},
             {"bat_v", volt && *volt ? QJsonValue(std::round(static_cast<double>(*volt) / 1e6 * 1000) / 1000) : QJsonValue(QJsonValue::Null)},
-            {"bat_pct", capacity ? QJsonValue(static_cast<double>(*capacity)) : QJsonValue(QJsonValue::Null)},
+            {"bat_pct", json::orNull(capacity)},
             {"ac", sysfs::onAc() ? 1 : 0},
-            {"profile", profile ? QJsonValue(*profile) : QJsonValue(QJsonValue::Null)},
+            {"profile", json::orNull(profile)},
             {"stability", stability::isOn() ? 1 : 0},
         };
     }
 
 private:
-    struct Stat { qint64 idle = 0, total = 0; };
-    std::optional<Stat> m_prev;
+    sensors::CpuUsage m_usage;
     double m_gpuAt = 0;
     QJsonValue m_gpuTemp, m_gpuWatts;
-
-    std::optional<double> usage() {
-        const auto text = sysfs::read(QStringLiteral("proc/stat"));
-        if (!text || text->isEmpty()) return std::nullopt;
-        const QStringList parts = text->split(QLatin1Char('\n')).first().split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        Stat cur;
-        for (int i = 1; i < parts.size(); ++i) cur.total += parts[i].toLongLong();
-        if (parts.size() > 5) cur.idle = parts[4].toLongLong() + parts[5].toLongLong();
-        const auto prev = m_prev;
-        m_prev = cur;
-        if (!prev || cur.total == prev->total) return std::nullopt;
-        return py::round(100.0 * (1.0 - static_cast<double>(cur.idle - prev->idle) / static_cast<double>(cur.total - prev->total)), 1);
-    }
 
     // (temperature, watts, state). nvidia-smi only every GPU_EVERY seconds, and never while the card sleeps: asking wakes it up.
     std::tuple<QJsonValue, QJsonValue, QJsonValue> gpuReading(double t) {
         const auto state = gpu::powerState();
-        const QJsonValue stateValue = state ? QJsonValue(*state) : QJsonValue(QJsonValue::Null);
+        const QJsonValue stateValue = json::orNull(state);
         if (!state || *state == QLatin1String("suspended")) return {QJsonValue(QJsonValue::Null), QJsonValue(QJsonValue::Null), stateValue};
         if (t - m_gpuAt >= GPU_EVERY) {
             const QJsonObject snap = gpu::snapshot();
-            m_gpuTemp = snap["temp"].isUndefined() ? QJsonValue(QJsonValue::Null) : snap["temp"];
-            m_gpuWatts = snap["watts"].isUndefined() ? QJsonValue(QJsonValue::Null) : snap["watts"];
+            m_gpuTemp = json::orNull(snap["temp"]);
+            m_gpuWatts = json::orNull(snap["watts"]);
             m_gpuAt = t;
         }
-        return {m_gpuTemp.isUndefined() ? QJsonValue(QJsonValue::Null) : m_gpuTemp, m_gpuWatts.isUndefined() ? QJsonValue(QJsonValue::Null) : m_gpuWatts, stateValue};
+        return {json::orNull(m_gpuTemp), json::orNull(m_gpuWatts), stateValue};
     }
 };
 
@@ -173,7 +146,7 @@ void record(const QJsonObject &s) {
 
 // Aggregate the finished minutes into `minutes` (safe to repeat)
 void rollup() {
-    const double until = std::floor(now() / 60) * 60;
+    const double until = std::floor(timestamp::now() / 60) * 60;
     const QVariant last = db().scalar(QStringLiteral("SELECT MAX(ts) FROM minutes"));
     const double since = last.isValid() ? last.toDouble() + 60 : 0;
     db().exec(QStringLiteral(
@@ -185,7 +158,7 @@ void rollup() {
 }
 
 void prune() {
-    const double t = now();
+    const double t = timestamp::now();
     db().exec(QStringLiteral("DELETE FROM samples WHERE ts < ?"), {t - SAMPLE_DAYS * 86400.0});
     db().exec(QStringLiteral("DELETE FROM minutes WHERE ts < ?"), {t - MINUTE_DAYS * 86400.0});
 }
@@ -209,7 +182,7 @@ void captureCrashes() {
 
 struct Loop : QObject {
     Sampler sampler;
-    double lastMinute = now(), lastPrune = now(), lastCrashCheck = now();
+    double lastMinute = timestamp::now(), lastPrune = timestamp::now(), lastCrashCheck = timestamp::now();
 
     void tick() {
         const bool recordIt = recording();
@@ -217,7 +190,7 @@ struct Loop : QObject {
         try {
             const QJsonObject s = sampler.sample();
             alerts::watchReading(s);  // alerts work even with the recorder switched off
-            const double t = now();
+            const double t = timestamp::now();
             if (!recordIt) {
                 lastMinute = t;
                 return;
@@ -252,7 +225,7 @@ void configure(const QString &dataDir, double intervalSeconds) {
 
 void markCleanShutdown() {
     try {
-        db().exec(QStringLiteral("INSERT OR REPLACE INTO shutdowns (boot, ts) VALUES (?, ?)"), {bootId(), now()});
+        db().exec(QStringLiteral("INSERT OR REPLACE INTO shutdowns (boot, ts) VALUES (?, ?)"), {bootId(), timestamp::now()});
     } catch (const sqlite::Error &) {
     }
 }
@@ -281,8 +254,8 @@ QJsonObject lastSample() { return g_last; }
 QJsonObject status() {
     qint64 size = 0;
     for (const QString &p : {dbPath(), dbPath() + QStringLiteral("-wal")}) size += QFileInfo(p).exists() ? QFileInfo(p).size() : 0;
-    QJsonObject out{{"enabled", recording()}, {"interval", g_interval}, {"running", g_timer != nullptr}, {"error", g_error.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(g_error)},
-                    {"db_bytes", static_cast<double>(size)}, {"last", g_last.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(g_last)},
+    QJsonObject out{{"enabled", recording()}, {"interval", g_interval}, {"running", g_timer != nullptr}, {"error", json::nullIfEmpty(g_error)},
+                    {"db_bytes", static_cast<double>(size)}, {"last", json::nullIfEmpty(g_last)},
                     {"oldest", QJsonValue::Null}, {"samples", 0}, {"crashes_kept", 0}};
     if (QFileInfo::exists(dbPath())) {
         try {
@@ -327,7 +300,7 @@ QJsonArray bootsFromSamples(int limit) {
         const auto &[boot, span] = ordered[i];
         const bool running = boot == current;
         const int index = running ? 0 : -(++rank);
-        const double end = running ? now() : span.last + 60;
+        const double end = running ? timestamp::now() : span.last + 60;
         out.append(QJsonObject{{"index", index}, {"boot_id", boot}, {"start", span.start}, {"end", end},
                                {"ending", running ? QStringLiteral("running") : clean.contains(boot) ? QStringLiteral("clean") : QStringLiteral("crash")},
                                {"minutes", py::round((end - span.start) / 60, 1)}});
@@ -363,16 +336,15 @@ QJsonObject summary(const QJsonArray &samples, double end) {
         return n ? QJsonValue(py::round(sum / n, 1)) : QJsonValue(QJsonValue::Null);
     };
     const QJsonObject first = samples.first().toObject(), last = samples.last().toObject();
-    const auto orNull = [&](const QJsonObject &o, const char *k) { const QJsonValue v = o[QLatin1String(k)]; return v.isUndefined() ? QJsonValue(QJsonValue::Null) : v; };
     const double lastTs = last["ts"].toDouble();
     return {{"seconds", std::nearbyint(lastTs - first["ts"].toDouble())}, {"last_ts", lastTs},
             {"gap_to_end", end != 0 ? QJsonValue(py::round(end - lastTs, 1)) : QJsonValue(QJsonValue::Null)},
-            {"cpu_temp_last", orNull(last, "cpu_temp")}, {"cpu_temp_max", peak("cpu_temp")},
-            {"cpu_usage_avg", mean("cpu_usage")}, {"cpu_mhz_last", orNull(last, "cpu_mhz")},
-            {"gpu_temp_max", peak("gpu_temp")}, {"gpu_state", orNull(last, "gpu_state")},
+            {"cpu_temp_last", json::orNull(last["cpu_temp"])}, {"cpu_temp_max", peak("cpu_temp")},
+            {"cpu_usage_avg", mean("cpu_usage")}, {"cpu_mhz_last", json::orNull(last["cpu_mhz"])},
+            {"gpu_temp_max", peak("gpu_temp")}, {"gpu_state", json::orNull(last["gpu_state"])},
             {"ssd_temp_max", peak("ssd_temp")}, {"ram_temp_max", peak("ram_temp")},
-            {"bat_w_last", orNull(last, "bat_w")}, {"ac", py::truthy(last["ac"])},
-            {"profile", orNull(last, "profile")}, {"stability", py::truthy(last["stability"])}};
+            {"bat_w_last", json::orNull(last["bat_w"])}, {"ac", py::truthy(last["ac"])},
+            {"profile", json::orNull(last["profile"])}, {"stability", py::truthy(last["stability"])}};
 }
 
 QJsonArray parseSamples(const QJsonValue &text) {
@@ -427,7 +399,7 @@ QJsonObject history(const QString &range) {
         for (const auto &r : RANGES) names << std::get<0>(r);
         throw Failure{QStringLiteral("range must be one of %1").arg(py::repr(names))};
     }
-    const double t = now();
+    const double t = timestamp::now();
     QJsonArray points;
     QJsonValue oldest = QJsonValue::Null;
     if (QFileInfo::exists(dbPath())) {

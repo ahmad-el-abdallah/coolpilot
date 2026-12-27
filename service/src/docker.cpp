@@ -1,7 +1,9 @@
 #include "docker.h"
 
 #include "engine.h"
+#include "jsonutil.h"
 #include "pyformat.h"
+#include "timestamp.h"
 #include "tools.h"
 
 #include <QDate>
@@ -15,7 +17,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QStandardPaths>
 #include <QTimer>
 #include <cmath>
 #include <memory>
@@ -29,7 +30,6 @@ using engine::Response;
 void say(const Done &done, int status, const QJsonValue &body) { done(Reply{status, body}); }
 void fail(const Done &done, const QString &message, int status = 400) { say(done, status, QJsonObject{{"error", message}}); }
 
-double nowSeconds() { return static_cast<double>(QDateTime::currentMSecsSinceEpoch()) / 1000.0; }
 
 // dict.get(key, fallback): the value when the key is there (even null), the fallback when it is not
 QJsonValue get(const QJsonObject &o, const char *key, const QJsonValue &fallback = QJsonValue(QJsonValue::Null)) {
@@ -108,8 +108,7 @@ void listContainers(bool all, Done done) {
                             {"created", shortTime(get(a, "Created", QString()))},
                             {"restart_policy", get(obj(host["RestartPolicy"]), "Name", QStringLiteral("no"))},
                             {"labels", orElse(get(config, "Labels", QJsonObject()), QJsonObject())}};
-            const QJsonObject meta = composeMeta(config["Labels"]);
-            for (auto it = meta.begin(); it != meta.end(); ++it) row.insert(it.key(), it.value());
+            json::merge(row, composeMeta(config["Labels"]));
             rows.append(row);
         }
         say(done, 200, rows);
@@ -476,7 +475,7 @@ void containerLogs(const QString &ref, qint64 tail, const QString &since, const 
         if (!until.isEmpty()) q.append({QStringLiteral("until"), py::floatRepr(end)});
         engine::request(QStringLiteral("GET"), QStringLiteral("/containers/%1/logs").arg(engine::quote(c["Id"].toString())), q, {}, 15000, [=](const Response &r) {
             if (!r.ok()) return fail(done, apiError(r, QStringLiteral("Container %1").arg(ref)));
-            say(done, 200, QJsonObject{{"logs", streamText(r.body, tty)}, {"timestamp", nowSeconds()}});
+            say(done, 200, QJsonObject{{"logs", streamText(r.body, tty)}, {"timestamp", timestamp::now()}});
         });
     });
 }
@@ -862,7 +861,7 @@ QJsonValue statsOf(const QJsonObject &s, const QString &id, const QString &name)
                        {"memory_limit_mb", py::round(limit / mb, 1)}, {"memory_percent", py::round(memPercent, 1)},
                        {"network_rx_mb", py::round(rx / mb, 1)}, {"network_tx_mb", py::round(tx / mb, 1)},
                        {"block_read_mb", py::round(read / mb, 1)}, {"block_write_mb", py::round(write / mb, 1)},
-                       {"pids", get(obj(s["pids_stats"]), "current", 0)}, {"timestamp", nowSeconds()}};
+                       {"pids", get(obj(s["pids_stats"]), "current", 0)}, {"timestamp", timestamp::now()}};
 }
 
 // One answer shared by whoever asks within two seconds, and one trip to the Engine at a time (the Python service holds a lock)
@@ -880,7 +879,7 @@ StatsCache &statsCache() {
 void finishStats(const QJsonArray &rows, const QString &err) {
     StatsCache &c = statsCache();
     if (err.isEmpty()) {
-        c.at = nowSeconds();
+        c.at = timestamp::now();
         c.data = rows;
     }
     c.busy = false;
@@ -895,7 +894,7 @@ void containerStats(Done done) {
         c.waiting.append(done);
         return;
     }
-    if (nowSeconds() - c.at < 2.0) return say(done, 200, c.data);
+    if (timestamp::now() - c.at < 2.0) return say(done, 200, c.data);
     c.busy = true;
     c.waiting.append(done);
     inspectAll(false, [](QList<QJsonObject> running, QString err) {
@@ -914,8 +913,8 @@ void containerStats(Done done) {
 // ------------------------------------------------------------------ the Docker service itself
 
 QString initSystem() {
-    if (!QStandardPaths::findExecutable(QStringLiteral("systemctl")).isEmpty()) return QStringLiteral("systemd");
-    if (!QStandardPaths::findExecutable(QStringLiteral("rc-service")).isEmpty()) return QStringLiteral("openrc");
+    if (tools::onPath(QStringLiteral("systemctl"))) return QStringLiteral("systemd");
+    if (tools::onPath(QStringLiteral("rc-service"))) return QStringLiteral("openrc");
     return {};
 }
 
@@ -936,7 +935,7 @@ QJsonObject daemonState() {
         running = runOut(QStringLiteral("rc-service"), {QStringLiteral("docker"), QStringLiteral("status")}, 5000).contains(QLatin1String("started"));
         enabled = runOut(QStringLiteral("rc-update"), {QStringLiteral("show"), QStringLiteral("default")}, 5000).contains(QLatin1String("docker"));
     }
-    return {{"running", running}, {"socket_active", socketActive}, {"enabled", enabled}, {"init", init.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(init)}};
+    return {{"running", running}, {"socket_active", socketActive}, {"enabled", enabled}, {"init", json::nullIfEmpty(init)}};
 }
 
 // start/stop act now; enable/disable control start-at-boot. docker.socket goes along (left enabled, a `docker` call after boot would start the daemon again;

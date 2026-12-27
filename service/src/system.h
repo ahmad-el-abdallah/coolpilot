@@ -9,7 +9,6 @@ namespace systemInfo {
 QJsonObject info();
 QJsonObject setWarranty(const QJsonObject &body);        // throws Failure
 QJsonObject status(bool withCrash);                       // what the bar polls: sysfs only, never asks the NVIDIA GPU
-bool gpuModeAvailable();                                  // an integrated and a dedicated GPU, and a desktop user to configure
 
 }  // namespace systemInfo
 

@@ -1,19 +1,17 @@
 #include "session.h"
-#include "userfiles.h"
 
+#include "jsonutil.h"
+#include "markedblock.h"
 #include "pyformat.h"
 #include "tools.h"
 #include "tuning.h"
+#include "userfiles.h"
 
-#include <QDateTime>
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRegularExpression>
-#include <QSaveFile>
-#include <QStandardPaths>
 
 namespace pointer {
 
@@ -21,12 +19,9 @@ namespace {
 
 const QStringList KINDS{"touchpad", "mouse"};
 const double MIN = -1.0, MAX = 1.0;
-const QString HYPR_BEGIN = QStringLiteral("-- BEGIN COOLPILOT POINTER (managed by CoolPilot - edits only this block) --");
-const QString HYPR_END = QStringLiteral("-- END COOLPILOT POINTER --");
-const QString SWAY_BEGIN = QStringLiteral("# BEGIN COOLPILOT POINTER (managed by CoolPilot - edits only this block) #");
-const QString SWAY_END = QStringLiteral("# END COOLPILOT POINTER #");
-const QString X11_BEGIN = QStringLiteral("# BEGIN COOLPILOT POINTER (managed by CoolPilot - edits only this block) #");
-const QString X11_END = QStringLiteral("# END COOLPILOT POINTER #");
+const markedBlock::Markers HYPR_BLOCK{QStringLiteral("-- BEGIN COOLPILOT POINTER (managed by CoolPilot - edits only this block) --"), QStringLiteral("-- END COOLPILOT POINTER --")};
+// in Sway's config and in Xorg's
+const markedBlock::Markers CONF_BLOCK{QStringLiteral("# BEGIN COOLPILOT POINTER (managed by CoolPilot - edits only this block) #"), QStringLiteral("# END COOLPILOT POINTER #")};
 
 struct Found {
     uint uid;
@@ -37,17 +32,17 @@ struct Found {
 QString readFile(const QString &path, uint uid) { return userFiles::read(path, uid).value_or(QString()); }
 
 bool procRunning(uint uid, const QString &name) {
-    if (QStandardPaths::findExecutable(QStringLiteral("pgrep")).isEmpty()) return false;
+    if (!tools::onPath(QStringLiteral("pgrep"))) return false;
     return tools::status(QStringLiteral("pgrep"), {QStringLiteral("-u"), QString::number(uid), QStringLiteral("-x"), name}, 3000) == 0;
 }
 
-bool onPath(const QString &name) { return !QStandardPaths::findExecutable(name).isEmpty(); }
+using tools::onPath;
 
 QString kdeWriteTool() { return onPath(QStringLiteral("kwriteconfig6")) ? QStringLiteral("kwriteconfig6") : onPath(QStringLiteral("kwriteconfig5")) ? QStringLiteral("kwriteconfig5") : QString(); }
 QString kdeReadTool() { return onPath(QStringLiteral("kreadconfig6")) ? QStringLiteral("kreadconfig6") : onPath(QStringLiteral("kreadconfig5")) ? QStringLiteral("kreadconfig5") : QString(); }
 
 QString detect(uint uid, const QString &rundir) {
-    if (session::hyprSignaturePublic(rundir)) return QStringLiteral("hyprland");
+    if (session::hyprSignature(rundir)) return QStringLiteral("hyprland");
     if (procRunning(uid, QStringLiteral("sway"))) return QStringLiteral("sway");
     if (procRunning(uid, QStringLiteral("gnome-shell")) && onPath(QStringLiteral("gsettings"))) return QStringLiteral("gnome");
     if (procRunning(uid, QStringLiteral("plasmashell")) && !kdeWriteTool().isEmpty()) return QStringLiteral("kde");
@@ -63,34 +58,31 @@ std::optional<Found> findSession() {
     return std::nullopt;
 }
 
-// Replace (or append) the text between two marker lines, leaving everything else as it is
-void rewriteBlock(const QString &path, const QString &begin, const QString &end, const QString &body, uint uid) {
-    QString text = readFile(path, uid);
-    const QString block = QStringLiteral("%1\n%2%3\n").arg(begin, body, end);
-    const QRegularExpression pattern(QRegularExpression::escape(begin) + QStringLiteral(".*?") + QRegularExpression::escape(end) + QStringLiteral("\\n?"),
-                                     QRegularExpression::DotMatchesEverythingOption);
-    if (text.contains(pattern)) {
-        QString out;
-        int last = 0;
-        auto it = pattern.globalMatch(text);
-        while (it.hasNext()) {
-            const auto m = it.next();
-            out += text.mid(last, m.capturedStart() - last) + block;
-            last = m.capturedEnd();
-        }
-        text = out + text.mid(last);
-    } else {
-        if (!text.isEmpty() && !text.endsWith(QLatin1Char('\n'))) text += QLatin1Char('\n');
-        text += (text.isEmpty() ? QString() : QStringLiteral("\n")) + block;
-    }
-    userFiles::write(path, text, uid);
+void writeBlock(const QString &path, const markedBlock::Markers &markers, const QString &body, uint uid) {
+    userFiles::write(path, markedBlock::put(readFile(path, uid), markers, body), uid);
 }
 
-QString blockOf(const QString &text, const QString &begin, const QString &end, bool *found) {
-    const QRegularExpression re(QRegularExpression::escape(begin) + QStringLiteral("(.*?)") + QRegularExpression::escape(end), QRegularExpression::DotMatchesEverythingOption);
-    const auto m = re.match(text);
-    *found = m.hasMatch();
-    return m.hasMatch() ? m.captured(1) : QString();
+using Saved = QList<QPair<QString, double>>;   // (device, sensitivity) in file order
+
+// The saved block of a file read back; `entry` captures a device's name and its value
+Saved savedIn(const QString &path, uint uid, const markedBlock::Markers &markers, const QRegularExpression &entry) {
+    Saved out;
+    auto it = entry.globalMatch(markedBlock::body(readFile(path, uid), markers).value_or(QString()));
+    while (it.hasNext()) {
+        const auto m = it.next();
+        out.append({m.captured(1), m.captured(2).toDouble()});
+    }
+    return out;
+}
+
+// A device seen before keeps its place and gets the new value
+void put(Saved &list, const QString &name, double value) {
+    for (auto &p : list)
+        if (p.first == name) {
+            p.second = value;
+            return;
+        }
+    list.append({name, value});
 }
 
 // ---- Hyprland
@@ -111,29 +103,9 @@ QMap<QString, QString> hyprDevices(uint uid, const QString &rundir) {
     return out;
 }
 
-// the saved block read back: (name, value) in file order
-QList<QPair<QString, double>> hyprSaved(uint uid) {
-    QList<QPair<QString, double>> out;
-    bool found = false;
-    const QString body = blockOf(readFile(hyprInputPath(uid), uid), HYPR_BEGIN, HYPR_END, &found);
-    if (!found) return out;
-    static const QRegularExpression re(QStringLiteral("name\\s*=\\s*\"([^\"]+)\"\\s*,\\s*sensitivity\\s*=\\s*(-?[\\d.]+)"));
-    auto it = re.globalMatch(body);
-    while (it.hasNext()) {
-        const auto m = it.next();
-        out.append({m.captured(1), m.captured(2).toDouble()});
-    }
-    return out;
-}
-
-// Python keeps a dict: a name seen again keeps its place and gets the new value
-void put(QList<QPair<QString, double>> &list, const QString &name, double value) {
-    for (auto &p : list)
-        if (p.first == name) {
-            p.second = value;
-            return;
-        }
-    list.append({name, value});
+Saved hyprSaved(uint uid) {
+    static const QRegularExpression entry(QStringLiteral("name\\s*=\\s*\"([^\"]+)\"\\s*,\\s*sensitivity\\s*=\\s*(-?[\\d.]+)"));
+    return savedIn(hyprInputPath(uid), uid, HYPR_BLOCK, entry);
 }
 
 std::optional<double> hyprGet(uint uid, const QString &rundir, const QString &kind) {
@@ -156,7 +128,7 @@ void hyprSet(uint uid, const QString &rundir, const QString &kind, double value)
     put(saved, name, value);
     QString body;
     for (const auto &p : saved) body += QStringLiteral("hl.device({ name = \"%1\", sensitivity = %2 })\n").arg(p.first, py::floatRepr(p.second));
-    rewriteBlock(hyprInputPath(uid), HYPR_BEGIN, HYPR_END, body, uid);
+    writeBlock(hyprInputPath(uid), HYPR_BLOCK, body, uid);
     const auto r = session::hyprctl(uid, rundir, {QStringLiteral("reload")});
     if (!r || r->exitCode != 0) throw Failure{QStringLiteral("saved, but Hyprland didn't reload - it will apply next login")};
 }
@@ -177,18 +149,9 @@ QMap<QString, QString> swayInputs(uint uid, const QString &rundir) {
     return out;
 }
 
-QList<QPair<QString, double>> swaySaved(uint uid) {
-    QList<QPair<QString, double>> out;
-    bool found = false;
-    const QString body = blockOf(readFile(swayConfigPath(uid), uid), SWAY_BEGIN, SWAY_END, &found);
-    if (!found) return out;
-    static const QRegularExpression re(QStringLiteral("input\\s+\"([^\"]+)\"\\s*\\{[^}]*pointer_accel\\s+(-?[\\d.]+)"));
-    auto it = re.globalMatch(body);
-    while (it.hasNext()) {
-        const auto m = it.next();
-        out.append({m.captured(1), m.captured(2).toDouble()});
-    }
-    return out;
+Saved swaySaved(uint uid) {
+    static const QRegularExpression entry(QStringLiteral("input\\s+\"([^\"]+)\"\\s*\\{[^}]*pointer_accel\\s+(-?[\\d.]+)"));
+    return savedIn(swayConfigPath(uid), uid, CONF_BLOCK, entry);
 }
 
 std::optional<double> swayGet(uint uid, const QString &rundir, const QString &kind) {
@@ -206,7 +169,7 @@ void swaySet(uint uid, const QString &rundir, const QString &kind, double value)
     put(saved, id, value);
     QString body;
     for (const auto &p : saved) body += QStringLiteral("input \"%1\" {\n  pointer_accel %2\n  accel_profile flat\n}\n").arg(p.first, py::floatRepr(p.second));
-    rewriteBlock(swayConfigPath(uid), SWAY_BEGIN, SWAY_END, body, uid);
+    writeBlock(swayConfigPath(uid), CONF_BLOCK, body, uid);
     const auto r = session::runAsUser(uid, rundir, {QStringLiteral("swaymsg"), QStringLiteral("reload")});
     if (!r || r->exitCode != 0) throw Failure{QStringLiteral("saved, but sway didn't reload - it will apply next login")};
 }
@@ -280,18 +243,9 @@ std::optional<double> x11Get(uint uid, const QString &rundir, const QString &kin
     return m.hasMatch() ? number(m.captured(1)) : std::nullopt;
 }
 
-QList<QPair<QString, double>> x11Saved() {
-    QList<QPair<QString, double>> out;
-    bool found = false;
-    const QString body = blockOf(readFile(x11Conf(), 0), X11_BEGIN, X11_END, &found);
-    if (!found) return out;
-    static const QRegularExpression re(QStringLiteral("MatchProduct\\s+\"([^\"]+)\".*?Option\\s+\"AccelSpeed\"\\s+\"(-?[\\d.]+)\""), QRegularExpression::DotMatchesEverythingOption);
-    auto it = re.globalMatch(body);
-    while (it.hasNext()) {
-        const auto m = it.next();
-        out.append({m.captured(1), m.captured(2).toDouble()});
-    }
-    return out;
+Saved x11Saved() {
+    static const QRegularExpression entry(QStringLiteral("MatchProduct\\s+\"([^\"]+)\".*?Option\\s+\"AccelSpeed\"\\s+\"(-?[\\d.]+)\""), QRegularExpression::DotMatchesEverythingOption);
+    return savedIn(x11Conf(), 0, CONF_BLOCK, entry);
 }
 
 void x11Set(uint uid, const QString &rundir, const QString &kind, double value) {
@@ -304,7 +258,7 @@ void x11Set(uint uid, const QString &rundir, const QString &kind, double value) 
     QString body;
     for (const auto &p : saved)
         body += QStringLiteral("Section \"InputClass\"\n  Identifier \"CoolPilot %1\"\n  MatchProduct \"%1\"\n  Driver \"libinput\"\n  Option \"AccelSpeed\" \"%2\"\nEndSection\n").arg(p.first, py::floatRepr(p.second));
-    rewriteBlock(x11Conf(), X11_BEGIN, X11_END, body, 0);
+    writeBlock(x11Conf(), CONF_BLOCK, body, 0);
 }
 
 std::optional<double> getValue(const Found &f, const QString &kind) {
@@ -328,7 +282,7 @@ void setValue(const Found &f, const QString &kind, double v) {
 QJsonObject describe() {
     const auto found = findSession();
     auto entry = [](const std::optional<double> &v) {
-        return QJsonObject{{"available", v.has_value()}, {"value", v ? QJsonValue(*v) : QJsonValue(QJsonValue::Null)}, {"min", MIN}, {"max", MAX}};
+        return QJsonObject{{"available", v.has_value()}, {"value", json::orNull(v)}, {"min", MIN}, {"max", MAX}};
     };
     if (!found) return {{"desktop", QJsonValue(QJsonValue::Null)}, {"touchpad", entry(std::nullopt)}, {"mouse", entry(std::nullopt)}};
     QJsonObject out{{"desktop", found->name}};
@@ -395,7 +349,7 @@ QJsonObject setInputLua(const QJsonValue &contentValue) {
         throw Failure{QStringLiteral("that input.lua has a problem, so it wasn't applied - your previous file was restored (%1)").arg(newErrors.isEmpty() ? QStringLiteral("Hyprland didn't reload") : newErrors)};
     }
     QJsonObject result = inputLua();
-    result["backup"] = backup.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(backup);
+    result["backup"] = json::nullIfEmpty(backup);
     return result;
 }
 

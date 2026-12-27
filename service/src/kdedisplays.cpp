@@ -1,6 +1,7 @@
 // KDE Plasma, Wayland and X11, through its own kscreen-doctor. Plasma saves the arrangement itself (a port of display_backends/kde_displays.py).
 #include "displaybackends.h"
 
+#include "jsonutil.h"
 #include "pyformat.h"
 
 #include <QJsonArray>
@@ -76,7 +77,7 @@ QList<Monitor> readMonitors(const Desktop &s) {
         }
         const QString source = py::str(o["replicationSource"]);
         out.append({{"name", o["name"]}, {"description", description.isEmpty() ? o["name"].toString() : description},
-                    {"make", o["vendor"].isUndefined() ? QJsonValue(QJsonValue::Null) : o["vendor"]}, {"model", o["model"].isUndefined() ? QJsonValue(QJsonValue::Null) : o["model"]},
+                    {"make", json::orNull(o["vendor"])}, {"model", json::orNull(o["model"])},
                     {"width", haveNow ? now["size"].toObject()["width"] : QJsonValue(0)}, {"height", haveNow ? now["size"].toObject()["height"] : QJsonValue(0)},
                     {"refresh_rate", haveNow ? now["refreshRate"] : QJsonValue(QJsonValue::Null)},
                     {"x", o["pos"].toObject()["x"]}, {"y", o["pos"].toObject()["y"]}, {"scale", py::truthy(o["scale"]) ? o["scale"] : QJsonValue(1.0)},
