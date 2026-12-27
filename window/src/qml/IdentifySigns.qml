@@ -42,7 +42,7 @@ Item {
             visibility: Window.FullScreen
             color: "transparent"
             title: "CoolPilot display number"
-            flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput
+            flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
             Rectangle {
                 anchors.left: parent.left; anchors.bottom: parent.bottom
                 anchors.leftMargin: 48; anchors.bottomMargin: 48

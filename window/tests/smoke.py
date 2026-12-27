@@ -272,12 +272,15 @@ def main(binary):
     failed += check("service not running", r.returncode == 0 and os.path.exists(shot) and not warnings(r.stderr), r.stderr[-300:])
 
     # One window at a time: a second start tells the first and ends at once with 0
-    name = "coolpilot-smoke-%d" % os.getpid()
+    name = os.path.join(tempfile.mkdtemp(), "instance")
     env = {k: v for k, v in os.environ.items() if k not in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY")}
     env.update(DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", QT_QUICK_BACKEND="software", QT_QPA_PLATFORM="offscreen", COOLPILOT_WINDOW_INSTANCE=name,
                XDG_CONFIG_HOME=tempfile.mkdtemp(), COOLPILOT_VIBE_HOME=tempfile.mkdtemp(), COOLPILOT_OMEGA_HOME=tempfile.mkdtemp(), COOLPILOT_WIPE_HELPER="/nonexistent/coolpilot-wipe")
     first = subprocess.Popen([binary, "--port", "1"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    time.sleep(3)
+    for _ in range(150):   # listening, not just started
+        if os.path.exists(name) or first.poll() is not None:
+            break
+        time.sleep(0.1)
     started = time.time()
     second = subprocess.run([binary, "--port", "1", "--page", "power"], env=env, capture_output=True, text=True, timeout=20)
     failed += check("a second window ends at once with 0 and the first keeps running", second.returncode == 0 and time.time() - started < 5 and first.poll() is None, f"{second.returncode} {second.stderr[-200:]}")
