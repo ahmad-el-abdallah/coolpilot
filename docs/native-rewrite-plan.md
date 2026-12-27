@@ -427,7 +427,7 @@ browser (`pageUrl` has no user); the only link out is ASUS's warranty checker.
       stops the old service before the new one starts, so two never write to the hardware. **Trap:** under systemd neither `COOLPILOT_USER` nor `SUDO_USER` is set, so `coolpilotd`
       would answer only root: the units pass `COOLPILOT_USER`. `RuntimeDirectory=coolpilot` for the socket; boot, resume, the udev rule, the OpenRC scripts and the sleep hook run `coolpilotd --apply [--reapply]`;
       `/usr/local/bin/coolpilot` runs `coolpilot-cli`; the launcher entry runs `coolpilot open`. `/etc/coolpilot` (with the token) and `/var/lib/coolpilot` stay as they are.
-- [ ] CI: build, tests with memory checking (ASan, UBSan), install tests on the same six distros, release builds for x86_64 and aarch64.
+- [x] CI: the Arch job now runs twice (`SANITIZE=1` builds wipe, bar, cli, window and service in Debug with ASan and UBSan and runs every test against them; checked locally: all pass), install tests on the same six distros (done in 3e), and a `release-build` job builds every program in Release on x86_64 and aarch64 against Ubuntu 24.04's Qt 6.4 and uploads a tarball of `libexec/` (Qt is linked dynamically, so the tarball needs the same Qt major version; `install.sh` still builds from source).
 - [ ] Check going back: install the tagged Python version over it and see that settings and history are still there. (**Needs a tag on the last Python version: the user's call.**)
 
 ### Phase 4: clean up

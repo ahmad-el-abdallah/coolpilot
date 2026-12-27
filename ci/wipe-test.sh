@@ -6,10 +6,20 @@
 # because the tests expect the plain filesystem a desktop has, not an overlay):
 #   docker run --rm --privileged --tmpfs /tmp:exec -v "$PWD:/src:ro" archlinux:latest bash /src/ci/wipe-test.sh
 # The helper refuses to run as root, so everything after the packages runs as a user.
+# SANITIZE=1 (the "sanitizers" job): every program is built in Debug with the address and undefined-behaviour checkers on
+# (service and cli always are), and all the tests run against those builds. A memory mistake or undefined behaviour then
+# fails here, and not on a laptop. Leak reports are off: Qt keeps objects until exit on purpose.
 # The helpers are optional in CoolPilot and the other distros don't build it.
 set -euo pipefail
 
 pacman -Syu --noconfirm --needed base-devel cmake qt6-base qt6-declarative qt6-svg python python-flask python-waitress python-pytest util-linux sqlite >/dev/null
+if [ "${SANITIZE:-}" = 1 ]; then
+  rel="-DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'"
+  san_env="export ASAN_OPTIONS=detect_leaks=0:exitcode=86 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1:exitcode=86"
+else
+  rel="-DCMAKE_BUILD_TYPE=Release"
+  san_env=":"
+fi
 id tester >/dev/null 2>&1 || useradd -m tester
 # The source is mounted read-only: work in a copy the user owns.
 work=$(mktemp -d)
@@ -19,20 +29,21 @@ chown -R tester "$work"
 
 su tester -c "
   set -euo pipefail
+  $san_env
   cd '$work'
-  cmake -S wipe -B wipe/build -DCMAKE_BUILD_TYPE=Release
+  cmake -S wipe -B wipe/build $rel
   cmake --build wipe/build -j\$(nproc)
   (cd wipe/build && ctest --output-on-failure)
   # The page's backend tests that run the real helper, in temporary folders.
   (cd backend && python -m pytest -q tests/test_wipe_files.py)
   # The status bar command (AF_UNIX, no event loop) is built in Release and checked below against both fake answers and coolpilotd.
-  cmake -S bar -B bar/build -DCMAKE_BUILD_TYPE=Release
+  cmake -S bar -B bar/build $rel
   cmake --build bar/build -j\$(nproc)
   # The coolpilot command on the service socket (phase 2f), checked by the contract tests below; built with the checkers on too.
   cmake -S cli -B cli/build -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer'
   cmake --build cli/build -j\$(nproc)
   # The window draws offscreen against a fake service, and prints no QML warning.
-  cmake -S window -B window/build -DCMAKE_BUILD_TYPE=Release
+  cmake -S window -B window/build $rel
   cmake --build window/build -j\$(nproc)
   python window/tests/smoke.py window/build/coolpilot-window
   # The sliders and the fan curve take mouse and keyboard input (QtQuickTest, no desktop).
