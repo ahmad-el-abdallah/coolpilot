@@ -221,7 +221,7 @@ public:
 
     int run() {
         {
-            QJsonObject hello{{"event", "hello"}, {"version", 1}, {"home", QDir::homePath()}, {"systemReserve", systemReserve}};
+            QJsonObject hello{{"event", "hello"}, {"version", 1}, {"home", QDir::homePath()}, {"systemReserve", SYSTEM_RESERVE}};
             emitEvent(hello);
         }
         signal(SIGTERM, onTerminate);
@@ -541,7 +541,7 @@ private:
             drive["total"] = entry.total;
             drive["free"] = entry.free;
             drive["system"] = entry.system;
-            drive["reserve"] = entry.system ? systemReserve : 0;
+            drive["reserve"] = entry.system ? SYSTEM_RESERVE : 0;
             list << drive;
         }
         emitEvent({{"event", "drives"}, {"drives", list}, {"req", command["req"]}});
@@ -558,7 +558,7 @@ private:
         const DriveEntry entry = *it;
         FreeSpaceOptions options;
         options.folder = entry.folder;
-        options.reserve = entry.system ? systemReserve : 0;
+        options.reserve = entry.system ? SYSTEM_RESERVE : 0;
         if (entry.drive.fsType == "btrfs")
             options.metadataLow = [source = entry.drive.source] { return btrfsMetadataLow(source); };
         auto wiper = std::make_shared<FreeSpaceWiper>(options);
@@ -583,7 +583,7 @@ private:
                        {"cleaned", r.cleaned},
                        {"leftover", text(r.leftover)},
                        {"awake", inhibitor.active()},
-                       {"reserve", entry.system ? systemReserve : 0}});
+                       {"reserve", entry.system ? SYSTEM_RESERVE : 0}});
             emitEvent({{"event", "state"}, {"state", "idle"}, {"job", "space"}});
         });
     }

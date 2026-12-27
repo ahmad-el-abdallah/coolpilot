@@ -22,12 +22,12 @@
 namespace usertools::vibe {
 namespace {
 
-const QString kSetupUrl = QStringLiteral("https://raw.githubusercontent.com/ahmad-el-abdallah/vibe/main/install.sh");
-const QString kDefaultFolder = QStringLiteral("~/Vibe");
-constexpr int kLogLines = 40;
+const QString SETUP_URL = QStringLiteral("https://raw.githubusercontent.com/ahmad-el-abdallah/vibe/main/install.sh");
+const QString DEFAULT_FOLDER = QStringLiteral("~/Vibe");
+constexpr int LOG_LINES = 40;
 
 struct FileManager { const char *command, *label; };
-constexpr FileManager kFileManagers[] = {{"folio", "Folio"}, {"nautilus", "GNOME Files"}, {"dolphin", "Dolphin"}, {"nemo", "Nemo"},
+constexpr FileManager FILE_MANAGERS[] = {{"folio", "Folio"}, {"nautilus", "GNOME Files"}, {"dolphin", "Dolphin"}, {"nemo", "Nemo"},
                                          {"caja", "Caja"}, {"thunar", "Thunar"}, {"pcmanfm-qt", "PCManFM-Qt"}, {"pcmanfm", "PCManFM"}};
 
 QString inHome(const QString &rel) { return home() + QLatin1Char('/') + rel; }
@@ -59,7 +59,7 @@ QString folder() {
         const QJsonValue v = QJsonDocument::fromJson(f.readAll()).object().value(QStringLiteral("folder"));
         if (v.isString() && !v.toString().isEmpty()) return v.toString();
     }
-    return kDefaultFolder;
+    return DEFAULT_FOLDER;
 }
 
 bool printable(const QString &s) {   // Python's str.isprintable: no control, format, surrogate, private, unassigned, line or paragraph separator, or space other than " "
@@ -112,7 +112,7 @@ void status(const std::function<void(const QJsonObject &)> &then) {
     const QString gh = which(QStringLiteral("gh"));
     const QString fld = folder();
     QJsonArray managers;
-    for (const auto &m : kFileManagers)
+    for (const auto &m : FILE_MANAGERS)
         if (!which(QLatin1String(m.command)).isEmpty()) managers << QLatin1String(m.label);
     QJsonObject out{
         {"folder", fld},
@@ -124,7 +124,7 @@ void status(const std::function<void(const QJsonObject &)> &then) {
         {"gh", !gh.isEmpty()},
         {"source", QFileInfo(inHome(QStringLiteral("Documents/vibe"))).isDir()},
         {"setup", g_setup.state()},
-        {"log_tail", lastLines(readLines(dataFile(QStringLiteral("install.log"))), kLogLines)},
+        {"log_tail", lastLines(readLines(dataFile(QStringLiteral("install.log"))), LOG_LINES)},
     };
     auto finish = std::make_shared<std::function<void(const QJsonValue &account, const QJsonValue &appInfo)>>();
     *finish = [out, then](const QJsonValue &account, const QJsonValue &appInfo) mutable {
@@ -155,7 +155,7 @@ QString installCommand(const QString &path, bool folderIcon, bool source) {
     if (!folderIcon) flags << QStringLiteral("--no-folder-icon");
     if (source) flags << QStringLiteral("--source");
     return QStringLiteral("if [ -x %1 ]; then %1 %2; else curl -fsSL %3 | bash -s -- %2; fi")
-        .arg(shellQuote(inHome(QStringLiteral("Documents/vibe/install.sh"))), flags.join(QLatin1Char(' ')), kSetupUrl);
+        .arg(shellQuote(inHome(QStringLiteral("Documents/vibe/install.sh"))), flags.join(QLatin1Char(' ')), SETUP_URL);
 }
 
 QString firstError(const QString &out, const QString &err, int code) {
@@ -191,7 +191,7 @@ bool handle(const QString &method, const QStringList &seg, const QJsonValue &raw
             bool valid = true;
             const bool icon = boolField(body, "folder_icon", true, &valid), source = boolField(body, "source", true, &valid);
             if (!valid) { done(fail(QStringLiteral("folder_icon and source must be true or false"))); return true; }
-            const QString path = checkFolder(body.contains(QStringLiteral("folder")) ? body.value(QStringLiteral("folder")) : QJsonValue(kDefaultFolder));
+            const QString path = checkFolder(body.contains(QStringLiteral("folder")) ? body.value(QStringLiteral("folder")) : QJsonValue(DEFAULT_FOLDER));
             g_setup.start(installCommand(path, icon, source));
             answerStatus();
             return true;

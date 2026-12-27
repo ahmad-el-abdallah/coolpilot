@@ -20,10 +20,10 @@
 
 namespace {
 
-constexpr qint64 chunkSize = 4 << 20;
+constexpr qint64 CHUNK_SIZE = 4 << 20;
 // How much may wait in memory before it is pushed to the drive. It keeps the
 // progress honest, and a stop from waiting behind gigabytes of writes.
-constexpr qint64 flushEvery = 64 << 20;
+constexpr qint64 FLUSH_EVERY = 64 << 20;
 
 // A name that says nothing, as long as the old one so it covers it in
 // filesystems that keep names in place.
@@ -277,8 +277,8 @@ bool Wiper::overwrite(Job &job, int fd, const Node &node, const QByteArray &path
         layout.ranges.last().end = clusterEnd;
 
     const Noise noise;
-    const Buffer data(new quint64[chunkSize / 8]);
-    const Buffer back(new quint64[chunkSize / 8]);
+    const Buffer data(new quint64[CHUNK_SIZE / 8]);
+    const Buffer back(new quint64[CHUNK_SIZE / 8]);
     auto partly = [&](int error) {
         return job.fail(path, *touched ? Problem::State::PartlyOverwritten : Problem::State::Untouched, Reason::SystemError, error);
     };
@@ -288,7 +288,7 @@ bool Wiper::overwrite(Job &job, int fd, const Node &node, const QByteArray &path
     qint64 written = 0;
     for (const Range &range : std::as_const(layout.ranges)) {
         for (qint64 at = range.start; at < range.end;) {
-            const qint64 size = qMin(chunkSize, range.end - at);
+            const qint64 size = qMin(CHUNK_SIZE, range.end - at);
             noise.fill(data.get(), (size + 7) / 8, quint64(at));
             for (qint64 sent = 0; sent < size;) {
                 if (m_stop) {
@@ -312,7 +312,7 @@ bool Wiper::overwrite(Job &job, int fd, const Node &node, const QByteArray &path
                 m_progress.bytesDone += count;
                 waiting += count;
             }
-            if (waiting >= flushEvery) {
+            if (waiting >= FLUSH_EVERY) {
                 if (fdatasync(fd) != 0)
                     return partly(errno);
                 waiting = 0;
@@ -329,7 +329,7 @@ bool Wiper::overwrite(Job &job, int fd, const Node &node, const QByteArray &path
     for (const Range &range : std::as_const(layout.ranges)) {
         const qint64 end = qMin(range.end, written);
         for (qint64 at = range.start; at < end;) {
-            const qint64 size = qMin(chunkSize, range.end - at);
+            const qint64 size = qMin(CHUNK_SIZE, range.end - at);
             const qint64 wanted = qMin(size, end - at);
             noise.fill(data.get(), (size + 7) / 8, quint64(at));
             for (qint64 got = 0; got < wanted;) {

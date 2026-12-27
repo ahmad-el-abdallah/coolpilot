@@ -27,8 +27,8 @@
 namespace usertools::wipe {
 namespace {
 
-constexpr int kMaxPaths = 500;
-constexpr int kRequestTimeoutMs = 20000;
+constexpr int MAX_PATHS = 500;
+constexpr int REQUEST_TIMEOUT_MS = 20000;
 
 double now() { return double(QDateTime::currentMSecsSinceEpoch()) / 1000.0; }
 
@@ -54,30 +54,30 @@ public:
         QJsonArray itemsList;
         int scanning = 0;
         bool anyOpen = false;
-        for (const QJsonObject &i : items) {
+        for (const QJsonObject &i : m_items) {
             itemsList << i;
             if (i.value(QStringLiteral("scanning")).toBool()) ++scanning;
             if (!i.value(QStringLiteral("blocked")).toBool()) anyOpen = true;
         }
-        const bool ready = state == QLatin1String("review") && !items.isEmpty() && scanning == 0 && anyOpen;
-        QJsonObject prog = progress;
+        const bool ready = m_state == QLatin1String("review") && !m_items.isEmpty() && scanning == 0 && anyOpen;
+        QJsonObject prog = m_progress;
         if (!prog.isEmpty()) {
-            prog["speed"] = speed;
-            const double end = state == QLatin1String("done") ? ended : now();
-            prog["elapsed"] = std::max(0.0, end - started);
+            prog["speed"] = m_speed;
+            const double end = m_state == QLatin1String("done") ? m_ended : now();
+            prog["elapsed"] = std::max(0.0, end - m_started);
         }
         QJsonArray resultList;
-        for (const QJsonObject &r : results) resultList << r;
-        return {{"available", !findHelper().isEmpty()}, {"user", userName}, {"state", state}, {"job", job}, {"items", itemsList}, {"scanning", scanning},
-                {"ready", ready}, {"notice", notice}, {"progress", prog}, {"stopping", stopping}, {"results", resultList}, {"space", space},
-                {"error", error}, {"find", find}};
+        for (const QJsonObject &r : m_results) resultList << r;
+        return {{"available", !findHelper().isEmpty()}, {"user", m_userName}, {"state", m_state}, {"job", m_job}, {"items", itemsList}, {"scanning", scanning},
+                {"ready", ready}, {"notice", m_notice}, {"progress", prog}, {"stopping", m_stopping}, {"results", resultList}, {"space", m_space},
+                {"error", m_error}, {"find", m_find}};
     }
-    bool busy() const { return state == QLatin1String("wiping"); }
+    bool busy() const { return m_state == QLatin1String("wiping"); }
 
     QJsonObject add(const QJsonValue &paths) {
         const QStringList clean = cleanPaths(paths);
         ensure();
-        if (state == QLatin1String("wiping")) throw Refusal{QStringLiteral("A wipe is running")};
+        if (m_state == QLatin1String("wiping")) throw Refusal{QStringLiteral("A wipe is running")};
         leaveFinishedList();
         QJsonArray list;
         for (const QString &p : clean) list << p;
@@ -87,34 +87,34 @@ public:
 
     QJsonObject remove(const QJsonValue &id) {
         if (!id.isDouble() || id.toDouble() != std::floor(id.toDouble())) throw Refusal{QStringLiteral("id must be a number")};
-        if (state != QLatin1String("review")) throw Refusal{QStringLiteral("The list can't change now")};
+        if (m_state != QLatin1String("review")) throw Refusal{QStringLiteral("The list can't change now")};
         send({{"cmd", "remove"}, {"id", id}});
         return {{"ok", true}};
     }
 
     QJsonObject clear() {
-        if (state == QLatin1String("wiping")) throw Refusal{QStringLiteral("A wipe is running")};
+        if (m_state == QLatin1String("wiping")) throw Refusal{QStringLiteral("A wipe is running")};
         send({{"cmd", "clear"}});
         return {{"ok", true}};
     }
 
     QJsonObject wipe(const QJsonValue &clearReadOnly) {
         if (!clearReadOnly.isBool()) throw Refusal{QStringLiteral("clear_read_only must be true or false")};
-        if (state != QLatin1String("review") || !status().value(QStringLiteral("ready")).toBool()) throw Refusal{QStringLiteral("The list isn't ready to wipe")};
+        if (m_state != QLatin1String("review") || !status().value(QStringLiteral("ready")).toBool()) throw Refusal{QStringLiteral("The list isn't ready to wipe")};
         send({{"cmd", "wipe"}, {"clearReadOnly", clearReadOnly}});
         return {{"ok", true}};
     }
 
     QJsonObject stop() {
-        if (state != QLatin1String("wiping")) return {{"ok", true}};
-        stopping = true;
+        if (m_state != QLatin1String("wiping")) return {{"ok", true}};
+        m_stopping = true;
         send({{"cmd", "stop"}});
         return {{"ok", true}};
     }
 
     QJsonObject startSpace(const QJsonValue &folder) {
         if (!folder.isString() || !folder.toString().startsWith(QLatin1Char('/'))) throw Refusal{QStringLiteral("folder must be one of the drives' folders")};
-        if (state == QLatin1String("wiping")) throw Refusal{QStringLiteral("A wipe is running")};
+        if (m_state == QLatin1String("wiping")) throw Refusal{QStringLiteral("A wipe is running")};
         leaveFinishedList();
         send({{"cmd", "space"}, {"folder", folder}});
         return {{"ok", true}};
@@ -123,7 +123,7 @@ public:
     // A read-only scan of a disk image (or a drive this user may read) for deleted files that may still be there. The page learns the answer from status()["find"].
     QJsonObject findDeleted(const QJsonValue &path) {
         if (!validPath(path)) throw Refusal{QStringLiteral("path must be the full path of a disk image")};
-        if (find.toObject().value(QStringLiteral("state")).toString() == QLatin1String("running")) throw Refusal{QStringLiteral("A scan is already running")};
+        if (m_find.toObject().value(QStringLiteral("state")).toString() == QLatin1String("running")) throw Refusal{QStringLiteral("A scan is already running")};
         send({{"cmd", "find"}, {"path", path}});
         return {{"ok", true}};
     }
@@ -135,12 +135,12 @@ public:
         } catch (const Refusal &e) {
             return then({}, e.message);
         }
-        const int req = ++lastRequest;
+        const int req = ++m_lastRequest;
         auto *timer = new QTimer(this);
         timer->setSingleShot(true);
-        waiting.insert(req, {then, timer});
+        m_waiting.insert(req, {then, timer});
         connect(timer, &QTimer::timeout, this, [this, req] { answer(req, {}, QStringLiteral("The wipe helper took too long to answer")); });
-        timer->start(kRequestTimeoutMs);
+        timer->start(REQUEST_TIMEOUT_MS);
         command["req"] = req;
         try {
             send(command);
@@ -151,13 +151,11 @@ public:
 
     // Closing its input makes the helper stop what it runs, clean up and exit
     void shutdown() {
-        if (proc && proc->state() != QProcess::NotRunning) {
-            proc->closeWriteChannel();
-            if (!proc->waitForFinished(30000)) proc->terminate();
+        if (m_proc && m_proc->state() != QProcess::NotRunning) {
+            m_proc->closeWriteChannel();
+            if (!m_proc->waitForFinished(30000)) m_proc->terminate();
         }
     }
-
-    QJsonValue find = QJsonValue(QJsonValue::Null);   // the last "find deleted files" scan; kept across lists
 
 private:
     struct Waiter {
@@ -173,7 +171,7 @@ private:
 
     static QStringList cleanPaths(const QJsonValue &paths) {
         if (!paths.isArray() || paths.toArray().isEmpty()) throw Refusal{QStringLiteral("paths must be a list of file or folder paths")};
-        if (paths.toArray().size() > kMaxPaths) throw Refusal{QStringLiteral("at most %1 items at a time").arg(kMaxPaths)};
+        if (paths.toArray().size() > MAX_PATHS) throw Refusal{QStringLiteral("at most %1 items at a time").arg(MAX_PATHS)};
         QStringList out;
         for (const QJsonValue &p : paths.toArray()) {
             if (!validPath(p)) throw Refusal{QStringLiteral("every path must be an absolute path")};
@@ -183,30 +181,30 @@ private:
     }
 
     void reset() {
-        state = QStringLiteral("review");   // review | wiping | done
-        job = QStringLiteral("files");      // files | space
-        items.clear();
-        results.clear();
-        notice = QJsonValue(QJsonValue::Null);
-        progress = {};
-        stopping = false;
-        space = QJsonValue(QJsonValue::Null);
-        error = QJsonValue(QJsonValue::Null);
-        speed = 0;
-        speedT = 0;
-        speedB = 0;
-        started = 0;
-        ended = 0;
+        m_state = QStringLiteral("review");   // review | wiping | done
+        m_job = QStringLiteral("files");      // files | space
+        m_items.clear();
+        m_results.clear();
+        m_notice = QJsonValue(QJsonValue::Null);
+        m_progress = {};
+        m_stopping = false;
+        m_space = QJsonValue(QJsonValue::Null);
+        m_error = QJsonValue(QJsonValue::Null);
+        m_speed = 0;
+        m_speedT = 0;
+        m_speedB = 0;
+        m_started = 0;
+        m_ended = 0;
     }
 
     void leaveFinishedList() {
-        if (state != QLatin1String("done")) return;
+        if (m_state != QLatin1String("done")) return;
         send({{"cmd", "clear"}});
         reset();
     }
 
     void answer(int req, const QJsonObject &reply, const QString &failure) {
-        const auto w = waiting.take(req);
+        const auto w = m_waiting.take(req);
         if (!w.timer) return;
         w.timer->deleteLater();
         w.then(reply, failure);
@@ -215,71 +213,71 @@ private:
     void onEvent(const QJsonObject &ev) {
         const QString kind = ev.value(QStringLiteral("event")).toString();
         if (kind == QLatin1String("added")) {
-            notice = QJsonValue(QJsonValue::Null);
-            error = QJsonValue(QJsonValue::Null);
-            items.append({{"id", ev["id"]}, {"path", ev["path"]}, {"scanning", true}});
+            m_notice = QJsonValue(QJsonValue::Null);
+            m_error = QJsonValue(QJsonValue::Null);
+            m_items.append({{"id", ev["id"]}, {"path", ev["path"]}, {"scanning", true}});
         } else if (kind == QLatin1String("scanned")) {
-            for (QJsonObject &i : items)
+            for (QJsonObject &i : m_items)
                 if (i["id"] == ev["id"]) {
                     i = ev["item"].toObject();
                     i["scanning"] = false;
                 }
         } else if (kind == QLatin1String("removed")) {
-            items.erase(std::remove_if(items.begin(), items.end(), [&](const QJsonObject &i) { return i["id"] == ev["id"]; }), items.end());
+            m_items.erase(std::remove_if(m_items.begin(), m_items.end(), [&](const QJsonObject &i) { return i["id"] == ev["id"]; }), m_items.end());
         } else if (kind == QLatin1String("cleared")) {
             reset();
         } else if (kind == QLatin1String("notice")) {
-            notice = QJsonObject{{"kind", ev["kind"]}, {"path", ev["path"]}};
+            m_notice = QJsonObject{{"kind", ev["kind"]}, {"path", ev["path"]}};
         } else if (kind == QLatin1String("state")) {
             if (ev["state"].toString() == QLatin1String("wiping")) {
-                state = QStringLiteral("wiping");
-                job = ev["job"].toString();
-                progress = {};
-                stopping = false;
-                space = QJsonValue(QJsonValue::Null);
-                error = QJsonValue(QJsonValue::Null);
-                speed = 0;
-                speedT = now();
-                speedB = 0;
-                started = now();
+                m_state = QStringLiteral("wiping");
+                m_job = ev["job"].toString();
+                m_progress = {};
+                m_stopping = false;
+                m_space = QJsonValue(QJsonValue::Null);
+                m_error = QJsonValue(QJsonValue::Null);
+                m_speed = 0;
+                m_speedT = now();
+                m_speedB = 0;
+                m_started = now();
             }
         } else if (kind == QLatin1String("progress")) {
             const double t = now();
             const double done = ev["bytesDone"].toDouble();
-            if (t - speedT >= 1.0) {
-                const double latest = (done - speedB) / (t - speedT);
-                speed = speed > 0 ? speed * 0.7 + latest * 0.3 : latest;
-                speedT = t;
-                speedB = done;
+            if (t - m_speedT >= 1.0) {
+                const double latest = (done - m_speedB) / (t - m_speedT);
+                m_speed = m_speed > 0 ? m_speed * 0.7 + latest * 0.3 : latest;
+                m_speedT = t;
+                m_speedB = done;
             }
-            progress = {};
-            for (const char *k : {"path", "bytesDone", "bytesTotal", "filesDone", "filesTotal"}) progress[QLatin1String(k)] = ev[QLatin1String(k)];
+            m_progress = {};
+            for (const char *k : {"path", "bytesDone", "bytesTotal", "filesDone", "filesTotal"}) m_progress[QLatin1String(k)] = ev[QLatin1String(k)];
         } else if (kind == QLatin1String("wiped")) {
-            results.clear();
-            for (const QJsonValue &r : ev["results"].toArray()) results.append(r.toObject());
-            state = QStringLiteral("done");
-            stopping = false;
-            ended = now();
+            m_results.clear();
+            for (const QJsonValue &r : ev["results"].toArray()) m_results.append(r.toObject());
+            m_state = QStringLiteral("done");
+            m_stopping = false;
+            m_ended = now();
         } else if (kind == QLatin1String("spaceDone")) {
-            space = ev;
-            state = QStringLiteral("done");
-            job = QStringLiteral("space");
-            stopping = false;
-            ended = now();
-            progress["bytesDone"] = ev.contains(QStringLiteral("written")) ? ev["written"] : QJsonValue(0);
+            m_space = ev;
+            m_state = QStringLiteral("done");
+            m_job = QStringLiteral("space");
+            m_stopping = false;
+            m_ended = now();
+            m_progress["bytesDone"] = ev.contains(QStringLiteral("written")) ? ev["written"] : QJsonValue(0);
         } else if (kind == QLatin1String("finding")) {
-            find = QJsonObject{{"state", "running"}, {"path", ev["path"]}};
+            m_find = QJsonObject{{"state", "running"}, {"path", ev["path"]}};
         } else if (kind == QLatin1String("found")) {
             QJsonObject found = ev["result"].toObject();
             found["state"] = QStringLiteral("done");
             found["path"] = ev["path"];
-            find = found;
+            m_find = found;
         } else if (kind == QLatin1String("error") && !ev.contains(QStringLiteral("req"))) {
-            error = ev["message"];
+            m_error = ev["message"];
         }
         if (ev.contains(QStringLiteral("req")) && !ev["req"].isNull()) {
             const int req = ev["req"].toInt();
-            if (waiting.contains(req)) {
+            if (m_waiting.contains(req)) {
                 if (kind == QLatin1String("error")) {
                     const QString message = ev["message"].toString();
                     answer(req, {}, message.isEmpty() ? QStringLiteral("the helper refused") : message);
@@ -292,24 +290,24 @@ private:
 
     void onFinished() {
         // the helper stopped (or was stopped): what was waiting for it gets an answer, and a wipe it didn't finish ends
-        QProcess *gone = proc;
-        proc = nullptr;
-        if (find.toObject().value(QStringLiteral("state")).toString() == QLatin1String("running"))
-            find = QJsonObject{{"state", "done"}, {"path", find.toObject()["path"]}, {"files", QJsonArray()}, {"total", 0}, {"truncated", false},
+        QProcess *gone = m_proc;
+        m_proc = nullptr;
+        if (m_find.toObject().value(QStringLiteral("state")).toString() == QLatin1String("running"))
+            m_find = QJsonObject{{"state", "done"}, {"path", m_find.toObject()["path"]}, {"files", QJsonArray()}, {"total", 0}, {"truncated", false},
                     {"error", "The wipe helper stopped before the scan finished."}};
-        if (state == QLatin1String("wiping")) {
+        if (m_state == QLatin1String("wiping")) {
             // The helper cleans up when asked to stop, but not when it is killed.
-            state = QStringLiteral("done");
-            stopping = false;
-            error = QStringLiteral("The wipe helper stopped before it finished. Check the leftover banner for a full drive.");
+            m_state = QStringLiteral("done");
+            m_stopping = false;
+            m_error = QStringLiteral("The wipe helper stopped before it finished. Check the leftover banner for a full drive.");
         }
-        const auto keys = waiting.keys();
+        const auto keys = m_waiting.keys();
         for (int req : keys) answer(req, {}, QStringLiteral("The wipe helper stopped answering"));
         if (gone) gone->deleteLater();
     }
 
     void ensure() {
-        if (proc && proc->state() != QProcess::NotRunning) return;
+        if (m_proc && m_proc->state() != QProcess::NotRunning) return;
         const QString helper = findHelper();
         if (helper.isEmpty()) throw Refusal{QStringLiteral("The wipe helper (coolpilot-wipe) isn't installed")};
         const passwd *pw = ::getpwuid(::getuid());
@@ -329,49 +327,50 @@ private:
         p->setStandardErrorFile(QProcess::nullDevice());
         p->setChildProcessModifier([] { ::setsid(); });
         connect(p, &QProcess::readyReadStandardOutput, this, [this, p] {
-            if (p != proc) return;
-            buffer.append(p->readAllStandardOutput());
+            if (p != m_proc) return;
+            m_buffer.append(p->readAllStandardOutput());
             int end;
-            while ((end = buffer.indexOf('\n')) >= 0) {
-                const QByteArray line = buffer.left(end);
-                buffer.remove(0, end + 1);
+            while ((end = m_buffer.indexOf('\n')) >= 0) {
+                const QByteArray line = m_buffer.left(end);
+                m_buffer.remove(0, end + 1);
                 QJsonParseError parse;
                 const QJsonDocument doc = QJsonDocument::fromJson(line, &parse);
                 if (parse.error == QJsonParseError::NoError && doc.isObject()) onEvent(doc.object());
             }
         });
-        connect(p, &QProcess::finished, this, [this, p] { if (p == proc) onFinished(); else p->deleteLater(); });
+        connect(p, &QProcess::finished, this, [this, p] { if (p == m_proc) onFinished(); else p->deleteLater(); });
         p->start(helper, {QStringLiteral("worker")});
         if (!p->waitForStarted(5000)) {
             const QString why = p->errorString();
             delete p;
             throw Refusal{QStringLiteral("The wipe helper can't start: %1").arg(why)};
         }
-        proc = p;
-        buffer.clear();
-        userName = QString::fromLocal8Bit(pw->pw_name);
+        m_proc = p;
+        m_buffer.clear();
+        m_userName = QString::fromLocal8Bit(pw->pw_name);
         reset();
     }
 
     void send(const QJsonObject &command) {
         ensure();
-        const qint64 n = proc->write(QJsonDocument(command).toJson(QJsonDocument::Compact) + '\n');
+        const qint64 n = m_proc->write(QJsonDocument(command).toJson(QJsonDocument::Compact) + '\n');
         if (n < 0) throw Refusal{QStringLiteral("The wipe helper stopped answering")};
     }
 
-    QProcess *proc = nullptr;
-    QByteArray buffer;
-    QString userName;
-    int lastRequest = 0;
-    QHash<int, Waiter> waiting;
+    QProcess *m_proc = nullptr;
+    QByteArray m_buffer;
+    QString m_userName;
+    int m_lastRequest = 0;
+    QHash<int, Waiter> m_waiting;
 
-    QString state, job;
-    QList<QJsonObject> items;
-    QList<QJsonObject> results;
-    QJsonValue notice, space, error;
-    QJsonObject progress;
-    bool stopping = false;
-    double speed = 0, speedT = 0, speedB = 0, started = 0, ended = 0;
+    QString m_state, m_job;
+    QList<QJsonObject> m_items;
+    QList<QJsonObject> m_results;
+    QJsonValue m_notice, m_space, m_error;
+    QJsonObject m_progress;
+    bool m_stopping = false;
+    double m_speed = 0, m_speedT = 0, m_speedB = 0, m_started = 0, m_ended = 0;
+    QJsonValue m_find = QJsonValue(QJsonValue::Null);   // the last "find deleted files" scan; kept across lists
 };
 
 Service &service() {

@@ -107,7 +107,7 @@ DeletedScanResult scanDeleted(const QByteArray &image, const DeletedScanOptions 
             &ignored);
         // Tags sit at every 4 KiB of the file, so the blocks to look at are known.
         qint64 blocks = 0, tagged = 0;
-        for (qint64 at = 0; at + wipeTagSize <= head.size(); at += wipeTagBlock) {
+        for (qint64 at = 0; at + WIPE_TAG_SIZE <= head.size(); at += WIPE_TAG_BLOCK) {
             ++blocks;
             if (hasWipeTag(head.constData() + at))
                 ++tagged;
@@ -115,7 +115,7 @@ DeletedScanResult scanDeleted(const QByteArray &image, const DeletedScanOptions 
         const bool anything = head.size() > 0 && head.count('\0') != head.size();
         if (!anything)
             file.state = DeletedFile::State::Unreadable;
-        else if (head.size() < wipeTagSize)
+        else if (head.size() < WIPE_TAG_SIZE)
             file.state = DeletedFile::State::Unknown; // too small to carry a tag, so a wipe can't be told apart
         else if (blocks && tagged == blocks)
             file.state = DeletedFile::State::Wiped;

@@ -11,8 +11,8 @@
 
 namespace {
 
-constexpr int kHistory = 90;
-constexpr qint64 kRecentCrash = 7 * 86400;
+constexpr int HISTORY = 90;
+constexpr qint64 RECENT_CRASH = 7 * 86400;
 
 // What the service says it did with each setting: what really failed, and what is only a note
 // ("ok: limited to 65W on battery", "skipped: fixed at 0W by firmware on battery").
@@ -106,7 +106,7 @@ void Dashboard::reached(bool ok, const QString &error) {
 
 void Dashboard::keep(QVariantList &list, const QJsonValue &value) {
     list.append(value.isDouble() ? value.toDouble() : 0.0);
-    while (list.size() > kHistory)
+    while (list.size() > HISTORY)
         list.removeFirst();
 }
 
@@ -167,7 +167,7 @@ void Dashboard::refreshCrashes() {
         if (!crashes.isEmpty()) {
             const QJsonObject last = crashes.first().toObject();
             const qint64 end = qint64(last["end"].toDouble());
-            if (last["boot"].toString() != data["seen"].toString() && QDateTime::currentSecsSinceEpoch() - end < kRecentCrash) {
+            if (last["boot"].toString() != data["seen"].toString() && QDateTime::currentSecsSinceEpoch() - end < RECENT_CRASH) {
                 const double minutes = last["minutes"].toDouble();
                 crash = {{"boot", last["boot"].toString()},
                          {"when", localTime(end, QStringLiteral("ddd HH:mm"))},

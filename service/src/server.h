@@ -12,15 +12,15 @@ public:
     Server(const QString &socketPath, uint allowedUser, QObject *parent = nullptr);
     bool listen(QString *why);
 
-    static constexpr int MaxLine = 1024 * 1024;
+    static constexpr int MAX_LINE = 1024 * 1024;
     static constexpr int MaxConnections = 64;
     static constexpr int IdleSeconds = 120;
     static constexpr int RefusedSeconds = 5;
 
 private:
     void accept();
-    QString socketPath_;
-    uint allowedUser_;
-    QLocalServer server_;
-    int open_ = 0;
+    QString m_socketPath;
+    uint m_allowedUser;
+    QLocalServer m_server;
+    int m_open = 0;
 };

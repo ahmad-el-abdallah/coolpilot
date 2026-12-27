@@ -26,9 +26,9 @@
 namespace usertools::omo {
 namespace {
 
-constexpr int kLogLines = 40;
-const QStringList kVariants{QStringLiteral("none"), QStringLiteral("fast"), QStringLiteral("quality"), QStringLiteral("both")};
-const QString kSetupUrl = QStringLiteral("https://raw.githubusercontent.com/ahmad-el-abdallah/omo-agent/main/install.sh");
+constexpr int LOG_LINES = 40;
+const QStringList VARIANTS{QStringLiteral("none"), QStringLiteral("fast"), QStringLiteral("quality"), QStringLiteral("both")};
+const QString SETUP_URL = QStringLiteral("https://raw.githubusercontent.com/ahmad-el-abdallah/omo-agent/main/install.sh");
 
 // COOLPILOT_OMEGA_HOME replaces the user's home for every path here (tests)
 QString homeDir() {
@@ -79,7 +79,7 @@ QJsonArray logTail() {
     text.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(QLatin1Char('\r'), QLatin1Char('\n'));
     QStringList lines = text.split(QLatin1Char('\n'));
     if (!lines.isEmpty() && lines.last().isEmpty()) lines.removeLast();
-    return lastLines(lines, kLogLines);
+    return lastLines(lines, LOG_LINES);
 }
 
 // ---- the models
@@ -230,7 +230,7 @@ QString installCommand(const QString &variant, bool cpu) {
     return QStringLiteral("( for d in \"$HOME/omo-agent\" \"$HOME/Vibe/omo-agent\" \"$HOME/Documents/omo-agent\"; do "
                           "if [ -x \"$d/install.sh\" ]; then exec \"$d/install.sh\" %1; fi; done; "
                           "curl -fsSL %2 | bash -s -- %1 )")
-        .arg(flags.join(QLatin1Char(' ')), kSetupUrl);
+        .arg(flags.join(QLatin1Char(' ')), SETUP_URL);
 }
 
 }  // namespace
@@ -261,8 +261,8 @@ bool handle(const QString &method, const QStringList &seg, const QJsonValue &raw
             QJsonValue variantValue = body.value(QStringLiteral("variant"));
             if (variantValue.isNull() || variantValue.isUndefined())
                 variantValue = (body.contains(QStringLiteral("model")) ? body.value(QStringLiteral("model")).toBool() : true) ? QStringLiteral("fast") : QStringLiteral("none");
-            if (!variantValue.isString() || !kVariants.contains(variantValue.toString())) {
-                done(fail(QStringLiteral("variant must be one of: ") + kVariants.join(QStringLiteral(", "))));
+            if (!variantValue.isString() || !VARIANTS.contains(variantValue.toString())) {
+                done(fail(QStringLiteral("variant must be one of: ") + VARIANTS.join(QStringLiteral(", "))));
                 return true;
             }
             g_setup.start(installCommand(variantValue.toString(), body.value(QStringLiteral("cpu")).toBool()));

@@ -25,8 +25,8 @@
 
 namespace {
 
-constexpr int kTimeoutSeconds = 3;
-constexpr qsizetype kAnswerLimit = 1 << 20;  // a status answer is about 500 bytes
+constexpr int TIMEOUT_SECONDS = 3;
+constexpr qsizetype ANSWER_LIMIT = 1 << 20;  // a status answer is about 500 bytes
 
 struct Failure {
     QString message;
@@ -54,7 +54,7 @@ QJsonObject fetchStatus() {
         throw Failure{notRunning(sock, QString::fromLocal8Bit(std::strerror(errno)))};
     struct Closer { int fd; ~Closer() { ::close(fd); } } closer{fd};
 
-    timeval timeout{kTimeoutSeconds, 0};
+    timeval timeout{TIMEOUT_SECONDS, 0};
     ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
     ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
 
@@ -63,10 +63,10 @@ QJsonObject fetchStatus() {
     if (::connect(fd, reinterpret_cast<sockaddr *>(&sa), sizeof sa) != 0)
         throw Failure{notRunning(sock, QString::fromLocal8Bit(std::strerror(errno)))};
 
-    static constexpr char kRequest[] = "{\"method\":\"GET\",\"path\":\"/api/status?crash=1\"}\n";
-    constexpr qsizetype kRequestSize = static_cast<qsizetype>(sizeof(kRequest) - 1);
-    for (qsizetype sent = 0; sent < kRequestSize;) {
-        const ssize_t n = ::send(fd, kRequest + sent, static_cast<size_t>(kRequestSize - sent), MSG_NOSIGNAL);
+    static constexpr char REQUEST[] = "{\"method\":\"GET\",\"path\":\"/api/status?crash=1\"}\n";
+    constexpr qsizetype REQUEST_SIZE = static_cast<qsizetype>(sizeof(REQUEST) - 1);
+    for (qsizetype sent = 0; sent < REQUEST_SIZE;) {
+        const ssize_t n = ::send(fd, REQUEST + sent, static_cast<size_t>(REQUEST_SIZE - sent), MSG_NOSIGNAL);
         if (n < 0 && errno == EINTR)
             continue;
         if (n == 0)
@@ -81,8 +81,8 @@ QJsonObject fetchStatus() {
     QByteArray raw;
     char buffer[8192];
     bool complete = false;
-    while (raw.size() < kAnswerLimit) {
-        const size_t want = static_cast<size_t>(std::min<qsizetype>(sizeof buffer, kAnswerLimit - raw.size()));
+    while (raw.size() < ANSWER_LIMIT) {
+        const size_t want = static_cast<size_t>(std::min<qsizetype>(sizeof buffer, ANSWER_LIMIT - raw.size()));
         const ssize_t n = ::recv(fd, buffer, want, 0);
         if (n == 0)
             break;
@@ -102,7 +102,7 @@ QJsonObject fetchStatus() {
         }
     }
 
-    if (!complete && raw.size() >= kAnswerLimit)
+    if (!complete && raw.size() >= ANSWER_LIMIT)
         throw Failure{QStringLiteral("answer too long")};
     if (raw.isEmpty())
         throw Failure{notRunning(sock, QStringLiteral("connection closed"))};

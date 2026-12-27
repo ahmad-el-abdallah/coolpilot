@@ -12,7 +12,7 @@
 #include <QTextDocument>
 #include <QVariantMap>
 
-static constexpr qint64 kMaxBytes = 256 * 1024;
+static constexpr qint64 MAX_BYTES = 256 * 1024;
 
 QVariantMap Files::read(const QString &path) const {
     QString p = path.trimmed();
@@ -20,7 +20,7 @@ QVariantMap Files::read(const QString &path) const {
     if (p.isEmpty()) return {{QStringLiteral("error"), QStringLiteral("Type where the file is, such as ~/Downloads/input.lua")}};
     const QFileInfo info(p);
     if (!info.isFile()) return {{QStringLiteral("error"), QStringLiteral("There is no file at %1").arg(p)}};
-    if (info.size() > kMaxBytes) return {{QStringLiteral("error"), QStringLiteral("That file is too big for a settings file")}};
+    if (info.size() > MAX_BYTES) return {{QStringLiteral("error"), QStringLiteral("That file is too big for a settings file")}};
     QFile f(p);
     if (!f.open(QIODevice::ReadOnly)) return {{QStringLiteral("error"), QStringLiteral("Couldn't open %1").arg(p)}};
     return {{QStringLiteral("text"), QString::fromUtf8(f.readAll())}, {QStringLiteral("path"), p}};

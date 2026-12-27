@@ -58,26 +58,26 @@ namespace {
 class Call : public QObject {
 public:
     Call(const QString &method, const QString &path, const Query &query, const QByteArray &body, int idleMs, Done done, const Headers &headers)
-        : QObject(QCoreApplication::instance()), done_(std::move(done)) {   // the app owns it: stopping the service frees it
+        : QObject(QCoreApplication::instance()), m_done(std::move(done)) {   // the app owns it: stopping the service frees it
         QByteArray target = path.toUtf8();
         for (int i = 0; i < query.size(); ++i)
             target += (i == 0 ? '?' : '&') + QUrl::toPercentEncoding(query[i].first) + '=' + QUrl::toPercentEncoding(query[i].second);
-        request_ = method.toUtf8() + ' ' + target + " HTTP/1.1\r\nHost: docker\r\nUser-Agent: coolpilot\r\nConnection: close\r\nAccept: application/json\r\n";
-        if (!body.isEmpty()) request_ += "Content-Type: application/json\r\n";
-        for (const auto &header : headers) request_ += header.first + ": " + header.second + "\r\n";
-        request_ += "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
-        timer_.setSingleShot(true);
-        timer_.setInterval(idleMs);
-        connect(&timer_, &QTimer::timeout, this, [this] { fail(QStringLiteral("the Docker Engine did not answer in time")); });
-        connect(&socket_, &QLocalSocket::connected, this, [this] { socket_.write(request_); });
-        connect(&socket_, &QLocalSocket::readyRead, this, [this] { timer_.start(); buffer_ += socket_.readAll(); parse(false); });
-        connect(&socket_, &QLocalSocket::disconnected, this, [this] { buffer_ += socket_.readAll(); parse(true); });
-        connect(&socket_, &QLocalSocket::errorOccurred, this, [this](QLocalSocket::LocalSocketError e) {
+        m_request = method.toUtf8() + ' ' + target + " HTTP/1.1\r\nHost: docker\r\nUser-Agent: coolpilot\r\nConnection: close\r\nAccept: application/json\r\n";
+        if (!body.isEmpty()) m_request += "Content-Type: application/json\r\n";
+        for (const auto &header : headers) m_request += header.first + ": " + header.second + "\r\n";
+        m_request += "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+        m_timer.setSingleShot(true);
+        m_timer.setInterval(idleMs);
+        connect(&m_timer, &QTimer::timeout, this, [this] { fail(QStringLiteral("the Docker Engine did not answer in time")); });
+        connect(&m_socket, &QLocalSocket::connected, this, [this] { m_socket.write(m_request); });
+        connect(&m_socket, &QLocalSocket::readyRead, this, [this] { m_timer.start(); m_buffer += m_socket.readAll(); parse(false); });
+        connect(&m_socket, &QLocalSocket::disconnected, this, [this] { m_buffer += m_socket.readAll(); parse(true); });
+        connect(&m_socket, &QLocalSocket::errorOccurred, this, [this](QLocalSocket::LocalSocketError e) {
             if (e == QLocalSocket::PeerClosedError) return;
-            fail(QStringLiteral("Cannot connect to the Docker daemon at unix://%1: %2").arg(socketPath(), socket_.errorString()));
+            fail(QStringLiteral("Cannot connect to the Docker daemon at unix://%1: %2").arg(socketPath(), m_socket.errorString()));
         });
-        timer_.start();
-        socket_.connectToServer(socketPath());
+        m_timer.start();
+        m_socket.connectToServer(socketPath());
     }
 
 private:
@@ -88,81 +88,81 @@ private:
     }
 
     void finish(const Response &r) {
-        if (finished_) return;
-        finished_ = true;
-        timer_.stop();
-        socket_.abort();
-        Done d = std::move(done_);
+        if (m_finished) return;
+        m_finished = true;
+        m_timer.stop();
+        m_socket.abort();
+        Done d = std::move(m_done);
         deleteLater();
         d(r);
     }
 
     // Look at what has arrived: the status line and headers, then the body by Content-Length, by chunks, or until the Engine closes.
     void parse(bool closed) {
-        if (finished_) return;
-        if (!headersDone_) {
-            const int end = buffer_.indexOf("\r\n\r\n");
+        if (m_finished) return;
+        if (!m_headersDone) {
+            const int end = m_buffer.indexOf("\r\n\r\n");
             if (end < 0) {
                 if (closed) fail(QStringLiteral("the Docker Engine closed the connection without answering"));
                 return;
             }
-            const QList<QByteArray> lines = buffer_.left(end).split('\n');
+            const QList<QByteArray> lines = m_buffer.left(end).split('\n');
             const QList<QByteArray> first = lines.value(0).trimmed().split(' ');
-            status_ = first.value(1).toInt();
+            m_status = first.value(1).toInt();
             for (int i = 1; i < lines.size(); ++i) {
                 const QByteArray l = lines[i].trimmed();
                 const int colon = l.indexOf(':');
                 if (colon <= 0) continue;
                 const QByteArray name = l.left(colon).trimmed().toLower(), value = l.mid(colon + 1).trimmed();
-                if (name == "content-length") length_ = value.toLongLong();
-                if (name == "transfer-encoding" && value.toLower().contains("chunked")) chunked_ = true;
+                if (name == "content-length") m_length = value.toLongLong();
+                if (name == "transfer-encoding" && value.toLower().contains("chunked")) m_chunked = true;
             }
-            buffer_.remove(0, end + 4);
-            headersDone_ = true;
+            m_buffer.remove(0, end + 4);
+            m_headersDone = true;
         }
-        if (chunked_) {
+        if (m_chunked) {
             for (;;) {
-                const int eol = buffer_.indexOf("\r\n");
+                const int eol = m_buffer.indexOf("\r\n");
                 if (eol < 0) break;
                 bool okNum = false;
-                const qint64 size = buffer_.left(eol).split(';').value(0).trimmed().toLongLong(&okNum, 16);
+                const qint64 size = m_buffer.left(eol).split(';').value(0).trimmed().toLongLong(&okNum, 16);
                 if (!okNum) return fail(QStringLiteral("the Docker Engine sent a broken answer"));
                 if (size == 0) return complete();
-                if (buffer_.size() < eol + 2 + size + 2) break;
-                body_ += buffer_.mid(eol + 2, size);
-                buffer_.remove(0, eol + 2 + size + 2);
+                if (m_buffer.size() < eol + 2 + size + 2) break;
+                m_body += m_buffer.mid(eol + 2, size);
+                m_buffer.remove(0, eol + 2 + size + 2);
             }
             if (closed) complete();
             return;
         }
-        if (length_ >= 0) {
-            if (buffer_.size() >= length_) {
-                body_ = buffer_.left(length_);
+        if (m_length >= 0) {
+            if (m_buffer.size() >= m_length) {
+                m_body = m_buffer.left(m_length);
                 return complete();
             }
             if (closed) fail(QStringLiteral("the Docker Engine closed the connection in the middle of its answer"));
             return;
         }
         if (closed) {
-            body_ = buffer_;
+            m_body = m_buffer;
             complete();
         }
     }
 
     void complete() {
         Response r;
-        r.status = status_;
-        r.body = body_;
+        r.status = m_status;
+        r.body = m_body;
         finish(r);
     }
 
-    Done done_;
-    QLocalSocket socket_;
-    QTimer timer_;
-    QByteArray request_, buffer_, body_;
-    int status_ = 0;
-    qint64 length_ = -1;
-    bool headersDone_ = false, chunked_ = false, finished_ = false;
+    Done m_done;
+    QLocalSocket m_socket;
+    QTimer m_timer;
+    QByteArray m_request, m_buffer, m_body;
+    int m_status = 0;
+    qint64 m_length = -1;
+    bool m_headersDone = false, m_chunked = false, m_finished = false;
 };
 
 }  // namespace

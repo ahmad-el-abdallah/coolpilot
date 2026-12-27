@@ -17,9 +17,9 @@
 
 namespace {
 
-constexpr qint64 chunkSize = 4 << 20;
+constexpr qint64 CHUNK_SIZE = 4 << 20;
 // How much is written between a push to the drive and a look at what is left.
-constexpr qint64 checkEvery = 64 << 20;
+constexpr qint64 CHECK_EVERY = 64 << 20;
 
 // What a normal user can write, or -1.
 qint64 available(const QByteArray &folder, qint64 *keptBySystem = nullptr) {
@@ -111,7 +111,7 @@ FreeSpaceResult FreeSpaceWiper::run() {
     report(true);
 
     const Noise noise;
-    const Buffer data(new quint64[chunkSize / 8]);
+    const Buffer data(new quint64[CHUNK_SIZE / 8]);
     qint64 place = 0, sinceCheck = 0, headroom = m_progress.bytesTotal;
     int index = 0;
     result.end = End::Failed;
@@ -166,11 +166,11 @@ FreeSpaceResult FreeSpaceWiper::run() {
                 break;
             }
             // Closer to the end, look more often, so the reserve isn't overshot.
-            if (sinceCheck >= (headroom < (1LL << 30) ? chunkSize : checkEvery) && !checkpoint(fd.get())) {
+            if (sinceCheck >= (headroom < (1LL << 30) ? CHUNK_SIZE : CHECK_EVERY) && !checkpoint(fd.get())) {
                 done = true;
                 break;
             }
-            const qint64 size = qMin(chunkSize, m_options.fileSize - inFile);
+            const qint64 size = qMin(CHUNK_SIZE, m_options.fileSize - inFile);
             noise.fill(data.get(), (size + 7) / 8, quint64(place), quint64(inFile));
             for (qint64 sent = 0; sent < size;) {
                 const ssize_t count = m_options.write(fd.get(), reinterpret_cast<const char *>(data.get()) + sent,

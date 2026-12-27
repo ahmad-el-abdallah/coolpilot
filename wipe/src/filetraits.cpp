@@ -12,8 +12,8 @@
 
 namespace {
 
-constexpr quint32 ntfsReadOnly = 0x1, ntfsHidden = 0x2, ntfsCompressed = 0x800;
-const char *const ntfsAttribute = "system.ntfs_attrib";
+constexpr quint32 NTFS_READ_ONLY = 0x1, NTFS_HIDDEN = 0x2, NTFS_COMPRESSED = 0x800;
+const char *const NTFS_ATTRIBUTE = "system.ntfs_attrib";
 
 void addRange(QVector<Range> &ranges, qint64 start, qint64 end) {
     if (end <= start)
@@ -106,8 +106,8 @@ bool readLayout(int fd, qint64 size, bool flush, Layout *layout) {
 
 DosFlags readDosFlags(int fd) {
     quint32 flags = 0;
-    if (fgetxattr(fd, ntfsAttribute, &flags, sizeof(flags)) == sizeof(flags))
-        return {true, bool(flags & ntfsReadOnly), bool(flags & ntfsHidden), bool(flags & ntfsCompressed)};
+    if (fgetxattr(fd, NTFS_ATTRIBUTE, &flags, sizeof(flags)) == sizeof(flags))
+        return {true, bool(flags & NTFS_READ_ONLY), bool(flags & NTFS_HIDDEN), bool(flags & NTFS_COMPRESSED)};
     // Only FAT answers this ioctl; its number means nothing elsewhere.
     if (ioctl(fd, FAT_IOCTL_GET_ATTRIBUTES, &flags) == 0)
         return {false, bool(flags & ATTR_RO), bool(flags & ATTR_HIDDEN), false};
@@ -116,10 +116,10 @@ DosFlags readDosFlags(int fd) {
 
 bool clearDosReadOnly(int fd) {
     quint32 flags = 0;
-    if (fgetxattr(fd, ntfsAttribute, &flags, sizeof(flags)) != sizeof(flags) || !(flags & ntfsReadOnly))
+    if (fgetxattr(fd, NTFS_ATTRIBUTE, &flags, sizeof(flags)) != sizeof(flags) || !(flags & NTFS_READ_ONLY))
         return true;
-    flags &= ~ntfsReadOnly;
-    return fsetxattr(fd, ntfsAttribute, &flags, sizeof(flags), 0) == 0;
+    flags &= ~NTFS_READ_ONLY;
+    return fsetxattr(fd, NTFS_ATTRIBUTE, &flags, sizeof(flags), 0) == 0;
 }
 
 bool statOf(int folder, const char *name, struct statx *info) {

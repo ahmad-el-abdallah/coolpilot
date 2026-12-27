@@ -12,7 +12,7 @@
 
 namespace {
 
-constexpr qint64 maximumRecord = 8192;
+constexpr qint64 MAXIMUM_RECORD = 8192;
 
 struct Place {
     QByteArray files, info, where;
@@ -42,7 +42,7 @@ QByteArray record(int folder, const QByteArray &name) {
         return {};
     struct stat info {};
     QByteArray data;
-    if (fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_size <= maximumRecord) {
+    if (fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_size <= MAXIMUM_RECORD) {
         data.resize(int(info.st_size));
         const ssize_t got = read(fd, data.data(), size_t(data.size()));
         data.resize(got < 0 ? 0 : int(got));

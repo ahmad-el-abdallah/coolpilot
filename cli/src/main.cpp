@@ -32,8 +32,8 @@ struct CliError {
     QString message;
 };
 
-constexpr int kTimeoutSeconds = 20;
-constexpr qsizetype kAnswerLimit = 64 * 1024 * 1024;   // a backup or a status answer is far smaller
+constexpr int TIMEOUT_SECONDS = 20;
+constexpr qsizetype ANSWER_LIMIT = 64 * 1024 * 1024;   // a backup or a status answer is far smaller
 
 QString env(const char *name) { return QString::fromLocal8Bit(qgetenv(name)); }
 
@@ -71,7 +71,7 @@ QJsonValue api(const QString &method, const QString &path, const QJsonValue &bod
     const int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (fd < 0) throw notRunning(QString::fromLocal8Bit(std::strerror(errno)));
     struct Closer { int fd; ~Closer() { ::close(fd); } } closer{fd};
-    timeval timeout{kTimeoutSeconds, 0};
+    timeval timeout{TIMEOUT_SECONDS, 0};
     ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
     ::setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
     sa.sun_family = AF_UNIX;
@@ -88,7 +88,7 @@ QJsonValue api(const QString &method, const QString &path, const QJsonValue &bod
     }
     QByteArray raw;
     char buffer[65536];
-    while (!raw.endsWith('\n') && raw.size() < kAnswerLimit) {
+    while (!raw.endsWith('\n') && raw.size() < ANSWER_LIMIT) {
         const ssize_t n = ::recv(fd, buffer, sizeof buffer, 0);
         if (n == 0) break;
         if (n < 0) throw notRunning(errno == EAGAIN || errno == EWOULDBLOCK ? QStringLiteral("timed out") : QString::fromLocal8Bit(std::strerror(errno)));
@@ -145,7 +145,7 @@ bool allDigits(const QString &s) {
     return true;
 }
 
-const char *kHelp =
+const char *HELP =
     "`coolpilot` command: control CoolPilot from a terminal, scripts or a status bar.\n"
     "\n"
     "Talks to the local CoolPilot service on its socket.\n"
@@ -372,7 +372,7 @@ const QHash<QString, Command> &commands() {
 
 void run(QStringList args) {
     const QString what = args.isEmpty() ? QStringLiteral("open") : args.takeFirst();
-    if (what == QLatin1String("-h") || what == QLatin1String("--help") || what == QLatin1String("help")) return out(QString::fromUtf8(kHelp));
+    if (what == QLatin1String("-h") || what == QLatin1String("--help") || what == QLatin1String("help")) return out(QString::fromUtf8(HELP));
     const Command command = commands().value(what);
     if (!command) throw CliError{QStringLiteral("unknown command '%1' (see: coolpilot help)").arg(what)};
     command(args);

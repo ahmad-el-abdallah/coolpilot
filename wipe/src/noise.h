@@ -10,12 +10,12 @@
 // random data alone looks like any other file. 16 bytes of text, and its complement. The rest of
 // each block is random, so nothing about the old contents survives and nothing compresses away.
 // The price: anyone who looks can see that the drive was wiped.
-constexpr char wipeTagText[9] = "COOLWIPE";
-constexpr int wipeTagBlock = 4096;
-constexpr int wipeTagSize = 16;
+constexpr char WIPE_TAG_TEXT[9] = "COOLWIPE";
+constexpr int WIPE_TAG_BLOCK = 4096;
+constexpr int WIPE_TAG_SIZE = 16;
 inline bool hasWipeTag(const char *bytes) {
     for (int i = 0; i < 8; ++i)
-        if (bytes[i] != wipeTagText[i] || char(~bytes[8 + i]) != wipeTagText[i])
+        if (bytes[i] != WIPE_TAG_TEXT[i] || char(~bytes[8 + i]) != WIPE_TAG_TEXT[i])
             return false;
     return true;
 }
@@ -51,9 +51,9 @@ public:
         }
         // A tag at every 4 KiB boundary of the file; the words that hold it are not random.
         quint64 text = 0;
-        memcpy(&text, wipeTagText, 8);
+        memcpy(&text, WIPE_TAG_TEXT, 8);
         for (qint64 i = 0; i + 1 < count; ++i)
-            if ((offset + quint64(i) * 8) % wipeTagBlock == 0) {
+            if ((offset + quint64(i) * 8) % WIPE_TAG_BLOCK == 0) {
                 words[i] = text;
                 words[i + 1] = ~text;
             }

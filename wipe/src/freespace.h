@@ -13,7 +13,7 @@
 
 // How much stays free on the drive the desktop runs from, so a full drive
 // can't break it.
-constexpr qint64 systemReserve = 5LL << 30;
+constexpr qint64 SYSTEM_RESERVE = 5LL << 30;
 // What the temporary folder is called, so a leftover one can be found again.
 inline constexpr char leftoverPrefix[] = ".coolpilot-wipe-free-";
 

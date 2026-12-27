@@ -18,7 +18,7 @@
 namespace {
 
 // Each level holds a folder open, and a real tree is nowhere near this deep.
-constexpr int maximumDepth = 400;
+constexpr int MAXIMUM_DEPTH = 400;
 
 // Every file the user's programs have open, by path, with the program's name.
 // The links are only read, never followed, so a dead network drive can't hang it.
@@ -287,7 +287,7 @@ void Scanner::visit(Walk &walk, int folder, Node &node, const QByteArray &path, 
                 walk.item.verdict = node.verdict;
             walk.anyContents = true;
         } else {
-            if (depth >= maximumDepth)
+            if (depth >= MAXIMUM_DEPTH)
                 return walk.skip(node, path, Reason::TooDeep);
             const Fd list(fd.valid() ? openat(fd.get(), ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC) : -1);
             DIR *entries = list.valid() ? fdopendir(dup(list.get())) : nullptr;
