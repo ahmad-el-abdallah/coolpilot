@@ -10,57 +10,6 @@ permissions:
   contents: read
 
 jobs:
-  backend:
-    name: Backend tests (Python ${{ matrix.python }})
-    # setup-python has no Python 3.9 for the newest Ubuntu image, so 3.9 runs on the older one
-    runs-on: ${{ matrix.python == '3.9' && 'ubuntu-22.04' || 'ubuntu-latest' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-          allow-prereleases: true
-      - run: pip install flask waitress pytest
-      - run: python -m pytest -q
-        working-directory: backend
-
-  contract:
-    name: Contract tests (the Python service)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: pip install flask waitress pytest docker
-      - run: python -m pytest contract -q
-        working-directory: backend
-
-  frontend:
-    name: UI type-check and build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-        working-directory: frontend
-      - run: npm run lint
-        working-directory: frontend
-      - run: npm run build
-        working-directory: frontend
-      - name: The committed prebuilt UI (frontend/dist) is up to date
-        run: |
-          git diff --stat --exit-code -- frontend/dist || {
-            echo "::error::frontend/dist is out of date - run 'npm run build' in frontend/ and commit it"; exit 1; }
-
   shell:
     name: Shell scripts (shellcheck)
     runs-on: ubuntu-latest

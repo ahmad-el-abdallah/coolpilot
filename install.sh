@@ -336,8 +336,8 @@ echo "==> App launcher entry + icon"
 APPS="$USER_HOME/.local/share/applications"
 ICONS="$USER_HOME/.local/share/icons/hicolor"
 as_user mkdir -p "$APPS" "$ICONS/256x256/apps" "$ICONS/scalable/apps"
-install -m 644 -o "$USER_NAME" -g "$USER_GROUP" "$SRC/frontend/public/icon.png" "$ICONS/256x256/apps/coolpilot.png"
-install -m 644 -o "$USER_NAME" -g "$USER_GROUP" "$SRC/frontend/public/icon.svg" "$ICONS/scalable/apps/coolpilot.svg"
+install -m 644 -o "$USER_NAME" -g "$USER_GROUP" "$SRC/window/icons/coolpilot.png" "$ICONS/256x256/apps/coolpilot.png"
+install -m 644 -o "$USER_NAME" -g "$USER_GROUP" "$SRC/window/src/coolpilot.svg" "$ICONS/scalable/apps/coolpilot.svg"
 as_user gtk-update-icon-cache -q "$ICONS" 2>/dev/null || true
 if $HAVE_WINDOW; then
   cat > "$APPS/coolpilot.desktop" <<DESKTOP

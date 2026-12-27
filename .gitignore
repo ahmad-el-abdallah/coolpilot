@@ -1,11 +1,7 @@
-# dependencies / build output
-node_modules/
-# frontend/dist IS committed: a prebuilt UI so installing doesn't need Node
-.venv/
+# test caches
 __pycache__/
 *.pyc
 .pytest_cache/
-*.tsbuildinfo
 
 # editor / OS
 .vscode/
