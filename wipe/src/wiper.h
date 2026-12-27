@@ -8,6 +8,7 @@
 #include <sys/types.h>
 
 #include "scanner.h"
+#include "throttle.h"
 
 struct WipeOptions {
     // The user's answer to "also delete read-only items?".
@@ -80,5 +81,5 @@ private:
     WipeOptions m_options;
     std::atomic_bool m_stop{false};
     WipeProgress m_progress;
-    qint64 m_lastReport = 0;
+    Throttle m_throttle;
 };

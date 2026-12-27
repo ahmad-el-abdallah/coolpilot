@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -66,10 +65,6 @@ bool isEmptyFolder(int fd) {
     return empty;
 }
 
-qint64 now() {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
-
 // Nothing to sync to on filesystems that answer EINVAL.
 bool syncFolder(int fd) {
     return fsync(fd) == 0 || errno == EINVAL || errno == ENOTSUP || errno == EBADF;
@@ -110,11 +105,8 @@ Wiper::Wiper(WipeOptions options) : m_options(std::move(options)) {
 }
 
 void Wiper::report(bool always) {
-    const qint64 time = now();
-    if (!onProgress || (!always && time - m_lastReport < 100))
-        return;
-    m_lastReport = time;
-    onProgress(m_progress);
+    if (onProgress && m_throttle.due(always))
+        onProgress(m_progress);
 }
 
 QVector<ItemResult> Wiper::run(const QVector<ScanItem> &items) {

@@ -4,7 +4,6 @@
 #include <QSet>
 
 #include <cerrno>
-#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <dirent.h>
@@ -21,10 +20,6 @@ namespace {
 constexpr qint64 chunkSize = 4 << 20;
 // How much is written between a push to the drive and a look at what is left.
 constexpr qint64 checkEvery = 64 << 20;
-
-qint64 now() {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-}
 
 // What a normal user can write, or -1.
 qint64 available(const QByteArray &folder, qint64 *keptBySystem = nullptr) {
@@ -74,11 +69,8 @@ FreeSpaceWiper::FreeSpaceWiper(FreeSpaceOptions options) : m_options(std::move(o
 }
 
 void FreeSpaceWiper::report(bool always) {
-    const qint64 time = now();
-    if (!onProgress || (!always && time - m_lastReport < 100))
-        return;
-    m_lastReport = time;
-    onProgress(m_progress);
+    if (onProgress && m_throttle.due(always))
+        onProgress(m_progress);
 }
 
 FreeSpaceResult FreeSpaceWiper::run() {

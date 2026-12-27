@@ -29,6 +29,7 @@
 #include "driveinfo.h"
 #include "freespace.h"
 #include "inhibitor.h"
+#include "itemjson.h"
 #include "scanner.h"
 #include "trash.h"
 #include "wiper.h"
@@ -37,27 +38,6 @@ namespace {
 
 QString text(const QByteArray &bytes) {
     return QString::fromUtf8(bytes);
-}
-
-QString mediaId(Media media) {
-    switch (media) {
-    case Media::Hdd: return "hdd";
-    case Media::Ssd: return "ssd";
-    case Media::Flash: return "flash";
-    case Media::Memory: return "memory";
-    case Media::Unknown: break;
-    }
-    return "unknown";
-}
-
-QString typeId(Node::Type type) {
-    switch (type) {
-    case Node::Type::File: return "file";
-    case Node::Type::Folder: return "folder";
-    case Node::Type::Link: return "link";
-    case Node::Type::Special: break;
-    }
-    return "special";
 }
 
 QJsonObject driveJson(const DriveInfo &drive) {
@@ -89,19 +69,10 @@ QJsonObject itemJson(int id, const ScanItem &item) {
     for (const QByteArray &path : item.hiddenPaths)
         if (path != item.path)
             hidden << inside(item.path, path);
-    object["type"] = typeId(item.root.type);
-    object["bytes"] = item.bytes;
-    object["files"] = item.files;
-    object["folders"] = item.folders;
-    object["hidden"] = item.hidden;
+    addContents(object, item);
     object["hiddenPaths"] = hidden;
-    object["links"] = item.links;
-    object["readOnly"] = item.readOnly;
-    object["otherNames"] = item.namesElsewhere;
     // Whether those other names keep the contents, as on a drive that can't overwrite.
     object["otherNamesKeepContents"] = item.drive.kind == FsKind::Network || item.drive.kind == FsKind::Unknown;
-    object["openIn"] = QJsonArray::fromStringList(item.openIn);
-    object["keptCount"] = item.skipped;
     object["kept"] = kept;
     return object;
 }
@@ -151,6 +122,10 @@ bool btrfsMetadataLow(const QByteArray &source) {
     return false;
 }
 
+bool isLocalWritable(const DriveInfo &drive) {
+    return (drive.kind == FsKind::InPlace || drive.kind == FsKind::CopyOnWrite) && !drive.readOnly;
+}
+
 struct DriveEntry {
     QByteArray folder; // one on it that the user can write in
     DriveInfo drive;
@@ -166,8 +141,7 @@ QVector<DriveEntry> realDrives() {
     QVector<DriveEntry> entries;
     QSet<QByteArray> seen;
     for (const DriveInfo &drive : probe.all()) {
-        if ((drive.kind != FsKind::InPlace && drive.kind != FsKind::CopyOnWrite) || drive.readOnly
-            || !drive.source.startsWith("/dev/") || seen.contains(drive.source))
+        if (!isLocalWritable(drive) || !drive.source.startsWith("/dev/") || seen.contains(drive.source))
             continue;
         // Free space belongs to a filesystem, however many places it is mounted at, so
         // the first folder of it the user can write in does for all of them.
@@ -220,8 +194,7 @@ QByteArrayList trashTops() {
         return tops;
     }
     for (const DriveInfo &drive : DriveProbe().all())
-        if ((drive.kind == FsKind::InPlace || drive.kind == FsKind::CopyOnWrite) && !drive.readOnly
-            && drive.source.startsWith("/dev/") && !tops.contains(drive.mountPoint))
+        if (isLocalWritable(drive) && drive.source.startsWith("/dev/") && !tops.contains(drive.mountPoint))
             tops << drive.mountPoint;
     return tops;
 }
@@ -257,11 +230,7 @@ public:
             while (!terminated)
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
             // Whatever runs stops at the next safe place and cleans up first.
-            stop();
-            *m_cancel = true;
-            m_scans.waitForDone();
-            m_jobs.waitForDone();
-            m_finds.waitForDone();
+            finishUp();
             _exit(0);
         }).detach();
         std::string line;
@@ -277,11 +246,7 @@ public:
             handle(command);
         }
         // The page's side is gone: stop whatever runs, cleaning up first.
-        stop();
-        *m_cancel = true;
-        m_scans.waitForDone();
-        m_jobs.waitForDone();
-        m_finds.waitForDone();
+        finishUp();
         return 0;
     }
 
@@ -295,6 +260,14 @@ private:
         bool hasRecord = false;
         ScanItem record;
     };
+
+    void finishUp() {
+        stop();
+        *m_cancel = true;
+        m_scans.waitForDone();
+        m_jobs.waitForDone();
+        m_finds.waitForDone();
+    }
 
     void emitEvent(QJsonObject event) {
         const QByteArray line = QJsonDocument(event).toJson(QJsonDocument::Compact) + '\n';
@@ -622,7 +595,7 @@ private:
         QByteArrayList folders;
         const DriveProbe probe;
         for (const DriveInfo &drive : probe.all())
-            if ((drive.kind == FsKind::InPlace || drive.kind == FsKind::CopyOnWrite) && !drive.readOnly)
+            if (isLocalWritable(drive))
                 folders << drive.mountPoint;
         folders << QFile::encodeName(QDir::homePath());
         m_found = ::findLeftovers(folders);

@@ -6,30 +6,7 @@
 
 #include <cstdio>
 
-namespace {
-
-QString mediaId(Media media) {
-    switch (media) {
-    case Media::Hdd: return "hdd";
-    case Media::Ssd: return "ssd";
-    case Media::Flash: return "flash";
-    case Media::Memory: return "memory";
-    case Media::Unknown: break;
-    }
-    return "unknown";
-}
-
-QString typeId(Node::Type type) {
-    switch (type) {
-    case Node::Type::File: return "file";
-    case Node::Type::Folder: return "folder";
-    case Node::Type::Link: return "link";
-    case Node::Type::Special: break;
-    }
-    return "special";
-}
-
-} // namespace
+#include "itemjson.h"
 
 const char *usage() {
     return "Usage: coolpilot-wipe check <paths> [--json]\n"
@@ -63,16 +40,7 @@ QJsonObject toJson(const ScanItem &item) {
     QJsonArray skipped;
     for (const auto &[path, reason] : item.skippedPaths)
         skipped << QJsonObject{{"path", QString::fromUtf8(path)}, {"reason", Texts::reasonId(reason)}};
-    object["type"] = typeId(item.root.type);
-    object["bytes"] = item.bytes;
-    object["files"] = item.files;
-    object["folders"] = item.folders;
-    object["hidden"] = item.hidden;
-    object["links"] = item.links;
-    object["readOnly"] = item.readOnly;
-    object["otherNames"] = item.namesElsewhere;
-    object["openIn"] = QJsonArray::fromStringList(item.openIn);
-    object["keptCount"] = item.skipped;
+    addContents(object, item);
     object["kept"] = skipped;
     return object;
 }

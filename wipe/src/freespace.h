@@ -8,6 +8,7 @@
 #include <functional>
 #include <sys/types.h>
 
+#include "throttle.h"
 #include "wiper.h"
 
 // How much stays free on the drive the desktop runs from, so a full drive
@@ -66,7 +67,7 @@ private:
     FreeSpaceOptions m_options;
     std::atomic_bool m_stop{false};
     WipeProgress m_progress;
-    qint64 m_lastReport = 0;
+    Throttle m_throttle;
 };
 
 struct Leftover {
