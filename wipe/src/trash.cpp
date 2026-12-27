@@ -2,7 +2,6 @@
 
 #include <QDateTime>
 #include <QSet>
-#include <QTimeZone>
 #include <QUrl>
 
 #include <algorithm>
@@ -97,7 +96,7 @@ void readRecycle(const QByteArray &data, TrashItem &item) {
     item.origin = path.replace('\\', '/');
     const quint64 stamp = number(16, 8); // 100 ns since 1601
     if (stamp)
-        item.deleted = QDateTime::fromSecsSinceEpoch(qint64(stamp / 10000000ULL) - 11644473600LL, QTimeZone::UTC).toString(Qt::ISODate);
+        item.deleted = QDateTime::fromSecsSinceEpoch(qint64(stamp / 10000000ULL) - 11644473600LL).toUTC().toString(Qt::ISODate);
 }
 
 void list(const Place &place, TrashListing &out, int limit) {

@@ -341,7 +341,7 @@ HYPR_STATE = os.path.join(LOGS, "hypr-state.json")
 # A Hyprland that keeps what it was told: hyprctl reads its state from a file and `reload` re-reads monitors.lua like the real one (with its quirks:
 # mirrorOf is the other monitor's *number*, a mirror that can't work stays a plain monitor, a config error shows once the block is there).
 _HYPRCTL = '''#!{python} -I
-import json, re, sys
+import json, os, re, sys
 STATE, HOME = {state!r}, {home!r}
 with open({log!r}, "a") as f:
     f.write(" ".join(sys.argv[1:]) + "\\n")
@@ -394,8 +394,9 @@ elif args == ["reload"]:
         m.update(width=w, height=h, refreshRate=rate, x=int(x), y=int(y), scale=float(rule["scale"]), transform=int(rule["transform"]))
         if "mirror" in rule and st["mirroring"]:
             m["mirrorOf"] = str(next(o["id"] for o in st["monitors"] if o["name"] == rule["mirror"]))
-    with open(STATE, "w") as f:
+    with open(STATE + ".part", "w") as f:   # replaced whole, so a test reading it never sees it half written
         json.dump(st, f)
+    os.replace(STATE + ".part", STATE)
 else:
     sys.exit(1)
 '''

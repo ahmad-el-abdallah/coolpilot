@@ -55,8 +55,12 @@ for f in $needed; do test -x "/opt/coolpilot/libexec/$f" || { echo "missing $f";
 grep -q '^Exec=/usr/local/bin/coolpilot open' /home/tester/.local/share/applications/coolpilot.desktop
 if runuser -u tester -- coolpilot; then echo "a window can't open without a desktop"; exit 1; fi
 # the window starts and draws without a display, through the same plugins the installed system has (no QML module may be missing)
-runuser -u tester -- env QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 timeout 10 /opt/coolpilot/libexec/coolpilot-window --socket /run/coolpilot/socket >/tmp/window.log 2>&1 || [[ $? -eq 124 ]]   # 124: still running after 10 s, as it should
+rc=0
+runuser -u tester -- env QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 timeout 10 /opt/coolpilot/libexec/coolpilot-window --socket /run/coolpilot/socket >/tmp/window.log 2>&1 || rc=$?
 cat /tmp/window.log
+echo "window exit status: $rc"
+# still running after 10 s (124, or 143 when it ends on the signal) is what a working window does; anything else is a crash
+case $rc in 0|124|143) ;; *) echo "the window ended by itself (status $rc)"; exit 1 ;; esac
 if grep -qi 'module .* is not installed\|qml.*error\|is not a type\|plugin cannot be loaded' /tmp/window.log; then echo "the window printed QML errors"; exit 1; fi
 
 step "coolpilot command"
