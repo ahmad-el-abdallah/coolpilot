@@ -1,0 +1,7 @@
+# The Python here is only the test harness: look for mistakes, not for style.
+[lint]
+select = ["F", "E7", "E9"]
+ignore = ["E731", "E741"]  # a short lambda, a variable called l
+
+[lint.per-file-ignores]
+"tests/contract/test_docker_logs_exec.py" = ["F601"]  # its keys are different surrogates, which ruff reads as the same one
