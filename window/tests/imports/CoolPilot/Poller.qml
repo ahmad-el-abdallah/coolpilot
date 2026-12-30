@@ -9,6 +9,7 @@ QtObject {
     property var data
     property string error
     function refresh() { client.call(poller, "GET", path, null, (r, error) => { poller.error = error; if (error === "") poller.data = r }) }
+    function put(answer) { poller.error = ""; poller.data = answer }
     onActiveChanged: if (active) refresh()
     Component.onCompleted: if (active) refresh()
 }

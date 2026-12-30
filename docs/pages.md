@@ -73,8 +73,10 @@ All pages accessible via sidebar navigation or `Ctrl+K` search.
 - **Touchpad speed** (-1.0 to 1.0) — Hyprland/Sway/GNOME/KDE/X11
 - **Mouse speed** (-1.0 to 1.0) — same backends
 - **Keyboard RGB**: mode (static/breathing/color_cycle/strobe), color, speed
-- **Download Hyprland input.lua** — export current config
-- **Upload Hyprland input.lua** — apply with backup/rollback
+- **Hyprland input.lua**: shows `~/.config/hypr/input.lua` in an editor. **Apply changes** replaces the file with what the editor holds,
+  **Apply a file…** with another file. Both ask first, back up the old one (`input.lua.bak.<time>`) and run `hyprctl reload`, so no restart
+  is needed. If Hyprland then reports a new error, the old file is put back and the reason stays under the editor, with the text still
+  there to correct. **Download** and **Copy** share the file as it is saved. A file changed elsewhere never replaces what is being typed
 
 ---
 

@@ -46,7 +46,7 @@ function extras() {
     items.push(go("pointer-touchpad", "Touchpad speed", "Input & Keyboard", "touchpad pointer sensitivity slow fast", "input", "pointer-touchpad"))
     items.push(go("pointer-mouse", "Mouse speed", "Input & Keyboard", "mouse pointer sensitivity slow fast", "input", "pointer-mouse"))
     items.push(go("keyboard-rgb", "Keyboard lighting color & effect", "Input & Keyboard", "rgb color effect static breathing strobe aura", "input", "keyboard-rgb"))
-    items.push(go("hypr-input-lua", "Download Hyprland input.lua", "Input & Keyboard", "hyprland lua export share omarchy config download", "input", "hypr-input-lua"))
+    items.push(go("hypr-input-lua", "Edit, apply or download Hyprland input.lua", "Input & Keyboard", "hyprland lua edit apply replace export share omarchy config download", "input", "hypr-input-lua"))
     items.push(go("display-canvas", "Arrange displays", "Displays", "monitor screen resolution refresh rate scale orientation drag position mirror duplicate extend second main primary project", "displays", "display-canvas"))
     items.push(go("workspace-grid", "Switch or move windows between workspaces", "Workspaces", "workspace window move switch desktop", "workspaces", "workspace-grid"))
     items.push(go("nightlight-page", "Night Light (blue light filter)", "Night Light", "blue light filter hyprsunset warm temperature schedule night", "nightlight"))

@@ -23,6 +23,7 @@ ScrollPage {
         client.call(page, "POST", "/pointer/" + kind, { value: value }, (r, error) => {
             if (error !== "") { window.toast(error, "bad"); pointerState.refresh(); done(false); return }
             pointerState.put(r)
+            inputLua.refresh()   // on Hyprland the speed is written into input.lua
             done(true)
         })
     }
@@ -40,21 +41,43 @@ ScrollPage {
         if (r.error) window.toast(r.error, "bad"); else window.toast("Saved to " + r.path, "good")
     }
     property string fileError: ""
-    property string fileText: ""
+    property string toApply: ""       // what the question "Replace your current input.lua?" is about
+    property string luaShown: ""      // the file as the editor got it
+    property string luaSource: ""     // the same as the service sent it: the editor turns CRLF into LF
+    property string luaError: ""      // why the last one wasn't applied
+    property bool luaSending: false
+    readonly property bool luaEdited: luaEdit.text !== luaShown
+
+    // The file as it is now goes into the editor, but never over what is being typed
+    function showLua(force) {
+        const text = lua.content || ""
+        if (!force && (luaEdited || text === luaSource)) return
+        luaSource = text
+        luaEdit.text = text
+        luaShown = luaEdit.text
+    }
+    function askApply(text) { toApply = text; sure.open() }
+    Connections { target: inputLua; function onDataChanged() { page.showLua(false) } }
+    Component.onCompleted: showLua(false)
+
     function readFile() {
         const r = files.read(pathField.text)
         fileError = r.error || ""
         if (r.error) return
-        fileText = r.text
         applySheet.close()
-        sure.open()
+        askApply(r.text)
     }
-    function applyFile() {
+    function applyLua() {
         sure.close()
-        client.call(page, "POST", "/pointer/input-lua", { content: fileText }, (r, error) => {
-            if (error !== "") { window.toast(error, "bad"); inputLua.refresh(); return }
+        luaError = ""
+        luaSending = true
+        client.call(page, "POST", "/pointer/input-lua", { content: toApply }, (r, error) => {
+            luaSending = false
+            if (error !== "") { luaError = error; window.toast("input.lua wasn't applied", "bad"); inputLua.refresh(); return }
             inputLua.put(r)
-            window.toast(r.backup ? "Applied — the previous file is backed up to " + r.backup : "Applied", "good")
+            showLua(true)
+            pointerState.refresh()
+            window.toast(r.backup ? "Applied. The previous file is backed up to " + r.backup : "Applied", "good")
         })
     }
 
@@ -90,12 +113,13 @@ ScrollPage {
         id: sure
         title: "Replace your current input.lua?"
         sheetWidth: 480
-        Paragraph { text: "Your current one is backed up automatically."; color: theme.dim; Layout.fillWidth: true }
+        Paragraph { text: "Your current one is backed up, the new one is saved as " + (page.lua.path || "input.lua") + " and Hyprland reloads it at once. If Hyprland finds a mistake in it, your current one is put back."; color: theme.dim; Layout.fillWidth: true }
+        Paragraph { visible: page.luaEdited && (page.lua.content || "") !== page.luaSource; text: "The file has changed since you started editing here. Those changes will be replaced too."; color: theme.warning; Layout.fillWidth: true }
         RowLayout {
             Layout.fillWidth: true
             Item { Layout.fillWidth: true }
             AppButton { text: "Cancel"; onClicked: sure.close() }
-            AppButton { text: "Replace"; primary: true; onClicked: page.applyFile() }
+            AppButton { objectName: "lua-replace"; text: "Replace"; primary: true; onClicked: page.applyLua() }
         }
     }
 
@@ -139,41 +163,45 @@ ScrollPage {
             visible: !!page.pointer && page.pointer.desktop === "hyprland"
             objectName: "hypr-input-lua"
             title: "Hyprland input.lua"
-            subtitle: "Export yours to share with other Omarchy users, or apply one someone shared with you."
+            subtitle: "Change it here, or apply a file. No restart needed."
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                AppButton { text: "Apply a file…"; onClicked: applySheet.open() }
+                AppButton { text: "Apply a file…"; enabled: !page.luaSending; onClicked: applySheet.open() }
                 AppButton { visible: page.lua.available === true; text: "Download"; onClicked: page.download() }
                 AppButton { visible: page.lua.available === true; text: "Copy"; onClicked: { files.copy(page.lua.content || ""); window.toast("Copied", "good") } }
                 Item { Layout.fillWidth: true }
+                AppButton { objectName: "lua-discard"; visible: page.luaEdited; enabled: !page.luaSending; text: "Discard changes"; onClicked: { page.luaError = ""; page.showLua(true) } }
+                AppButton { objectName: "lua-apply"; visible: page.lua.available === true; primary: true; enabled: page.luaEdited && !page.luaSending; text: "Apply changes"; onClicked: page.askApply(luaEdit.text) }
             }
             Rectangle {
                 visible: page.lua.available === true
                 Layout.fillWidth: true
-                implicitHeight: Math.min(luaText.contentHeight + 24, 320)
+                implicitHeight: Math.min(luaEdit.contentHeight + 24, 420)
                 radius: 8 * theme.round
                 color: theme.background
-                border.color: theme.line
+                border.color: luaEdit.activeFocus ? theme.accent : theme.line
                 Flickable {
-                    id: luaView
-                    anchors { fill: parent; margins: 12 }
-                    contentWidth: width
-                    contentHeight: luaText.contentHeight
+                    anchors { fill: parent; margins: 2 }
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: Scroller {}
-                    Text {
-                        id: luaText
-                        width: luaView.width
-                        text: page.lua.content || ""
-                        textFormat: Text.PlainText
-                        wrapMode: Text.WrapAnywhere
+                    TextArea.flickable: TextArea {
+                        id: luaEdit
+                        objectName: "lua-edit"
+                        padding: 10
+                        textFormat: TextEdit.PlainText
+                        wrapMode: TextEdit.WrapAnywhere
+                        selectByMouse: true
+                        readOnly: page.luaSending
                         color: theme.body
                         font.family: monoFont; font.pixelSize: 12
+                        background: null
+                        Accessible.name: "input.lua"
                     }
                 }
             }
+            Paragraph { visible: page.luaError !== ""; text: page.luaError; color: theme.bad; Layout.fillWidth: true }
             Words { visible: page.lua.available !== true; text: "No input.lua yet."; color: theme.dim }
         }
 
