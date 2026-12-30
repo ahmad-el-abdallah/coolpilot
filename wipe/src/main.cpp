@@ -1,4 +1,4 @@
-// coolpilot-wipe: the helper behind CoolPilot's "Wipe files" page. It scans
+// coolpilot-wipe: the helper behind CoolPilot's "Wipe & recover" page. It scans
 // files, wipes them, and says how sure it is that they are gone. It runs as
 // the desktop user, never as root.
 

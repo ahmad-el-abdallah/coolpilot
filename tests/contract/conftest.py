@@ -80,7 +80,7 @@ def service_command():
 
 
 def tools_command(path):
-    """The window's own routes (Vibe, Omo Agent, Wipe files) are not the service's: a test file that sets USES_TOOLS = True talks to coolpilot-tools instead."""
+    """The window's own routes (Vibe, Omo Agent, Wipe & recover) are not the service's: a test file that sets USES_TOOLS = True talks to coolpilot-tools instead."""
     cmd = os.environ.get("COOLPILOT_CONTRACT_TOOLS_CMD") or os.path.join(ROOT, "window", "build", "coolpilot-tools")
     return shlex.split(cmd) + ["--socket", path]
 

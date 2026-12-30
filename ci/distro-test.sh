@@ -49,7 +49,7 @@ if (exec 3<>/dev/tcp/127.0.0.1/8787) 2>/dev/null; then echo "something still ans
 
 step "the programs are in one folder, and no Python is left"
 # the wipe helper is optional: Alpine 3.20's musl headers lack STATX_MNT_ID, so it does not build there
-needed="coolpilotd coolpilot-cli coolpilot-bar coolpilot-window"; [[ -e /etc/alpine-release ]] || needed="$needed coolpilot-wipe"
+needed="coolpilotd coolpilot-cli coolpilot-bar coolpilot-window"; [[ -e /etc/alpine-release ]] || needed="$needed coolpilot-wipe coolpilot-recover"
 for f in $needed; do test -x "/opt/coolpilot/libexec/$f" || { echo "missing $f"; exit 1; }; done
 [[ ! -e /opt/coolpilot/venv && ! -e /opt/coolpilot/backend && ! -e /opt/coolpilot/frontend ]]
 grep -q '^Exec=/usr/local/bin/coolpilot open' /home/tester/.local/share/applications/coolpilot.desktop

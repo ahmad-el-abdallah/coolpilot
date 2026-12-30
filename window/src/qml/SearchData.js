@@ -17,8 +17,9 @@ var PAGE_KEYWORDS = {
     processes: "memory ram process top htop clean drop caches",
     docker: "container docker compose start stop restart logs resources cpu memory",
     vibe: "vibe code projects development github git repositories repos clone folder icon install setup gh",
+    vms: "virtual machine vm virtualbox vbox kali linux windows 10 11 iso install aborted crash snapshot memory resize screen window size",
     "omega-agent": "omega agent llm ai model qwen cuda setup install local chat gguf",
-    wipe: "wipe shred secure delete erase overwrite files folders free space privacy recover recovery ssd drive",
+    wipe: "wipe shred secure delete erase overwrite files folders free space privacy recover recovery undelete restore lost deleted photos ssd drive usb hdd",
     profiles: "save preset boot startup backup restore export import file reinstall",
     alerts: "alerts notifications notify desktop popup warning hot temperature battery",
     system: "serial bios warranty info model"
@@ -59,12 +60,16 @@ function extras() {
     items.push(act("a-clean-ram", "Clean RAM (drop caches)", "memory ram clean drop caches free", "POST", "/processes/clean", {}, "RAM caches dropped"))
     items.push(go("docker-page", "Docker containers", "Docker", "container docker compose start stop restart logs resources cpu memory", "docker"))
     items.push(go("docker-stats", "Docker resource usage", "Docker", "docker stats cpu memory network disk", "docker"))
+    items.push(go("vm-kali", "Set up Kali Linux in a virtual machine", "Virtual machines", "virtualbox vm kali linux install create new iso", "vms", "vm-create"))
+    items.push(go("vm-windows", "Set up Windows in a virtual machine", "Virtual machines", "virtualbox vm windows 10 11 install create new iso", "vms", "vm-create"))
+    items.push(go("vm-size", "Change a virtual machine's screen size or settings", "Virtual machines", "virtualbox vm window resize resolution memory processors ram cpu snapshot start stop", "vms"))
     items.push(go("vibe-setup", "Set up or repair Vibe", "Set up Vibe", "vibe code projects development github git repositories clone install update folder icon", "vibe"))
     items.push(act("vibe-open", "Open Vibe", "vibe code projects github repositories", "POST", "/vibe/open", {}, "Opening Vibe"))
     items.push(go("omega-agent-setup", "Set up Omo Agent (local AI)", "Omo Agent", "omega agent llm ai model qwen cuda install setup repair reinstall distro", "omega-agent"))
     items.push(go("omega-agent-open", "Open Omo Agent", "Omo Agent", "omega agent llm ai chat qwen", "omega-agent"))
-    items.push(go("wipe-files", "Wipe files securely", "Wipe files", "wipe shred secure delete erase overwrite files folders privacy", "wipe"))
-    items.push(go("wipe-space", "Wipe free space of a drive", "Wipe files", "wipe free space deleted files recover overwrite drive ssd hdd usb", "wipe"))
+    items.push(go("wipe-files", "Wipe files securely", "Wipe & recover", "wipe shred secure delete erase overwrite files folders privacy", "wipe", "wipe"))
+    items.push(go("wipe-space", "Wipe free space of a drive", "Wipe & recover", "wipe free space deleted files overwrite drive ssd hdd usb", "wipe", "wipe"))
+    items.push(go("recover-files", "Recover deleted files", "Wipe & recover", "recover recovery undelete restore bring back lost deleted files photos folders old hard disk drive usb stick formatted", "wipe", "recover"))
     return items
 }
 

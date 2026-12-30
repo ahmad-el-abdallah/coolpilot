@@ -5,7 +5,7 @@
 #   ./install.sh --check           only check this system (no changes, no root needed)
 #   sudo ./install.sh --no-window  service, `coolpilot` command and status bar only (no Qt Quick window)
 #
-# Builds the C++ programs (service, window, command, status bar, wipe helper) from this folder with CMake and Qt 6,
+# Builds the C++ programs (service, window, command, status bar, wipe and recovery helpers) from this folder with CMake and Qt 6,
 # and installs them to /opt/coolpilot/libexec. Nothing is touched until every program has built, so a failed build
 # leaves the old install running.
 #
@@ -60,18 +60,24 @@ fi
 # (Qt Quick, Qt Svg, and the Wayland plugin; Debian and Ubuntu ship Qt's QML modules as separate packages).
 case "$DISTRO" in
   arch)   BUILD_PKGS=(cmake gcc make qt6-base)
-          WINDOW_PKGS=(qt6-declarative qt6-svg qt6-wayland) ;;
+          WINDOW_PKGS=(qt6-declarative qt6-svg qt6-wayland)
+          RECOVER_PKGS=(sleuthkit fuse3 zlib pkgconf testdisk ddrescue) ;;
   debian) BUILD_PKGS=(cmake g++ make qt6-base-dev)
           WINDOW_PKGS=(qt6-declarative-dev qt6-svg-dev qt6-wayland qml6-module-qtqml qml6-module-qtqml-workerscript
                        qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts
-                       qml6-module-qtquick-shapes qml6-module-qtquick-templates qml6-module-qtquick-window) ;;
+                       qml6-module-qtquick-shapes qml6-module-qtquick-templates qml6-module-qtquick-window)
+          RECOVER_PKGS=(libtsk-dev libfuse3-dev fuse3 zlib1g-dev pkg-config testdisk gddrescue) ;;
   fedora) BUILD_PKGS=(cmake gcc-c++ make qt6-qtbase-devel)
-          WINDOW_PKGS=(qt6-qtdeclarative-devel qt6-qtsvg-devel qt6-qtwayland) ;;
+          WINDOW_PKGS=(qt6-qtdeclarative-devel qt6-qtsvg-devel qt6-qtwayland)
+          RECOVER_PKGS=(sleuthkit-devel fuse3-devel fuse3 zlib-devel pkgconf-pkg-config testdisk ddrescue) ;;
   suse)   BUILD_PKGS=(cmake gcc-c++ make qt6-base-devel)
-          WINDOW_PKGS=(qt6-declarative-devel qt6-svg-devel qt6-wayland) ;;
+          WINDOW_PKGS=(qt6-declarative-devel qt6-svg-devel qt6-wayland)
+          # not zlib-devel by name: Qt's packages bring zlib-ng's, and the two conflict
+          RECOVER_PKGS=(sleuthkit-devel fuse3-devel fuse3 'pkgconfig(zlib)' pkgconf-pkg-config photorec gnu_ddrescue) ;;
   alpine) BUILD_PKGS=(cmake g++ make qt6-qtbase-dev)
-          WINDOW_PKGS=(qt6-qtdeclarative-dev qt6-qtsvg-dev qt6-qtwayland) ;;
-  *)      BUILD_PKGS=(); WINDOW_PKGS=() ;;   # Gentoo and the rest: only a hint
+          WINDOW_PKGS=(qt6-qtdeclarative-dev qt6-qtsvg-dev qt6-qtwayland)
+          RECOVER_PKGS=(sleuthkit-dev fuse3-dev fuse3 zlib-dev pkgconf testdisk ddrescue) ;;
+  *)      BUILD_PKGS=(); WINDOW_PKGS=(); RECOVER_PKGS=() ;;   # Gentoo and the rest: only a hint
 esac
 $WANT_WINDOW || WINDOW_PKGS=()
 hint() {  # the distro's command that installs them
@@ -111,6 +117,23 @@ build_deps_ok() {
     have_cmake_pkg Qt6Quick && have_cmake_pkg Qt6QuickControls2 && have_cmake_pkg Qt6Svg || return 1
   fi
 }
+# What recovering deleted files needs: The Sleuth Kit's library, libfuse 3 and zlib to build, PhotoRec and ddrescue to run
+recover_deps_ok() {
+  $WANT_WINDOW || return 0
+  command -v pkg-config >/dev/null && pkg-config --exists fuse3 zlib && [[ -e /usr/include/tsk/libtsk.h ]] || return 1
+  PATH=$PATH:/usr/sbin:/sbin command -v photorec >/dev/null && command -v ddrescue >/dev/null
+}
+install_packages() {
+  case "$DISTRO" in
+    arch)   pacman -S --needed --noconfirm "$@" ;;
+    debian) export DEBIAN_FRONTEND=noninteractive
+            apt-get install -y "$@" || { apt-get update && apt-get install -y "$@"; } ;;
+    fedora) dnf install -y "$@" ;;
+    suse)   zypper -n install "$@" ;;
+    alpine) apk add "$@" ;;
+    *)      return 1 ;;
+  esac
+}
 
 echo "==> Checking this system (${PRETTY_NAME:-unknown distro}, user $USER_NAME)"
 FATAL=0
@@ -144,6 +167,9 @@ if grep -qx asus_custom_fan_curve /sys/class/hwmon/hwmon*/name 2>/dev/null; then
 if [[ ! -d /sys/devices/platform/asus-nb-wmi ]]; then warn "asus-nb-wmi not loaded — is this an ASUS laptop?"; fi
 
 # ------------------------------------------------------------------ optional
+if recover_deps_ok; then $WANT_WINDOW && ok "recovering deleted files (The Sleuth Kit, FUSE, PhotoRec, ddrescue)"
+elif ((${#RECOVER_PKGS[@]})); then warn "for recovering deleted files the installer adds: ${RECOVER_PKGS[*]}"
+else warn "recovering deleted files needs The Sleuth Kit, FUSE 3, zlib, PhotoRec (testdisk) and GNU ddrescue"; fi
 command -v powerprofilesctl >/dev/null && ok "powerprofilesctl" || warn "powerprofilesctl not found — performance mode is written directly"
 
 # ------------------------------------------------------------------ Docker
@@ -184,20 +210,20 @@ as_user() { runuser -u "$USER_NAME" -- "$@"; }
 if ! build_deps_ok; then
   echo "==> Installing build tools and Qt 6 (${BUILD_PKGS[*]} ${WINDOW_PKGS[*]})"
   PKG_LOG=$(mktemp)
-  case "$DISTRO" in
-    arch)   pacman -S --needed --noconfirm "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}" ;;
-    debian) export DEBIAN_FRONTEND=noninteractive
-            apt-get install -y "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}" || { apt-get update && apt-get install -y "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}"; } ;;
-    fedora) dnf install -y "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}" ;;
-    suse)   zypper -n install "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}" ;;
-    alpine) apk add "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}" ;;
-  esac >"$PKG_LOG" 2>&1 || true
+  install_packages "${BUILD_PKGS[@]}" "${WINDOW_PKGS[@]}" >"$PKG_LOG" 2>&1 || true
   if build_deps_ok; then ok "installed"; rm -f "$PKG_LOG"
   else red "that didn't work. Install them yourself:  $(hint)   (log: $PKG_LOG)"; exit 1; fi
 fi
 QT=$(qt_version || true)
 if [[ -n $QT ]] && [[ $(printf '%s\n6.4\n' "$QT" | sort -V | head -1) != 6.4 ]]; then
   red "Qt $QT is too old: CoolPilot needs Qt 6.4 or newer"; exit 1
+fi
+
+if ! recover_deps_ok && ((${#RECOVER_PKGS[@]})); then
+  echo "==> Installing what recovering deleted files needs (${RECOVER_PKGS[*]})"
+  PKG_LOG=$(mktemp)
+  if install_packages "${RECOVER_PKGS[@]}" >"$PKG_LOG" 2>&1 && recover_deps_ok; then ok "installed"; rm -f "$PKG_LOG"
+  else warn "that didn't work, so recovering deleted files may stay off (log: $PKG_LOG)"; fi
 fi
 
 # ------------------------------------------------------------------ build everything first
@@ -215,7 +241,7 @@ build() {  # build <folder> <target> <output file> <required|optional>
     exit 1
   else
     tail -n 5 "$b/log" || true
-    warn "could not build $out; it stays off (the Wipe files page then says so)"
+    warn "could not build $out; it stays off (the Wipe & recover page then says so)"
     return 1
   fi
 }
@@ -226,6 +252,8 @@ HAVE_WINDOW=false
 if $WANT_WINDOW; then build window coolpilot-window coolpilot-window required && HAVE_WINDOW=true; fi
 HAVE_WIPE=false
 build wipe coolpilot-wipe coolpilot-wipe optional && HAVE_WIPE=true || true
+HAVE_RECOVER=false
+if $WANT_WINDOW; then build recover coolpilot-recover coolpilot-recover optional && HAVE_RECOVER=true || true; fi
 
 # ------------------------------------------------------------------ stop the old service (with its own scripts), migrate old names
 # Two services must never write to the hardware: the old one stops before anything is replaced.
@@ -259,6 +287,7 @@ install -m 755 "$BUILD_ROOT/cli/coolpilot-cli" "$BIN/coolpilot-cli"
 install -m 755 "$BUILD_ROOT/bar/coolpilot-bar" "$BIN/coolpilot-bar"
 $HAVE_WINDOW && install -m 755 "$BUILD_ROOT/window/coolpilot-window" "$BIN/coolpilot-window"
 $HAVE_WIPE && install -m 755 "$BUILD_ROOT/wipe/coolpilot-wipe" "$BIN/coolpilot-wipe"
+$HAVE_RECOVER && install -m 755 "$BUILD_ROOT/recover/coolpilot-recover" "$BIN/coolpilot-recover"
 command -v restorecon >/dev/null && restorecon -R "$DEST" 2>/dev/null || true   # SELinux (Fedora)
 
 echo "==> coolpilot command (/usr/local/bin/coolpilot)"

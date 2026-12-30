@@ -1,0 +1,73 @@
+#!/bin/bash
+# The proof that deleted files come back: a small virtual machine writes files on real filesystems and deletes them, then
+# coolpilot-recover (as this user, on the disk images) looks for them, restores them, and every byte is compared.
+#
+# It needs no root and touches no real drive. Needs what ci/small-vm.sh needs, the mkfs tools, ffmpeg, and PhotoRec
+# (testdisk), which may also be named with PATH.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+
+if [[ "${1:-}" != "--inside" ]]; then
+  helper="$here/../build/coolpilot-recover"
+  [[ -x "$helper" ]] || { echo "Build recover/ first" >&2; exit 1; }
+  work="$(mktemp -d)"
+  [[ -n "${KEEP:-}" ]] || trap 'rm -rf "$work"' EXIT
+  mkdir -p "$work/app/files"
+  cp "$here/disk-proof" "$work/app/"
+  python3 "$here/check_images.py" make "$work/app/files"
+  images=()
+  for name in ext4 ntfs exfat fat32 formatted parts; do
+    truncate -s 512M "$work/$name.img"
+    images+=("$work/$name.img")
+  done
+  "$here/../../ci/small-vm.sh" "$work/app" disk-proof "${images[@]}"
+  python3 "$here/check_images.py" check "$work" "$helper"
+  exit
+fi
+
+# Inside the virtual machine from here on.
+export PATH=/usr/bin LC_ALL=C.UTF-8
+[[ $$ -ne 1 && "$(cat /sys/block/sda/device/model)" == QEMU* ]] || { echo "Not in the virtual machine" >&2; exit 1; }
+wrong=0
+
+use() { # disk, type, mount options, mkfs...
+  local disk=$1 type=$2 options=$3 at=/proof/disk
+  shift 3
+  modprobe "$type" 2>/dev/null || true
+  "$@" "$disk" >/tmp/mkfs 2>&1 || { cat /tmp/mkfs; wrong=1; return; }
+  mkdir -p $at
+  mount -i -t "$type" -o "$options" "$disk" $at
+  mkdir -p $at/Holiday/2019 $at/work $at/kept
+  cp /app/files/kept* $at/kept/
+  cp /app/files/photo* $at/Holiday/2019/
+  cp /app/files/work* $at/work/
+  # Two files written in turns, so both lie in pieces.
+  local n f
+  for n in $(seq 0 45); do
+    for f in work/pieces.zip kept/pieces.zip; do
+      dd if=/app/files/pieces.zip of="$at/$f" bs=65536 skip="$n" seek="$n" count=1 conv=notrunc,fsync status=none
+    done
+  done
+  # Reach the disk before anything is deleted, as files on a real drive have.
+  umount $at
+  mount -i -t "$type" -o "$options" "$disk" $at
+  rm -r $at/Holiday
+  rm $at/work/*
+  umount $at
+  echo "written and deleted: $type on $disk"
+}
+
+windows=uid=1000,gid=1000
+use /dev/sda ext4 rw mkfs.ext4 -F
+use /dev/sdb ntfs3 $windows mkfs.ntfs -Q -F
+use /dev/sdc exfat $windows mkfs.exfat
+use /dev/sdd vfat $windows mkfs.vfat -F 32
+use /dev/sde ntfs3 $windows mkfs.ntfs -Q -F
+mkfs.ntfs -Q -F /dev/sde >/dev/null 2>&1 # and then formatted over
+printf 'label: gpt\nsize=200M\nsize=+\n' | sfdisk -q /dev/sdf
+udevadm settle 2>/dev/null || sleep 1
+use /dev/sdf1 exfat $windows mkfs.exfat
+use /dev/sdf2 vfat $windows mkfs.vfat -F 32
+sync
+[[ $wrong -eq 0 ]] && echo "ALL AS EXPECTED" || echo "SOMETHING IS WRONG"

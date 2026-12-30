@@ -2,7 +2,7 @@
 
 ## Code Style
 
-### C++ (service, window, command, bar, wipe)
+### C++ (service, window, command, bar, wipe, recover)
 - **Format**: `clang-format -i $(git ls-files '*.cpp' '*.h')` (`.clang-format`: LLVM, 4 spaces, 120 columns; made with clang-format 23).
   QML and JS are formatted by hand. `git config blame.ignoreRevsFile .git-blame-ignore-revs` hides the formatting commit from `git blame`
 - **Names**: `PascalCase` types, `camelCase` functions and variables, `m_` in front of private members, `CAPITALS` for constants, one
@@ -32,7 +32,7 @@
   of temporary folders (a sysfs tree, fake programs on the service's whole `PATH`, a fake Hyprland, Sway, KDE, X11, GNOME and Docker
   Engine). Safe anywhere, no root, no hardware. The tests see only the socket, the files it writes and the fake machine. Python is used
   here only as the test harness; nothing of the product is Python
-- **ctest** in `service/` (alert rules, display arithmetic, GNOME text reader) and `wipe/` (the engine, trash, free space)
+- **ctest** in `service/` (alert rules, display arithmetic, GNOME text reader) `wipe/` (the engine, trash, free space) and `recover/` (small images, a stand-in for UDisks2)
 - **Window**: `window/tests/smoke.py` (offscreen, against a fake service on a socket; any QML warning fails), `window/tests/e2e.py`
   (every page against the real service on the fake machine), `window/tests/run-qml.sh` (QtQuickTest: sliders, fan curve, display drag)
 - **Bar**: `bar/tests/compare.py` checks the words against `bar/tests/golden.json` and against the real service

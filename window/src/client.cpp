@@ -77,8 +77,8 @@ void Client::sendSocket(const QByteArray &method, const QString &path, const QBy
 
 void Client::send(const QByteArray &method, const QString &path, const QByteArray &body, QObject *context,
                   const Done &done, int timeoutMs) {
-    // Vibe, Omo Agent and Wipe files act as the user, so the window does them itself (src/tools/); the service doesn't
-    // serve them
+    // Vibe, Omo Agent, Wipe & recover and Virtual machines act as the user, so the window does them itself
+    // (src/tools/); the service doesn't serve them
     {
         QPointer<QObject> alive(context);
         const QJsonDocument parsed = QJsonDocument::fromJson(body);
@@ -112,5 +112,7 @@ void Client::call(QObject *owner, const QString &method, const QString &path, co
 }
 
 bool Client::wipeRunning() const { return usertools::wipe::busy(); }
+bool Client::vmRunning() const { return usertools::vms::busy(); }
+bool Client::recoverRunning() const { return usertools::recover::busy(); }
 
 void Client::openInBrowser(const QString &url) { QProcess::startDetached(QStringLiteral("xdg-open"), {url}); }

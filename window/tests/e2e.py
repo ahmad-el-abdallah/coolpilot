@@ -19,7 +19,7 @@ import faketree  # noqa: E402  (builds the fake machine in temporary folders)
 import smoke  # noqa: E402
 
 PAGES = ["dashboard", "power", "battery", "gpu", "fans", "stability", "displays", "workspaces", "nightlight", "input", "alerts", "system",
-         "profiles", "processes", "docker", "wipe", "vibe", "omega-agent"]
+         "profiles", "processes", "docker", "wipe", "vibe", "omega-agent", "vms"]
 
 
 def main(window, service):

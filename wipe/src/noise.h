@@ -1,26 +1,16 @@
 #pragma once
 
+#include "wipetag.h"
+
 #include <QRandomGenerator>
 
 #include <cstring>
 #include <memory>
 
-// What CoolPilot's wipes stamp at the start of every 4 KiB of the file offset they write, so a
-// scan of a deleted file can tell "overwritten by CoolPilot" from contents that are still there:
-// random data alone looks like any other file. 16 bytes of text, and its complement. The rest of
-// each block is random, so nothing about the old contents survives and nothing compresses away.
-// The price: anyone who looks can see that the drive was wiped.
-constexpr char WIPE_TAG_TEXT[9] = "COOLWIPE";
-constexpr int WIPE_TAG_BLOCK = 4096;
-constexpr int WIPE_TAG_SIZE = 16;
-inline bool hasWipeTag(const char *bytes) {
-    for (int i = 0; i < 8; ++i)
-        if (bytes[i] != WIPE_TAG_TEXT[i] || char(~bytes[8 + i]) != WIPE_TAG_TEXT[i]) return false;
-    return true;
-}
-
 // Random bytes that can be made again for the comparison, from a secret seed
-// and the place in the file: xoshiro256++, seeded through splitmix64.
+// and the place in the file: xoshiro256++, seeded through splitmix64. Every 4 KiB
+// starts with the wipe tag; the rest is random, so nothing of the old contents
+// survives and nothing compresses away.
 class Noise {
 public:
     Noise() { QRandomGenerator::system()->fillRange(m_seed); }

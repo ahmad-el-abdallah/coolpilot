@@ -20,11 +20,11 @@ ApplicationWindow {
         { name: "Devices & Display", pages: [{ id: "battery", label: "Battery & Display", glyph: "battery" }, { id: "displays", label: "Displays", glyph: "display" },
                                              { id: "input", label: "Input & Keyboard", glyph: "keyboard" }, { id: "workspaces", label: "Workspaces", glyph: "workspaces" },
                                              { id: "nightlight", label: "Night Light", glyph: "moon" }] },
-        { name: "Containers", pages: [{ id: "docker", label: "Docker", glyph: "cube" }] },
+        { name: "Containers & Machines", pages: [{ id: "docker", label: "Docker", glyph: "cube" }, { id: "vms", label: "Virtual machines", glyph: "display" }] },
         { name: "Development", pages: [{ id: "vibe", label: "Set up Vibe", glyph: "code" }] },
         { name: "Local AI", pages: [{ id: "omega-agent", label: "Omo Agent", glyph: "sparkle" }] },
         { name: "System Resources", pages: [{ id: "processes", label: "Processes", glyph: "tool" }] },
-        { name: "Privacy & Storage", pages: [{ id: "wipe", label: "Wipe files", glyph: "trash" }] },
+        { name: "Privacy & Storage", pages: [{ id: "wipe", label: "Wipe & recover", glyph: "trash" }] },
         { name: "Profiles & Automation", pages: [{ id: "profiles", label: "Profiles & backup", glyph: "menu" }, { id: "alerts", label: "Alerts", glyph: "bell" }] },
         { name: "System", pages: [{ id: "system", label: "System & warranty", glyph: "settings" }] }
     ]
@@ -34,12 +34,14 @@ ApplicationWindow {
                                           fans: "FansPage.qml", gpu: "GpuPage.qml", battery: "BatteryPage.qml",
                                           displays: "DisplaysPage.qml", input: "InputPage.qml", workspaces: "WorkspacesPage.qml", nightlight: "NightLightPage.qml",
                                           alerts: "AlertsPage.qml", profiles: "ProfilesPage.qml", system: "SystemPage.qml",
-                                          processes: "ProcessesPage.qml", vibe: "VibePage.qml", docker: "DockerPage.qml", wipe: "WipeFilesPage.qml", "omega-agent": "OmoAgentPage.qml" })
+                                          processes: "ProcessesPage.qml", vibe: "VibePage.qml", docker: "DockerPage.qml", wipe: "WipeFilesPage.qml", "omega-agent": "OmoAgentPage.qml",
+                                          vms: "VirtualMachinesPage.qml" })
     // Pages that show the live sensors, and pages that show the laptop's settings: only these ask for them.
     readonly property var sensorPages: ["stability", "power", "fans", "gpu", "battery"]
     readonly property var settingPages: ["power", "gpu", "battery", "input", "profiles"]   // input: its keyboard backlight; profiles: the names of what they set
     // what the Docker page remembers while the window is open
     property var dockerPrefs: ({ view: "apps", collapsed: ({}) })
+    property string wipeSide: "wipe"   // the side of the Wipe & recover page that is open: "wipe" or "recover"
     property string anchor
     property int anchorTries: 0
 
@@ -114,21 +116,28 @@ ApplicationWindow {
 
     Toasts { id: toasts }
 
-    // Closing the window while a wipe runs asks first: a wipe that is stopped at the next safe place leaves nothing half done
+    // Closing the window while a wipe, a recovery or the making of a virtual machine runs asks first: stopped at the next safe place, none leaves anything half done
     property bool closeWhenIdle: false
+    property string closing      // what runs: "wipe", "recover" or "vm"
+    function working() { return client.wipeRunning() ? "wipe" : client.recoverRunning() ? "recover" : client.vmRunning() ? "vm" : "" }
     onClosing: close => {
-        if (!closeWhenIdle && client.wipeRunning()) {
+        if (!closeWhenIdle && working() !== "") {
             close.accepted = false
+            closing = working()
             closeSheet.open()
         }
     }
     Confirm {
         id: closeSheet
-        title: "A wipe is running"
+        title: window.closing === "wipe" ? "A wipe is running" : window.closing === "vm" ? "A virtual machine is being set up" : "A recovery is running"
         okText: "Stop it and close"; danger: true
-        body: "Closing now stops the wipe at the next safe place and deletes its temporary files. What it has not reached stays as it was."
+        body: window.closing === "vm" ? "Closing now stops it and removes the unfinished machine. A download goes on from here next time."
+            : window.closing === "wipe" ? "Closing now stops the wipe at the next safe place and deletes its temporary files. What it has not reached stays as it was."
+                                 : "Closing now stops it and closes the drive. Files that were restored already stay, a copy of a drive can go on later, and a scan has to start again."
         onAccepted: {
-            client.call(window, "POST", "/wipe-files/stop", {}, () => {})
+            if (client.wipeRunning()) client.call(window, "POST", "/wipe-files/stop", {}, () => {})
+            if (client.recoverRunning()) client.call(window, "POST", "/recover/stop", {}, () => {})
+            if (client.vmRunning()) client.call(window, "POST", "/vms/stop", {}, () => {})
             window.closeWhenIdle = true
             closeWatch.start()
         }
@@ -136,7 +145,7 @@ ApplicationWindow {
     Timer {
         id: closeWatch
         interval: 300; repeat: true
-        onTriggered: if (!client.wipeRunning()) { stop(); window.close() }
+        onTriggered: if (window.working() === "") { stop(); window.close() }
     }
     SearchPalette { id: search }
 }

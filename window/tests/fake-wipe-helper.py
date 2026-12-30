@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in for coolpilot-wipe, for smoke.py: `worker` speaks the helper's JSON lines. Once started it says what FAKE_WIPE_MODE asks for
+"""A stand-in for coolpilot-wipe, for smoke.py: `worker` speaks the helper's JSON lines. Once started it says what FAKE_MODE asks for
 (a finished look into a disk image, or a wipe in progress), and answers every question with an empty list. It never touches a file."""
 import json
 import os
@@ -12,7 +12,7 @@ def say(**event):
 
 if sys.argv[1:] != ["worker"]:
     sys.exit(2)
-mode = os.environ.get("FAKE_WIPE_MODE", "")
+mode = os.environ.get("FAKE_MODE", "")
 say(event="hello", version=1, home="/home/me", systemReserve=0)
 if mode == "find":
     say(event="finding", path="/x.img")

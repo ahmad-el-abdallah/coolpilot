@@ -61,7 +61,7 @@ has a configurable **Stability mode** that keeps the machine cool and steady to 
     <td><img src="docs/screenshots/alerts.png" alt="Alerts page: desktop alerts with a switch for each one"><br><sub><b>Alerts</b>: desktop notifications, each one can be switched off</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/wipe.png" alt="Wipe files page: overwrite files and free space before deleting them"><br><sub><b>Wipe files</b>: overwrite before deleting, and see how sure it can be</sub></td>
+    <td><img src="docs/screenshots/recover.png" alt="Wipe and recover page: deleted files found on an old hard disk, with how likely each is to come back"><br><sub><b>Wipe &amp; recover</b>: overwrite files before deleting, or bring deleted ones back</sub></td>
     <td><img src="docs/screenshots/battery.png" alt="Battery and Display page: charge limit, charge to 100% once, brightness"><br><sub><b>Battery &amp; Display</b>: charge limit, charge to 100% once, brightness</sub></td>
   </tr>
 </table>
@@ -73,7 +73,7 @@ Omarchy theme of whoever made them.</sub>
 
 ## Features
 
-The window has 18 pages, and `Ctrl+K` (or `/`) searches every page, setting and action.
+The window has 19 pages, and `Ctrl+K` (or `/`) searches every page, setting and action.
 
 | Page | What you can do |
 |---|---|
@@ -91,7 +91,8 @@ The window has 18 pages, and `Ctrl+K` (or `/`) searches every page, setting and 
 | **Docker** | Start and stop Docker itself and choose whether it starts at boot. Containers grouped by app, with start / stop / restart, auto-start, logs, details and running a command; live resource use; images, networks and volumes; disk clean-up. |
 | **Set up Vibe** | Install, update, open or remove [Vibe](https://github.com/ahmad-el-abdallah/vibe), a desktop app for your code projects. Removing it leaves your projects alone. |
 | **Omo Agent** | Set up and open [Omo Agent](https://github.com/ahmad-el-abdallah/omo-agent), a local LLM engine: what is installed, which models you have, and which one is the default. |
-| **Wipe files** | Overwrite files, folders, trash items or a drive's free space before deleting them, find deleted files on a disk image, and see beforehand how sure it can be that they are gone. |
+| **Wipe & recover** | **Wipe:** overwrite files, folders, trash items or a drive's free space before deleting them, and see beforehand how sure it can be that they are gone. **Recover:** plug in an old hard disk or USB stick, find deleted files by name or by their contents, and copy them to another drive. The old drive is only ever read. |
+| **Virtual machines** | Set up **Kali Linux** or **Windows** in VirtualBox with one button (Windows installs and signs in by itself), or any other system from its installer. Start, shut down, pause, snapshot and delete machines, change their memory, processors, sound, network and graphics, and set the size of their screen and window. Machines run apart from their window, so a crash of VirtualBox's window doesn't stop them; risky choices stay possible and are marked. |
 | **Alerts** | Desktop notifications when the CPU gets too hot, when Stability mode turns off, and when the battery is low. Switch all or each one off, set the temperature threshold, send a test alert, see recent alerts. Works with any desktop that shows notifications. |
 | **Profiles & backup** | Built-in Stability, Quiet, Balanced, Performance, **Gaming** and **Factory defaults** profiles. Save your own, apply them, or set one to apply at every boot. **Export all settings to one file** and import them after a reinstall, on another distro or on another laptop (values are fitted to the new machine's limits). |
 | **System** | Model, serial, BIOS, kernel, and your warranty info (entered by you, stored locally). |
@@ -176,7 +177,7 @@ list it uses:
 
 1. checks the system (init system, CMake, compiler, Qt 6.4+, drivers, optional tools, conflicting services), and
    installs the build tools and Qt with your package manager if they are missing;
-2. **builds** the service, the window, the `coolpilot` command, the status bar program and the Wipe files helper in a temporary
+2. **builds** the service, the window, the `coolpilot` command, the status bar program and the two helpers of Wipe & recover in a temporary
    folder, before touching anything: **if a build fails, the old install keeps running**;
 3. stops the old service, then copies the programs to `/opt/coolpilot/libexec/`;
 4. installs and enables the services (systemd units, or OpenRC init scripts):
@@ -191,13 +192,14 @@ list it uses:
 Options: `./install.sh --check` (look only, no root), `sudo ./install.sh --no-window` (service, `coolpilot` command and status bar
 only, for a machine without a desktop or without Qt Quick).
 
-If the Wipe files helper doesn't build (for example on Alpine 3.20, whose C library headers are too old for it), the installer says so
-and that page stays off; everything else works.
+If a helper of Wipe & recover doesn't build (for example wiping on Alpine 3.20, whose C library headers are too old for it), the installer says so
+and that side of the page stays off; everything else works. Recovering needs The Sleuth Kit, libfuse 3 and zlib to build, and PhotoRec (`testdisk`) and
+GNU ddrescue to run; the installer adds them on the distros above.
 
 ### Without the installer (build by hand)
 
 ```bash
-for d in service cli bar wipe; do cmake -S $d -B $d/build -DCMAKE_BUILD_TYPE=Release && cmake --build $d/build -j"$(nproc)"; done
+for d in service cli bar wipe recover; do cmake -S $d -B $d/build -DCMAKE_BUILD_TYPE=Release && cmake --build $d/build -j"$(nproc)"; done
 cmake -S window -B window/build -DCMAKE_BUILD_TYPE=Release && cmake --build window/build --target coolpilot-window -j"$(nproc)"
 
 # try it as a normal user: reads work, writes fail (nothing reaches your hardware)
@@ -321,7 +323,7 @@ The service has to run as **root** to write to sysfs, so it is locked down:
 - only a **whitelist of settings** can be written, each validated against its type and the firmware's live min/max
   (`service/src/hardware/settings.cpp`, `sysfs.cpp`); nothing accepts raw file paths;
 - files in your home are written with **your own** file rights, never as root, so a link planted there can't trick the service;
-- the window, the command and Wipe files run as you, never root; the wipe helper refuses to run as root;
+- the window, the command and Wipe & recover run as you, never root; both helpers refuse to run as root;
 - every push runs all tests with AddressSanitizer and UndefinedBehaviorSanitizer, because a memory mistake in C++ code running as root
   is the biggest risk of this design.
 
@@ -341,7 +343,8 @@ coolpilotd         the service, as root            Qt Core + Network, no GUI lib
    │
    └─ sysfs · hwmon · nvidia-smi · your desktop session (Hyprland, Sway, GNOME, KDE, X11) · the Docker socket
 
-coolpilot-wipe     the Wipe files helper, as you
+coolpilot-wipe     wipes files, as you
+coolpilot-recover  finds deleted files on a drive, as you
 ```
 
 Everything is plain Linux sysfs, no vendor tools required:
@@ -372,6 +375,7 @@ Nothing here needs root or touches hardware: the tests run the programs on a fak
 ```bash
 (cd service/build && ctest)          # alert rules, display arithmetic, GNOME text reader
 (cd wipe/build && ctest)             # the wipe engine
+(cd recover/build && ctest)          # finding and restoring deleted files, on small images
 (cd tests && python -m pytest)       # contract tests: the service and the command, on a fake machine (needs pytest)
 python3 bar/tests/compare.py bar/build/coolpilot-bar service/build/coolpilotd
 python3 window/tests/smoke.py window/build/coolpilot-window                       # offscreen; any QML warning fails
@@ -383,7 +387,7 @@ clang-format -i $(git ls-files '*.cpp' '*.h')   # the format of the C++ code (.c
 ruff check .                         # the Python of the tests (ruff.toml)
 
 # everything on Arch in a container, with the sanitizers on (as CI does)
-podman run --rm --tmpfs /tmp:exec -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/build-test.sh
+podman run --rm --tmpfs /tmp:exec --device /dev/fuse --cap-add SYS_ADMIN -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/build-test.sh
 ```
 
 **Never run the install tests in a `--privileged` container on a real laptop without `-v /sys:/sys:ro`**: a container shares the host's
@@ -396,11 +400,12 @@ environment variables and CI.
 
 ```
 service/                 coolpilotd: the root service (C++, Qt Core + Network): socket, hardware, alerts, displays, Docker
-window/                  coolpilot-window: the Qt Quick window (all 18 pages); src/qml/ has the pages; icons/
+window/                  coolpilot-window: the Qt Quick window (all 19 pages); src/qml/ has the pages; icons/
 cli/                     coolpilot-cli: the `coolpilot` command
 bar/                     coolpilot-bar: `coolpilot bar` for status bars (a few ms per run)
 common/                  the words `coolpilot status` and `coolpilot bar` share
-wipe/                    coolpilot-wipe: the helper of the Wipe files page
+wipe/                    coolpilot-wipe: the helper that wipes files
+recover/                 coolpilot-recover: the helper that finds deleted files
 tests/contract/          the tests of the service and the command, on a fake machine
 systemd/  openrc/        services and udev rules for each init system
 ci/                      C++ build and tests, install tests on several distros, the downgrade test
@@ -409,7 +414,7 @@ install.sh  uninstall.sh
 ```
 
 **Where to look:** to change a page, start from `<Name>Page.qml` in `window/src/qml/` (the page list is in `Main.qml`). To follow a
-call, find its URL in `service/src/api.cpp` (`docker/docker.cpp` for Docker, `window/src/tools/` for Vibe, Omo Agent and Wipe files), which names
+call, find its URL in `service/src/api.cpp` (`docker/docker.cpp` for Docker, `window/src/tools/` for Vibe, Omo Agent, Wipe & recover and Virtual machines), which names
 the function that does the work.
 [Development](docs/development.md#project-layout) lists the files one by one.
 

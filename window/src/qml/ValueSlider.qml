@@ -21,6 +21,10 @@ ColumnLayout {
     readonly property real shown: slider.value   // where the handle is (not always `value`: it moves first)
     property real sent: NaN   // asked for, not answered yet
     onValueChanged: sent = NaN
+    // A range that arrives after the value has pushed the handle to its old end: put it back.
+    onFromChanged: Qt.callLater(rerange)
+    onToChanged: Qt.callLater(rerange)
+    function rerange() { if (!slider.pressed && isNaN(sent)) slider.value = root.value }
     function settled() { sent = NaN }
     function snapBack() { slider.value = root.value; sent = NaN }
     function commit() {

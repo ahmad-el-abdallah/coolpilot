@@ -4,52 +4,48 @@
 // per line out. It used to be started by the root service as the logged-in user; the window already is that user, so it
 // starts the helper itself. The page can't name a path to wipe: it adds paths to a list, the helper reviews them (and
 // says how sure a wipe could be), and a wipe works on that reviewed list.
+#include "helperprocess.h"
 #include "usertools.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QHash>
 #include <QJsonArray>
-#include <QJsonDocument>
 #include <QObject>
-#include <QProcess>
-#include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
 
 #include <algorithm>
 #include <cmath>
-#include <pwd.h>
-#include <unistd.h>
 
 namespace usertools::wipe {
 namespace {
 
 constexpr int MAX_PATHS = 500;
-constexpr int REQUEST_TIMEOUT_MS = 20000;
 
 double now() { return double(QDateTime::currentMSecsSinceEpoch()) / 1000.0; }
-
-QString findHelper() {
-    const QString given = qEnvironmentVariable("COOLPILOT_WIPE_HELPER");
-    if (!given.isEmpty()) return QFileInfo(given).isExecutable() ? given : QString();
-    const QString here = QCoreApplication::applicationDirPath();
-    for (const QString &d : {QStringLiteral("/usr/local/libexec/coolpilot"), QStringLiteral("/usr/libexec/coolpilot"),
-                             QStringLiteral("/opt/coolpilot/libexec"), here,
-                             QDir::cleanPath(here + QStringLiteral("/../../wipe/build"))}) {
-        const QString p = d + QStringLiteral("/coolpilot-wipe");
-        if (QFileInfo(p).isExecutable() && QFileInfo(p).isFile()) return p;
-    }
-    return {};
-}
 
 // The list a wipe works on, as the helper reports it
 class Service : public QObject {
 public:
-    Service() { reset(); }
+    Service() {
+        reset();
+        m_helper.environment = [] {
+            const QString home = qEnvironmentVariable("COOLPILOT_WIPE_HOME");
+            QProcessEnvironment env =
+                HelperProcess::plainEnvironment(home.isEmpty() ? HelperProcess::userHome() : home);
+            // Only for tests, which name the drives to look in so that they never read the real ones.
+            if (qEnvironmentVariableIsSet("COOLPILOT_WIPE_TRASH_TOPS"))
+                env.insert(QStringLiteral("COOLPILOT_WIPE_TRASH_TOPS"),
+                           qEnvironmentVariable("COOLPILOT_WIPE_TRASH_TOPS"));
+            return env;
+        };
+        m_helper.started = [this] {
+            m_userName = HelperProcess::userName();
+            reset();
+        };
+        m_helper.event = [this](const QJsonObject &ev) { onEvent(ev); };
+        m_helper.stopped = [this] { onStopped(); };
+    }
 
     // ---- the page's calls
     QJsonObject status() {
@@ -70,7 +66,7 @@ public:
         }
         QJsonArray resultList;
         for (const QJsonObject &r : m_results) resultList << r;
-        return {{"available", !findHelper().isEmpty()},
+        return {{"available", !m_helper.find().isEmpty()},
                 {"user", m_userName},
                 {"state", m_state},
                 {"job", m_job},
@@ -89,12 +85,12 @@ public:
 
     QJsonObject add(const QJsonValue &paths) {
         const QStringList clean = cleanPaths(paths);
-        ensure();
+        m_helper.start();
         if (m_state == QLatin1String("wiping")) throw Refusal{QStringLiteral("A wipe is running")};
         leaveFinishedList();
         QJsonArray list;
         for (const QString &p : clean) list << p;
-        send({{"cmd", "add"}, {"paths", list}});
+        m_helper.send({{"cmd", "add"}, {"paths", list}});
         return {{"ok", true}};
     }
 
@@ -102,13 +98,13 @@ public:
         if (!id.isDouble() || id.toDouble() != std::floor(id.toDouble()))
             throw Refusal{QStringLiteral("id must be a number")};
         if (m_state != QLatin1String("review")) throw Refusal{QStringLiteral("The list can't change now")};
-        send({{"cmd", "remove"}, {"id", id}});
+        m_helper.send({{"cmd", "remove"}, {"id", id}});
         return {{"ok", true}};
     }
 
     QJsonObject clear() {
         if (m_state == QLatin1String("wiping")) throw Refusal{QStringLiteral("A wipe is running")};
-        send({{"cmd", "clear"}});
+        m_helper.send({{"cmd", "clear"}});
         return {{"ok", true}};
     }
 
@@ -116,14 +112,14 @@ public:
         if (!clearReadOnly.isBool()) throw Refusal{QStringLiteral("clear_read_only must be true or false")};
         if (m_state != QLatin1String("review") || !status().value(QStringLiteral("ready")).toBool())
             throw Refusal{QStringLiteral("The list isn't ready to wipe")};
-        send({{"cmd", "wipe"}, {"clearReadOnly", clearReadOnly}});
+        m_helper.send({{"cmd", "wipe"}, {"clearReadOnly", clearReadOnly}});
         return {{"ok", true}};
     }
 
     QJsonObject stop() {
         if (m_state != QLatin1String("wiping")) return {{"ok", true}};
         m_stopping = true;
-        send({{"cmd", "stop"}});
+        m_helper.send({{"cmd", "stop"}});
         return {{"ok", true}};
     }
 
@@ -132,7 +128,7 @@ public:
             throw Refusal{QStringLiteral("folder must be one of the drives' folders")};
         if (m_state == QLatin1String("wiping")) throw Refusal{QStringLiteral("A wipe is running")};
         leaveFinishedList();
-        send({{"cmd", "space"}, {"folder", folder}});
+        m_helper.send({{"cmd", "space"}, {"folder", folder}});
         return {{"ok", true}};
     }
 
@@ -142,46 +138,15 @@ public:
         if (!validPath(path)) throw Refusal{QStringLiteral("path must be the full path of a disk image")};
         if (m_find.toObject().value(QStringLiteral("state")).toString() == QLatin1String("running"))
             throw Refusal{QStringLiteral("A scan is already running")};
-        send({{"cmd", "find"}, {"path", path}});
+        m_helper.send({{"cmd", "find"}, {"path", path}});
         return {{"ok", true}};
     }
 
     // What the helper answers to a question, later
-    void ask(QJsonObject command, const std::function<void(const QJsonObject &reply, const QString &error)> &then) {
-        try {
-            ensure();
-        } catch (const Refusal &e) {
-            return then({}, e.message);
-        }
-        const int req = ++m_lastRequest;
-        auto *timer = new QTimer(this);
-        timer->setSingleShot(true);
-        m_waiting.insert(req, {then, timer});
-        connect(timer, &QTimer::timeout, this,
-                [this, req] { answer(req, {}, QStringLiteral("The wipe helper took too long to answer")); });
-        timer->start(REQUEST_TIMEOUT_MS);
-        command["req"] = req;
-        try {
-            send(command);
-        } catch (const Refusal &e) {
-            answer(req, {}, e.message);
-        }
-    }
-
-    // Closing its input makes the helper stop what it runs, clean up and exit
-    void shutdown() {
-        if (m_proc && m_proc->state() != QProcess::NotRunning) {
-            m_proc->closeWriteChannel();
-            if (!m_proc->waitForFinished(30000)) m_proc->terminate();
-        }
-    }
+    void ask(const QJsonObject &command, const HelperProcess::Answer &then) { m_helper.ask(command, then); }
+    void shutdown() { m_helper.shutdown(); }
 
 private:
-    struct Waiter {
-        std::function<void(const QJsonObject &, const QString &)> then;
-        QTimer *timer;
-    };
-
     static bool validPath(const QJsonValue &p) {
         if (!p.isString()) return false;
         const QString s = p.toString();
@@ -220,15 +185,8 @@ private:
 
     void leaveFinishedList() {
         if (m_state != QLatin1String("done")) return;
-        send({{"cmd", "clear"}});
+        m_helper.send({{"cmd", "clear"}});
         reset();
-    }
-
-    void answer(int req, const QJsonObject &reply, const QString &failure) {
-        const auto w = m_waiting.take(req);
-        if (!w.timer) return;
-        w.timer->deleteLater();
-        w.then(reply, failure);
     }
 
     void onEvent(const QJsonObject &ev) {
@@ -300,22 +258,17 @@ private:
             m_error = ev["message"];
         }
         if (ev.contains(QStringLiteral("req")) && !ev["req"].isNull()) {
-            const int req = ev["req"].toInt();
-            if (m_waiting.contains(req)) {
-                if (kind == QLatin1String("error")) {
-                    const QString message = ev["message"].toString();
-                    answer(req, {}, message.isEmpty() ? QStringLiteral("the helper refused") : message);
-                } else {
-                    answer(req, ev, {});
-                }
-            }
+            const QString message = ev["message"].toString();
+            if (kind != QLatin1String("error"))
+                m_helper.answer(ev["req"].toInt(), ev, {});
+            else
+                m_helper.answer(ev["req"].toInt(), {},
+                                message.isEmpty() ? QStringLiteral("the helper refused") : message);
         }
     }
 
-    void onFinished() {
-        // the helper stopped (or was stopped): what was waiting for it gets an answer, and a wipe it didn't finish ends
-        QProcess *gone = m_proc;
-        m_proc = nullptr;
+    // The helper stopped (or was stopped): a wipe it didn't finish ends
+    void onStopped() {
         if (m_find.toObject().value(QStringLiteral("state")).toString() == QLatin1String("running"))
             m_find =
                 QJsonObject{{"state", "done"},       {"path", m_find.toObject()["path"]},
@@ -328,76 +281,11 @@ private:
             m_error = QStringLiteral(
                 "The wipe helper stopped before it finished. Check the leftover banner for a full drive.");
         }
-        const auto keys = m_waiting.keys();
-        for (int req : keys) answer(req, {}, QStringLiteral("The wipe helper stopped answering"));
-        if (gone) gone->deleteLater();
     }
 
-    void ensure() {
-        if (m_proc && m_proc->state() != QProcess::NotRunning) return;
-        const QString helper = findHelper();
-        if (helper.isEmpty()) throw Refusal{QStringLiteral("The wipe helper (coolpilot-wipe) isn't installed")};
-        const passwd *pw = ::getpwuid(::getuid());
-        if (!pw) throw Refusal{QStringLiteral("The desktop user can't be looked up")};
-        const QString home = qEnvironmentVariable("COOLPILOT_WIPE_HOME").isEmpty()
-                                 ? QString::fromLocal8Bit(pw->pw_dir)
-                                 : qEnvironmentVariable("COOLPILOT_WIPE_HOME");
-        QProcessEnvironment env;
-        env.insert(QStringLiteral("PATH"), QStringLiteral("/usr/local/bin:/usr/bin:/bin"));
-        env.insert(QStringLiteral("HOME"), home);
-        env.insert(QStringLiteral("LANG"), QStringLiteral("C.UTF-8"));
-        env.insert(QStringLiteral("XDG_RUNTIME_DIR"),
-                   qEnvironmentVariable("XDG_RUNTIME_DIR", QStringLiteral("/run/user/%1").arg(::getuid())));
-        // Only for tests, which name the drives to look in so that they never read the real ones.
-        if (qEnvironmentVariableIsSet("COOLPILOT_WIPE_TRASH_TOPS"))
-            env.insert(QStringLiteral("COOLPILOT_WIPE_TRASH_TOPS"), qEnvironmentVariable("COOLPILOT_WIPE_TRASH_TOPS"));
-        auto *p = new QProcess(this);
-        p->setProcessEnvironment(env);
-        p->setWorkingDirectory(home);
-        p->setProcessChannelMode(QProcess::SeparateChannels);
-        p->setStandardErrorFile(QProcess::nullDevice());
-        p->setChildProcessModifier([] { ::setsid(); });
-        connect(p, &QProcess::readyReadStandardOutput, this, [this, p] {
-            if (p != m_proc) return;
-            m_buffer.append(p->readAllStandardOutput());
-            int end;
-            while ((end = m_buffer.indexOf('\n')) >= 0) {
-                const QByteArray line = m_buffer.left(end);
-                m_buffer.remove(0, end + 1);
-                QJsonParseError parse;
-                const QJsonDocument doc = QJsonDocument::fromJson(line, &parse);
-                if (parse.error == QJsonParseError::NoError && doc.isObject()) onEvent(doc.object());
-            }
-        });
-        connect(p, &QProcess::finished, this, [this, p] {
-            if (p == m_proc)
-                onFinished();
-            else
-                p->deleteLater();
-        });
-        p->start(helper, {QStringLiteral("worker")});
-        if (!p->waitForStarted(5000)) {
-            const QString why = p->errorString();
-            delete p;
-            throw Refusal{QStringLiteral("The wipe helper can't start: %1").arg(why)};
-        }
-        m_proc = p;
-        m_buffer.clear();
-        m_userName = QString::fromLocal8Bit(pw->pw_name);
-        reset();
-    }
-
-    void send(const QJsonObject &command) {
-        ensure();
-        const qint64 n = m_proc->write(QJsonDocument(command).toJson(QJsonDocument::Compact) + '\n');
-        if (n < 0) throw Refusal{QStringLiteral("The wipe helper stopped answering")};
-    }
-
-    QProcess *m_proc = nullptr;
-    QByteArray m_buffer;
+    HelperProcess m_helper{QStringLiteral("coolpilot-wipe"), QStringLiteral("wipe helper"), QStringLiteral("wipe"),
+                           "COOLPILOT_WIPE_HELPER"};
     QString m_userName;
-    int m_lastRequest = 0;
-    QHash<int, Waiter> m_waiting;
 
     QString m_state, m_job;
     QList<QJsonObject> m_items;

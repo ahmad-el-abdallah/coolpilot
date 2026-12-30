@@ -6,14 +6,16 @@
 
 ## Build and try
 
-Needs CMake, a C++20 compiler, Qt 6.4+ (Core, Network, DBus, Gui, Qml, Quick, QuickControls2, Svg; Test for ctest).
+Needs CMake, a C++20 compiler, Qt 6.4+ (Core, Network, DBus, Gui, Qml, Quick, QuickControls2, Svg; Test for ctest). `recover/` also needs The Sleuth Kit's library, libfuse 3, zlib and pkg-config.
 
 ```bash
-for d in service cli bar wipe; do cmake -S $d -B $d/build -DCMAKE_BUILD_TYPE=Release && cmake --build $d/build -j"$(nproc)"; done
+for d in service cli bar wipe recover; do cmake -S $d -B $d/build -DCMAKE_BUILD_TYPE=Release && cmake --build $d/build -j"$(nproc)"; done
 cmake -S window -B window/build -DCMAKE_BUILD_TYPE=Release && cmake --build window/build -j"$(nproc)"   # also builds coolpilot-tools, for the tests
 
 (cd service/build && ctest)       # the alert rules, the display arithmetic and GNOME's text reader
 (cd wipe/build && ctest)          # the wipe engine (temporary files and a tiny tmpfs in a private namespace)
+(cd recover/build && ctest)       # finding and restoring deleted files (small images; needs /dev/fuse, skips what isn't installed)
+wipe/tests/disk-proof; recover/tests/disk-proof   # on real filesystems in a small virtual machine (ci/small-vm.sh, needs qemu); not run by CI
 python3 bar/tests/compare.py bar/build/coolpilot-bar service/build/coolpilotd
 python3 window/tests/smoke.py window/build/coolpilot-window    # offscreen, against a fake service; any QML warning fails
 python3 window/tests/e2e.py window/build/coolpilot-window service/build/coolpilotd   # every page against the real service on the fake machine
@@ -53,10 +55,11 @@ saves and the fake machine around it. By default they start `service/build/coolp
 - **A fake Hyprland that keeps its state** (`faketree.fake_hyprland()`): a laptop screen and an external one; `hyprctl` answers from a file and `reload` re-reads `monitors.lua` (or the older `hyprland.conf`) like the real one, with its quirks. `hypr_plug(name, plugged)` unplugs and replugs a monitor, `hypr_read()` / `hypr_write()` look at and change the state.
 - **Fake Sway, KDE, X11 and GNOME** (`fake_sway()`, `fake_kde()`, `fake_x11()`, `fake_gnome()`): `swaymsg`, `kscreen-doctor`, `xrandr` and `gdbus` keep their outputs in a file (`fake_state_read(name)` / `fake_state_write(name, state)`), `fake_process(comm, env)` for the programs the service looks for in the fake `/proc`.
 - **Fake Docker Engine** (`fakeengine.py`, started by `fake_engine(containers=[...], images=[...], ...)`): the Engine's HTTP API on the socket `DOCKER_HOST` names, standard library only, its state one JSON file, every request logged (`engine_requests()`).
-- **A test file can change the service's environment** with `SERVICE_ENV = {...}` (the alert tests use a 0.1 s interval); a file that sets `USES_TOOLS = True` talks to `coolpilot-tools` (the window's own routes: Vibe, Omo Agent, Wipe files) instead of `coolpilotd`.
+- **A test file can change the service's environment** with `SERVICE_ENV = {...}` (the alert tests use a 0.1 s interval); a file that sets `USES_TOOLS = True` talks to `coolpilot-tools` (the window's own routes: Vibe, Omo Agent, Wipe & recover, Virtual machines) instead of `coolpilotd`.
 - `test_shapes.py` compares the shape of the main answers with `golden/*.json`. The golden files were made
   from the last Python version and are not made again.
-- `COOLPILOT_WIPE_HELPER` points at the wipe helper and `COOLPILOT_WIPE_HOME` (tests only) is the home it runs in. The apply program
+- **Fake VirtualBox** (`window/tests/fake-vboxmanage.py`, also for smoke.py and the screenshots): keeps its machines in `$FAKE_VBOX/machines.json` and logs every call. `COOLPILOT_VBOXMANAGE` names it, `COOLPILOT_VM_HOME` replaces the home, `COOLPILOT_VBOXDRV` the device that says the kernel module is loaded, `COOLPILOT_OS_RELEASE` the distribution, `COOLPILOT_VBOX_TEMPLATES` VirtualBox's scripts, `COOLPILOT_VM_KALI_URL` and `COOLPILOT_VM_ADDITIONS_URL` the download sites, `COOLPILOT_VM_SETTLED_MS` the wait before the installer's files are deleted. Whether machines really start, resize and install is not tested by CI: try it by hand after changing `vms.cpp`.
+- `COOLPILOT_WIPE_HELPER` points at the wipe helper and `COOLPILOT_WIPE_HOME` (tests only) is the home it runs in; `COOLPILOT_RECOVER_HELPER` points at the recovery helper. The apply program
   (`coolpilotd --apply`, which gets `--reapply` after sleep or a charger change) puts the saved choices back and exits; it must not start
   listening, or it would delete the running service's socket.
 
@@ -80,20 +83,20 @@ saves and the fake machine around it. By default they start `service/build/coolp
 | `COOLPILOT_USER` | `$SUDO_USER`, else the user running it | the desktop user the service works for; the service answers only this user and root. The units set it, because under systemd there is no `SUDO_USER` |
 | `COOLPILOT_WINDOW_INSTANCE` | `$XDG_RUNTIME_DIR/coolpilot-window` | the name of the window's single-instance server (tests) |
 | `COOLPILOT_WINDOW_CMD` | `coolpilot-window` beside the command | what `coolpilot open` starts (tests) |
-| `COOLPILOT_NVCC`, `COOLPILOT_OMEGA_HOME`, `COOLPILOT_VIBE_HOME`, `COOLPILOT_WIPE_HELPER`, `COOLPILOT_WIPE_TRASH_TOPS` | | Omo Agent, Vibe and Wipe files (read by the window) |
+| `COOLPILOT_NVCC`, `COOLPILOT_OMEGA_HOME`, `COOLPILOT_VIBE_HOME`, `COOLPILOT_WIPE_HELPER`, `COOLPILOT_WIPE_TRASH_TOPS`, `COOLPILOT_RECOVER_HELPER` | | Omo Agent, Vibe and Wipe & recover (read by the window) |
 
 **Continuous integration** (`.github/workflows/ci.yml`) — every push runs: shellcheck; the C++ programs on Arch twice (`ci/build-test.sh`: as
 released, and with `SANITIZE=1`, which builds every program with AddressSanitizer and UBSan and runs ctest, the bar check, the window
 smoke and e2e tests, the QtQuick tests and the whole contract suite against those builds, as a normal user in a `--privileged --tmpfs /tmp:exec`
-container because the free-space tests need an unprivileged user namespace); Release builds on x86_64 and aarch64 against Ubuntu 24.04's
+container because the free-space tests need an unprivileged user namespace and the recovery tests need FUSE); Release builds on x86_64 and aarch64 against Ubuntu 24.04's
 Qt 6.4 (the oldest Qt supported), with a tarball of `libexec/` as artifact; and an install, use and uninstall of CoolPilot in systemd
 containers of Ubuntu, Debian, Fedora, openSUSE and Arch, and in an Alpine/OpenRC container (`ci/distro-test.sh`, against
 `ci/Dockerfile` and `ci/Dockerfile.openrc`). Locally:
-`podman run --rm --tmpfs /tmp:exec -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/build-test.sh`.
+`podman run --rm --tmpfs /tmp:exec --device /dev/fuse --cap-add SYS_ADMIN -e SANITIZE=1 -v "$PWD:/src:ro" docker.io/library/archlinux:latest bash /src/ci/build-test.sh`.
 **Never run the install tests in a `--privileged` container on a real laptop**: it shares the host's `/sys`; mount it read-only
 (`-v /sys:/sys:ro`) as `ci/downgrade-test.sh` requires.
 
-The wipe helper doesn't build on Alpine 3.20 (its musl headers lack `STATX_MNT_ID`); the installer leaves it out there and the Wipe files page says so.
+The wipe helper doesn't build on Alpine 3.20 (its musl headers lack `STATX_MNT_ID`); the installer leaves it out there and the page says so.
 
 ## How it works
 
@@ -190,17 +193,19 @@ service/            coolpilotd (C++, Qt Core + Network), src/:
                       docker/    docker.* (the calls), engine.* (the Docker Engine over its socket), answers, containers, exec, images, registrylogin,
                                  networks, diskuse, stats, daemon
                     tests/ (ctest: watcher, layout, gvariant; golden/)
-common/             statustext.*: the words of `coolpilot status` and `coolpilot bar`, compiled into both programs
+common/             statustext.*: the words of `coolpilot status` and `coolpilot bar`, compiled into both programs; inhibitor.* (keeps the computer awake) and wipetag.h (the mark a wipe leaves): wipe and recover
 cli/                coolpilot-cli: the `coolpilot` command on the socket (src/main.cpp)
 bar/                coolpilot-bar: `coolpilot bar` for status bars (AF_UNIX, no event loop); tests/compare.py + golden.json
 window/             coolpilot-window (Qt Quick): src/ (client.* asks the service, poller.* asks again and again, dashboard.*, theme.*, instance.*,
-                    files.*, icons.*), src/tools/ (usertools.* with vibe, omo and wipe: the calls the window answers itself; terminalsetup.*: an installer
+                    files.*, icons.*), src/tools/ (usertools.* with vibe, omo, wipe, recover and vms, vmcreate, vbox.*: the calls the window answers itself; helperprocess.*: starts
+                    and talks to the two helpers; terminalsetup.*: an installer
                     in a terminal), src/qml/ (the pages and parts), src/icons/, src/fonts/, tests/ (smoke, e2e, qml, screenshots)
                     and tools/ (coolpilot-tools, for the contract tests)
-wipe/               coolpilot-wipe: the helper of the Wipe files page (Qt Core + DBus), with its own README, ctest and a disk-image proof
+wipe/               coolpilot-wipe: the helper that wipes (Qt Core + DBus), with its own README, ctest and a disk-image proof
+recover/            coolpilot-recover: the helper that finds deleted files (Qt Core + DBus, libtsk, FUSE), with its own README, ctest and a disk-image proof
 tests/contract/     the contract tests and the fake machine
 systemd/            3 service units + udev rules (systemd distros)
 openrc/             3 init scripts + udev rules + elogind sleep hook (OpenRC distros)
-ci/                 build-test.sh (C++ programs on Arch), distro-test.sh (install on 6 distros), downgrade-test.sh (back to python-last), Dockerfiles
+ci/                 small-vm.sh (a throwaway virtual machine for the disk proofs), build-test.sh (C++ programs on Arch), distro-test.sh (install on 6 distros), downgrade-test.sh (back to python-last), Dockerfiles
 install.sh / uninstall.sh   build, install and remove; detect systemd vs OpenRC and install the matching one
 ```

@@ -14,7 +14,7 @@ endif()
 # 6.4 is what Debian 12 and Ubuntu 24.04 ship.
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Svg Network DBus)
 
-# What the window does for the user's own programs (Vibe, Omo Agent, Wipe files): built once, used by the window and by coolpilot-tools
+# What the window does for the user's own programs (Vibe, Omo Agent, Wipe & recover, Virtual machines): built once, used by the window and by coolpilot-tools
 file(GLOB tools_sources CONFIGURE_DEPENDS src/tools/*.cpp src/tools/*.h)
 add_library(usertools STATIC ${tools_sources})
 target_include_directories(usertools PUBLIC src/tools)

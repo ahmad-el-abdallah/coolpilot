@@ -1,4 +1,4 @@
-# Pages Reference (18)
+# Pages Reference (19)
 
 All pages accessible via sidebar navigation or `Ctrl+K` search.
 
@@ -205,7 +205,10 @@ Sets up Omo Agent (a local LLM engine) with the public installer
 
 ---
 
-## 18. Wipe files
+## 18. Wipe & recover
+Two sides, chosen at the top: **Wipe** and **Recover deleted files**. The page id is `wipe`.
+
+### Wipe
 Overwrites files and folders where they are stored, then deletes them, and tells you **before** you confirm how sure it can be that they are gone.
 - **Add** files and folders with the built-in browser (the window picks real paths) or by pasting a path. Every line is reviewed first: nothing changes until you confirm.
 - **Badges**: *Wiped* (overwritten in place on a drive that keeps nothing else), *Cleaned* (overwritten, but the drive may keep a hidden copy: SSD, USB stick or adapter, snapshot, small file, attached data), *Deleted* (only deleted: copy-on-write, compressed, shared or network storage), *Blocked* (system files, the home folder, a mounted drive). After the wipe the badge shows what was kept, and anything left behind is listed with the reason.
@@ -218,6 +221,30 @@ Overwrites files and folders where they are stored, then deletes them, and tells
 - Backups, cloud copies, snapshots, thumbnails, remapped sectors and an SSD's spare area are never reached. Before selling an SSD, use the drive's own secure erase.
 
 The service is root, but wiping is not: the window starts `coolpilot-wipe` (`wipe/`, C++ with Qt Core), started **as the logged-in desktop user** (`window/src/tools/wipe.cpp`). It speaks JSON lines, wipes only what it reviewed first (the page can't name a path to wipe), refuses system folders and the home folder, and is built by `install.sh` when CMake and Qt 6 are present. Without it the page says it isn't installed. `trash.cpp` finds the trash folders (see Trash above). `wipe/tests/disk-proof` proves the wipe on ext4, NTFS, exFAT, FAT32, XFS and btrfs disk images in a throwaway VM, never on real drives.
+
+### Recover deleted files
+Opens a hard disk, a USB stick or a disk image, lists deleted files that may come back, and copies them to **another** drive. It only ever reads the drive.
+- **Drives** appear by themselves when plugged in, each with an honest chance: *Good* (hard disks, USB sticks), *Uncertain* (an SSD behind a USB adapter, a hard disk that takes TRIM), *Poor* (an SSD that gets TRIM). The drive this computer runs from can't be opened. **Open** unmounts the drive and asks for the password (UDisks2).
+- **Quick scan**: what the filesystem remembers about deleted files, with names and folders (NTFS, FAT, exFAT; HFS+ untested). ext4 remembers nothing, and Linux's own NTFS driver erases the names. **Deep scan**: also reads the whole drive with PhotoRec and finds files by their contents, without names; hours on a large hard disk. A drive that was formatted, or whose filesystem isn't one of these, also lists files that were never deleted.
+- **Copy the drive first**: for a failing drive, with GNU ddrescue, into an image on another drive. It can be stopped and goes on later; afterwards everything is read from the copy.
+- **Labels** before restoring: *Good*, *Unchecked*, *Damaged*, *Only the name*. None is a promise. After restoring: *verified* (a checksum inside the file proves it whole: PNG, ZIP, office documents, gzip), *restored* (can't be proved, so open the important ones), *damaged*, *failed*. Each restore makes a new folder with a `CoolPilot report.txt`.
+- **Refused**: writing to the drive that is being recovered. **Not possible yet**: encrypted parts (LUKS, BitLocker), names from ext4 or from a formatted drive ([file-recovery-plan.md](file-recovery-plan.md)).
+- Closing the window while it copies, scans or restores asks first.
+- API, answered by the window (`window/src/tools/recover.cpp`): `GET /api/recover` (the state), `GET /api/recover/drives`, `GET /api/recover/places` (where to restore to), `GET /api/recover/results?text=&kind=&state=&sort=&from=&count=`, and `POST /api/recover/` + `open` (`{drive}` or `{image}`), `scan` (`{deep}`), `copy` (`{folder}`), `restore` (`{folder, ids}` or `{folder, state, kind, text}`), `stop`, `close`.
+
+The helper is `coolpilot-recover` (`recover/`, with its own README), started as the desktop user. `install.sh` builds it when The Sleuth Kit's library, libfuse 3 and zlib are there; the deep scan needs PhotoRec (`testdisk`) and copying needs `ddrescue`. The page says what is missing.
+
+## 19. Virtual machines
+Sets up and looks after VirtualBox's machines, as the desktop user. Page id `vms`.
+
+- **Why machines crashed**: VirtualBox's window can crash (seen with 7.2.22, in its Qt code, a second after the window changed size). Started the normal way, window and machine are one process, so the machine is lost and shows *Aborted*. Here a machine starts as `separate`: it runs in `VBoxHeadless`, its window is another process, and **Open its window** brings back a window that crashed or was closed. *Aborted* also appears when the computer goes off while a machine runs.
+- **Crash protection** per machine: *Protected window* (`separate`), *Normal window* (`gui`) or *No window* (`headless`). **Protect every machine by default** sets VirtualBox's own default, so machines started in VirtualBox itself are protected too. The normal window, ALSA sound, 3D acceleration and too much memory stay possible, with a warning.
+- **Set up a new machine**: *Kali Linux* (the newest installer is downloaded from kali.org and checked against its SHA256SUMS, unless it is in Downloads; the installer then asks its questions), *Windows 10* (or 11; from an installer file, which only Microsoft's own page hands out; everything is answered by `VBoxManage unattended`, with Guest Additions, automatic sign-in and no sleep; not activated), or *another system*. Starting values: 4 GB of memory (2 GB on small computers), half of the cores, 100 or 60 GB of disk that grows as it fills. One at a time; a failure removes the unfinished machine, a stopped download goes on later.
+- **Screen and window size**: presets or any size. Needs Guest Additions in the machine. On Hyprland the window floats and gets the size, and *Fill* puts it back in its tile; elsewhere the machine gets the size and its window follows. On other tiling desktops, float the window first.
+- **Settings**: name, memory, processors, video memory, sound, network, graphics, 3D (only while it is off); disk (only larger, without snapshots); zoom, clipboard, drag and drop and the disc also while it runs. **Snapshots**: take, go back, delete. **Shut down** goes through Guest Additions, else through the power button.
+- **VirtualBox missing, or its kernel module not loaded**: the page shows the command for this distribution (Arch, Ubuntu and its relatives, Kali, Fedora with RPM Fusion, openSUSE) and runs it in a terminal. Debian, RHEL and others don't have it in their packages: the page links to virtualbox.org and works with that too.
+- Closing CoolPilot leaves machines running; while a machine is being set up it asks first.
+- API, answered by the window (`window/src/tools/vms.cpp`; `vmcreate.cpp` makes machines, `vbox.cpp` runs `VBoxManage`): `GET /api/vms`, `GET /api/vms/<id>` (zoom, disk), `POST /api/vms/` + `create`, `stop`, `setup`, `protect` (`{on}`), `manager`, and `POST /api/vms/<id>/` + `start`, `window`, `shutdown`, `poweroff`, `reset`, `pause`, `resume`, `save`, `screen` (`{width, height}` or `{fill}`), `zoom` (`{percent}`), `settings`, `snapshot` (`{name}`), `restore` and `forget` (`{snapshot}`), `delete` (`{name}`).
 
 ## Search (Ctrl+K)
 

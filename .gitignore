@@ -17,6 +17,7 @@ stability.json
 
 # build folders
 /wipe/build/
+/recover/build/
 /bar/build/
 /cli/build/
 /window/build/

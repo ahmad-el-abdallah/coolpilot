@@ -197,6 +197,8 @@ bool handle(const QString &method, const QString &pathAndQuery, const QJsonValue
     if (seg[1] == QLatin1String("vibe")) return vibe::handle(method, seg, body, done);
     if (seg[1] == QLatin1String("omega-agent")) return omo::handle(method, seg, body, done);
     if (seg[1] == QLatin1String("wipe-files")) return wipe::handle(method, seg, query, body, done);
+    if (seg[1] == QLatin1String("recover")) return recover::handle(method, seg, query, body, done);
+    if (seg[1] == QLatin1String("vms")) return vms::handle(method, seg, body, done);
     return false;
 }
 

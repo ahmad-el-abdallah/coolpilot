@@ -10,7 +10,7 @@
 
 // Every request to the CoolPilot service goes through here, so the way to reach it can change in one
 // place: the service's Unix socket (one JSON line each way, one connection per request, so a slow call
-// never holds up a poll). Vibe, Omo Agent and Wipe files are answered in the window itself (src/tools/).
+// never holds up a poll). Vibe, Omo Agent and Wipe & recover are answered in the window itself (src/tools/).
 class Client : public QObject {
     Q_OBJECT
     // The window can be seen. Nothing polls while it can't (set by main.cpp).
@@ -38,6 +38,9 @@ public:
                           const QJSValue &done);
     // A wipe is running (the window asks before it closes then)
     Q_INVOKABLE bool wipeRunning() const;
+    Q_INVOKABLE bool vmRunning() const; // is one being made?
+    // A drive is being copied, scanned or restored from (the same)
+    Q_INVOKABLE bool recoverRunning() const;
     // Opens a link in the user's browser. main.cpp takes the graphics settings it gave this window away
     // after the first frame, so the browser gets the user's own environment.
     Q_INVOKABLE static void openInBrowser(const QString &url);

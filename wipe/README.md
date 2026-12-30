@@ -1,6 +1,6 @@
 # coolpilot-wipe
 
-The helper behind CoolPilot's **Wipe files** page. It scans files, wipes them, and says how sure it is that they are gone.
+The helper behind the **Wipe** side of CoolPilot's *Wipe & recover* page. It scans files, wipes them, and says how sure it is that they are gone.
 Qt Core and D-Bus only: no window. It started life as the standalone app Omo Wipe Files.
 
 - `coolpilot-wipe worker`: JSON lines on stdin and stdout. CoolPilot starts it **as the desktop user**. It refuses to run as root.
@@ -35,7 +35,7 @@ except that its free space is filled with random data and then freed again.
    ```
    Expect a big number (about 770,000: one line per marker). If it prints `0`, the stick or its adapter discards freed
    blocks by itself and this test proves nothing; try another stick.
-3. In CoolPilot: **Wipe files → Wipe free space…**, choose the stick. The dialog shows its filesystem (`vfat`/`exfat`),
+3. In CoolPilot: **Wipe & recover → Wipe free space…**, choose the stick. The dialog shows its filesystem (`vfat`/`exfat`),
    `flash` and `USB`, how much is free, and a time guess (a USB 2 stick manages about 15–30 MB/s, a USB 3 stick 50–150 MB/s,
    so 8 GB takes a few minutes). Press **Start**.
 4. While it runs: a progress bar, MB written, speed and time. Do **not** unplug the stick: it is full until the end.

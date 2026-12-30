@@ -1,7 +1,8 @@
 // What CoolPilot does for the user's own programs, done by the window itself, as the user (the root service doesn't
-// serve them): Set up Vibe, Omo Agent, and Wipe files. tests/contract/test_vibe_app.py, test_omo_agent.py and
-// test_wipe_files.py are the spec. The window answers these paths in-process; coolpilot-tools (window/tools/) serves
-// them on a socket so the contract tests can ask them like the service.
+// serve them): Set up Vibe, Omo Agent, Wipe & recover, and Virtual machines. tests/contract/test_vibe_app.py,
+// test_omo_agent.py, test_wipe_files.py, test_recover.py and test_vms.py are the spec. The window answers these paths
+// in-process; coolpilot-tools (window/tools/) serves them on a socket so the contract tests can ask them like the
+// service.
 #pragma once
 
 #include <QJsonArray>
@@ -32,8 +33,8 @@ inline Reply fail(const QString &message, int status = 400) {
 // The user's home; COOLPILOT_VIBE_HOME replaces it for every path of Vibe (tests); Omo Agent has its own,
 // COOLPILOT_OMEGA_HOME
 QString home();
-// Is this a path of ours ("/vibe/...", "/omega-agent/...", "/wipe-files/...", without the "/api")? Then done is called,
-// now or later.
+// Is this a path of ours ("/vibe/...", "/omega-agent/...", "/wipe-files/...", "/recover/...", "/vms/...", without the
+// "/api")? Then done is called, now or later.
 bool handle(const QString &method, const QString &pathAndQuery, const QJsonValue &body, const Done &done);
 
 // A program started in the user's session and left to itself: its own session, no input, output thrown away. `finished`
@@ -77,5 +78,16 @@ bool busy();
 bool handle(const QString &method, const QStringList &seg, const QString &query, const QJsonValue &body,
             const Done &done);
 } // namespace wipe
+namespace recover {
+// Is a drive being copied, scanned or restored from right now? (Closing the window then asks first.)
+bool busy();
+bool handle(const QString &method, const QStringList &seg, const QString &query, const QJsonValue &body,
+            const Done &done);
+} // namespace recover
+namespace vms {
+// Is a virtual machine being made right now? (Closing the window then asks first.)
+bool busy();
+bool handle(const QString &method, const QStringList &seg, const QJsonValue &body, const Done &done);
+} // namespace vms
 
 } // namespace usertools

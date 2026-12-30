@@ -1,6 +1,6 @@
 .pragma library
 
-// The words of the Wipe files page: sizes, what a verdict means, what a free-space wipe did.
+// The words of the Wipe side of Wipe & recover: sizes, what a verdict means, what a free-space wipe did.
 // Sizes count in 1000s here, as drives are sold.
 
 function size(bytes) {

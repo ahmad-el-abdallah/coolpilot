@@ -73,10 +73,38 @@ def run(binary, sock, *extra, env_more=None):
     env = {k: v for k, v in os.environ.items() if k not in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY", "__EGL_VENDOR_LIBRARY_FILENAMES", "__GLX_VENDOR_LIBRARY_NAME")}
     # No desktop is touched: no session bus, no compositor, and the CPU draws (a CI container has no GPU).
     env.update(DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", QT_QUICK_BACKEND="software", QT_QPA_PLATFORM="offscreen", QT_FORCE_STDERR_LOGGING="1", OMARCHY_LOOK_SCREENSHOT=shot,
-               OMARCHY_LOOK_SIZE="1280x900", OMARCHY_LOOK_DELAY_MS="2500", XDG_CONFIG_HOME=tempfile.mkdtemp(), COOLPILOT_VIBE_HOME=tempfile.mkdtemp(), COOLPILOT_OMEGA_HOME=tempfile.mkdtemp(), COOLPILOT_WIPE_HELPER="/nonexistent/coolpilot-wipe", COOLPILOT_WIPE_HOME=tempfile.mkdtemp())
+               OMARCHY_LOOK_SIZE="1280x900", OMARCHY_LOOK_DELAY_MS="2500", XDG_CONFIG_HOME=tempfile.mkdtemp(), COOLPILOT_VIBE_HOME=tempfile.mkdtemp(), COOLPILOT_OMEGA_HOME=tempfile.mkdtemp(), COOLPILOT_WIPE_HELPER="/nonexistent/coolpilot-wipe", COOLPILOT_RECOVER_HELPER="/nonexistent/coolpilot-recover", COOLPILOT_WIPE_HOME=tempfile.mkdtemp(),
+               COOLPILOT_VBOXMANAGE="/nonexistent/VBoxManage", COOLPILOT_VM_HOME=tempfile.mkdtemp())
     env.update(env_more or {})
     r = subprocess.run([binary, "--socket", sock, *extra], env=env, capture_output=True, text=True, timeout=60)
     return r, shot
+
+
+def stand_in(name, mode):
+    """A stand-in helper that shows `mode`. A program of its own, because the window gives its helpers only the variables they need."""
+    path = os.path.join(tempfile.mkdtemp(prefix="coolpilot-stand-in-"), name)
+    with open(path, "w") as f:
+        f.write(f'#!/bin/sh\nFAKE_MODE={mode} exec "{sys.executable}" "{os.path.join(os.path.dirname(os.path.abspath(__file__)), name)}" "$@"\n')
+    os.chmod(path, 0o755)
+    return path
+
+
+def virtualbox(**more):
+    """The environment for a stand-in VirtualBox with a machine in each state the page draws differently."""
+    folder = tempfile.mkdtemp(prefix="coolpilot-vbox-")
+    base = {"ostype": "Debian (64-bit)", "VMState": "poweroff", "memory": 4096, "cpus": 4, "vram": 128, "graphicscontroller": "vmsvga", "accelerate3d": "off", "audio": "pulse",
+            "nic1": "bridged", "bridgeadapter1": "wlan0", "clipboard": "bidirectional", "draganddrop": "bidirectional", "defaultfrontend": "separate",
+            "slots": {"SATA Controller-0-0": "/vm/disk.vdi", "SATA Controller-ImageUUID-0-0": "x", "SATA Controller-1-0": "emptydrive", "SATA Controller-IsEjected-1-0": "off"}}
+    snapshot = {"SnapshotName": "clean-install", "SnapshotUUID": "a", "CurrentSnapshotUUID": "a", "SnapshotDescription": "Fresh installation"}
+    machines = [{"name": "Windows 10", "ostype": "Windows 10 (64-bit)", "VMState": "running", "SessionName": "headless", "VideoMode": "1280,720,32", "GuestAdditionsRunLevel": 3, "nic1": "nat", **snapshot},
+                {"name": "Kali Linux", **snapshot}, {"name": "Old machine", "VMState": "aborted", "defaultfrontend": "gui", "audio": "alsa", "memory": 2048, "cpus": 2}]
+    with open(os.path.join(folder, "machines.json"), "w") as f:
+        json.dump({"frontend": "separate", "machines": {f"{i}1111111-2222-3333-4444-555555555555": {**base, **m} for i, m in enumerate(machines)}}, f)
+    os.makedirs(os.path.join(folder, "Downloads"))
+    for name in ("kali-linux-2026.4-installer-amd64.iso", "Win10_22H2_English_x64.iso"):
+        open(os.path.join(folder, "Downloads", name), "w").close()
+    return {"COOLPILOT_VBOXMANAGE": os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-vboxmanage.py"), "FAKE_VBOX": folder, "COOLPILOT_VM_HOME": folder,
+            "COOLPILOT_VBOXDRV": folder, **more}
 
 
 def warnings(stderr):
@@ -121,7 +149,7 @@ def main(binary):
              "alerts": {"/api/alerts"}, "system": {"/api/system"}, "profiles": {"/api/profiles", "/api/settings"},
              # the tools
              "processes": {"/api/processes"}, "vibe": set(), "omega-agent": set(),
-             "wipe": set(),
+             "wipe": set(), "vms": set(),
              # no stats on the first tab: they are only asked for while the Resources tab or a drawer is open
              "docker": {"/api/docker/available", "/api/docker/daemon/status", "/api/docker/containers"}}
     for page, wanted in pages.items():
@@ -140,10 +168,19 @@ def main(binary):
 
     # A list with a finished look into a disk image, and one with a wipe running: they draw their own parts without warnings. The window starts the
     # wipe helper itself now, so a stand-in helper tells it what to show.
-    fake = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake-wipe-helper.py")
     for mode, name in (("find", "a finished look for deleted files draws without warnings"), ("wiping", "a wipe in progress draws without warnings")):
-        r, shot = run(binary, sock, "--page", "wipe", env_more={"COOLPILOT_WIPE_HELPER": fake, "FAKE_WIPE_MODE": mode})
+        r, shot = run(binary, sock, "--page", "wipe", env_more={"COOLPILOT_WIPE_HELPER": stand_in("fake-wipe-helper.py", mode), "OMARCHY_LOOK_DELAY_MS": "8000"})
         failed += check(name, r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000 and not warnings(r.stderr), r.stderr[-400:])
+
+    # The Recover side, opened from the search: without its helper, with drives to choose, with files found, and with a deep scan running.
+    for mode, name in (("", "without its helper"), ("drives", "with drives"), ("found", "with files"), ("deep", "while it scans")):
+        r, shot = run(binary, sock, env_more={"OMARCHY_LOOK_TYPE": "/recover deleted files\n", "OMARCHY_LOOK_DELAY_MS": "9000", **({"COOLPILOT_RECOVER_HELPER": stand_in("fake-recover-helper.py", mode)} if mode else {})})
+        failed += check(f"the Recover side {name} draws without warnings", "page=wipe" in r.stdout and os.path.exists(shot) and os.path.getsize(shot) > 10000 and not warnings(r.stderr), r.stdout + r.stderr[-600:])
+
+    # Virtual machines: with machines, and with a VirtualBox whose kernel module isn't loaded. (Without VirtualBox: the page above.)
+    for more, name in (({}, "with machines"), ({"COOLPILOT_VBOXDRV": "/nonexistent"}, "without the kernel module")):
+        r, shot = run(binary, sock, "--page", "vms", env_more=virtualbox(OMARCHY_LOOK_DELAY_MS="5000", **more))
+        failed += check(f"virtual machines {name} draw without warnings", r.returncode == 0 and os.path.exists(shot) and os.path.getsize(shot) > 10000 and not warnings(r.stderr), r.stderr[-600:])
 
     # Docker that isn't running: the page offers to start it, and asks for no containers.
     real = ANSWERS["/api/docker/available"]
@@ -156,7 +193,7 @@ def main(binary):
     failed += check("and asks for no containers", "/api/docker/containers" not in asked, str(sorted(asked)))
 
     # Opening pages one after the other (and back) loads and drops them without a warning.
-    r, shot = run(binary, sock, env_more={"OMARCHY_LOOK_TOUR": "stability,power,displays,input,workspaces,nightlight,alerts,profiles,system,processes,docker,wipe,vibe,omega-agent,fans", "OMARCHY_LOOK_DELAY_MS": "26000"})
+    r, shot = run(binary, sock, env_more={"OMARCHY_LOOK_TOUR": "stability,power,displays,input,workspaces,nightlight,alerts,profiles,system,processes,docker,wipe,vibe,omega-agent,vms,fans", "OMARCHY_LOOK_DELAY_MS": "28000"})
     failed += check("pages come and go without warnings", "page=fans" in r.stdout and not warnings(r.stderr), r.stdout + r.stderr[-400:])
 
     # "/" opens the search; a setting found there takes you to its page, an action does what it says.
@@ -198,7 +235,7 @@ def main(binary):
     name = os.path.join(tempfile.mkdtemp(), "instance")
     env = {k: v for k, v in os.environ.items() if k not in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DISPLAY")}
     env.update(DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent", QT_QUICK_BACKEND="software", QT_QPA_PLATFORM="offscreen", COOLPILOT_WINDOW_INSTANCE=name,
-               XDG_CONFIG_HOME=tempfile.mkdtemp(), COOLPILOT_VIBE_HOME=tempfile.mkdtemp(), COOLPILOT_OMEGA_HOME=tempfile.mkdtemp(), COOLPILOT_WIPE_HELPER="/nonexistent/coolpilot-wipe")
+               XDG_CONFIG_HOME=tempfile.mkdtemp(), COOLPILOT_VIBE_HOME=tempfile.mkdtemp(), COOLPILOT_OMEGA_HOME=tempfile.mkdtemp(), COOLPILOT_WIPE_HELPER="/nonexistent/coolpilot-wipe", COOLPILOT_RECOVER_HELPER="/nonexistent/coolpilot-recover", COOLPILOT_VBOXMANAGE="/nonexistent/VBoxManage")
     first = subprocess.Popen([binary, "--socket", "/nonexistent/coolpilot.sock"], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     for _ in range(150):   # listening, not just started
         if os.path.exists(name) or first.poll() is not None:

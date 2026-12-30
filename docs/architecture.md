@@ -3,7 +3,7 @@
 ## Overview
 
 CoolPilot is a local control panel for Linux laptops, written in C++20 and Qt 6. It is **two programs that talk over a Unix
-socket**, plus three small helpers. There is no web server, no browser page and no Python.
+socket**, plus four small helpers. There is no web server, no browser page and no Python.
 
 ```
 coolpilot-window   the window, as the user      Qt Quick (Controls Basic, Svg), Network, DBus
@@ -15,18 +15,19 @@ coolpilotd         the service, as root         Qt Core + Network. No GUI librar
    │
    └─ sysfs · hwmon · nvidia-smi · the user's session (Hyprland, Sway, GNOME, KDE, X11) · the Docker Engine socket
 
-coolpilot-wipe     Wipe files helper, as the user (never root)
+coolpilot-wipe     wipes files, as the user (never root)
+coolpilot-recover  finds deleted files on a drive, as the user (never root)   Qt Core + DBus, The Sleuth Kit, FUSE; PhotoRec, ddrescue
 ```
 
 Everything is installed by `install.sh` into `/opt/coolpilot/libexec/` (one folder: the command finds the window beside itself, and
-the window finds the wipe helper there). `/usr/local/bin/coolpilot` is a small `sh` wrapper (`bar` goes to `coolpilot-bar`, the
+the window finds its two helpers there). `/usr/local/bin/coolpilot` is a small `sh` wrapper (`bar` goes to `coolpilot-bar`, the
 rest to `coolpilot-cli`).
 
 ## Why two programs
 
 The service has to write to the hardware as root, raise alerts and re-apply settings while no window is open. A window as
 root is unsafe, and a window that never closes isn't light. So: a small root **service** without any interface, and a **window**
-that runs as the user and is gone when closed. Set up Vibe, Omo Agent and Wipe files act as the desktop user anyway, so the window
+that runs as the user and is gone when closed. Set up Vibe, Omo Agent, Wipe & recover and Virtual machines act as the desktop user anyway, so the window
 does them itself (`window/src/tools/`, library `usertools`); the service doesn't serve them.
 
 ## The socket protocol
@@ -47,9 +48,10 @@ talk is decided by the peer's user id (`SO_PEERCRED`): root and the account Cool
 - Files on disk keep their format: `config.json`, `profiles.json`, `stability.json`
 
 ### Window (`window/`, `coolpilot-window`)
-- Qt Quick, all 18 pages, `Ctrl+K` search, follows the Omarchy theme and language; runs as the **desktop user**
-- `client.*` asks the service (and answers Vibe, Omo Agent and Wipe files itself); `poller.*` asks one address again and again
+- Qt Quick, all 19 pages, `Ctrl+K` search, follows the Omarchy theme and language; runs as the **desktop user**
+- `client.*` asks the service (and answers Vibe, Omo Agent, Wipe & recover and Virtual machines itself); `poller.*` asks one address again and again
   for a page, and only while the window can be seen
+- `tools/helperprocess.*` starts the two helpers when they are first needed and speaks JSON lines with them. Closing their input ends them
 - One window at a time (`instance.*`): a second start tells the first, which comes to the front
 - The numbers of "Identify" (Displays page) are drawn by the window (`IdentifySigns.qml`)
 - Rules: no private Qt API, no endless animation, sparklines are `Shape` paths and not `Canvas`, every timer is tied to the window

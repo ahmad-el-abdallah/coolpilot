@@ -18,7 +18,7 @@ jobs:
       - run: shellcheck -S warning install.sh uninstall.sh ci/*.sh
 
   wipe-helper:
-    # The C++ programs (wipe/, bar/, cli/, window/, service/; Qt 6) are built and tested on Arch, which has a current Qt 6.
+    # The C++ programs (wipe/, recover/, bar/, cli/, window/, service/; Qt 6) are built and tested on Arch, which has a current Qt 6.
     # Twice: as released (Release), and with the address and undefined-behaviour checkers on in every program ("sanitizers").
     name: C++ programs (Arch, Qt 6${{ matrix.sanitize == '1' && ', sanitizers' || '' }})
     runs-on: ubuntu-latest
@@ -49,10 +49,11 @@ jobs:
       - name: Install the build tools and Qt 6
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq cmake g++ make qt6-base-dev qt6-declarative-dev qt6-svg-dev
+          sudo apt-get install -y -qq cmake g++ make qt6-base-dev qt6-declarative-dev qt6-svg-dev \
+            libtsk-dev libfuse3-dev zlib1g-dev pkg-config
       - name: Build
         run: |
-          for t in service:coolpilotd cli:coolpilot-cli bar:coolpilot-bar window:coolpilot-window wipe:coolpilot-wipe; do
+          for t in service:coolpilotd cli:coolpilot-cli bar:coolpilot-bar window:coolpilot-window wipe:coolpilot-wipe recover:coolpilot-recover; do
             cmake -S "${t%%:*}" -B "build/${t%%:*}" -DCMAKE_BUILD_TYPE=Release
             cmake --build "build/${t%%:*}" --target "${t##*:}" -j"$(nproc)"
             install -D -m 755 "build/${t%%:*}/${t##*:}" "dist/libexec/${t##*:}"
