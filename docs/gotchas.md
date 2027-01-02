@@ -141,6 +141,8 @@ omarchy restart shell
 - **Nothing is asked while the window can't be seen**: every `Poller` and timer is tied to the window being visible. A new page that polls
   must use `Poller`, or the window keeps the service and the CPU busy while hidden.
 - **A Wayland window can't raise itself**, so opening CoolPilot again asks Hyprland or Sway to focus it (`instance.cpp`).
+- **Scrolling is faster than Qt's own**, for the whole window in `main.cpp` (`SCROLL_FACTOR`). A mouse wheel and a touchpad need different ways:
+  Qt's lines-per-notch setting does nothing for a touchpad, whose events say how many pixels to move. Hyprland's `scroll_factor` comes on top.
 - **A program the window starts must not get the graphics variables the window sets** to stay off the NVIDIA GPU (`__EGL_VENDOR_LIBRARY_FILENAMES`,
   `__GLX_VENDOR_LIBRARY_NAME`): `main.cpp` takes them away after the first frame; `smoke.py` checks it.
 

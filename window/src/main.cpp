@@ -16,8 +16,10 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QStyleHints>
 #include <QTextStream>
 #include <QTimer>
+#include <QWheelEvent>
 #include <QtQml>
 
 #include <optional>
@@ -83,6 +85,41 @@ public:
 private:
     Dashboard *m_dashboard;
     Client *m_client;
+};
+
+// How much further everything in the window scrolls than Qt's own distance
+constexpr double SCROLL_FACTOR = 2;
+
+// A touchpad says how many pixels to move, and Qt has no setting for that: each of those events is replaced by a larger
+// one. A mouse wheel counts notches instead, and main() sets how far a notch goes.
+class FasterTouchpad : public QObject {
+public:
+    bool eventFilter(QObject *object, QEvent *event) override {
+        if (event->type() != QEvent::Wheel || m_sending) return false;
+        auto *wheel = static_cast<QWheelEvent *>(event);
+        if (wheel->phase() == Qt::ScrollBegin) m_rest = {};
+        // The same question Flickable asks before it goes by the pixels
+        if (wheel->source() == Qt::MouseEventNotSynthesized || wheel->pixelDelta().isNull() ||
+            wheel->phase() == Qt::NoScrollPhase)
+            return false;
+        // Slow movements are one or two pixels at a time: what rounding leaves over goes to the next event.
+        const QPointF wanted = QPointF(wheel->pixelDelta()) * SCROLL_FACTOR + m_rest;
+        const QPoint pixels = wanted.toPoint();
+        m_rest = wanted - pixels;
+        QWheelEvent larger(wheel->position(), wheel->globalPosition(), pixels, wheel->angleDelta() * SCROLL_FACTOR,
+                           wheel->buttons(), wheel->modifiers(), wheel->phase(), wheel->inverted(), wheel->source(),
+                           wheel->pointingDevice());
+        larger.setTimestamp(wheel->timestamp());
+        m_sending = true;
+        QCoreApplication::sendEvent(object, &larger);
+        m_sending = false;
+        wheel->setAccepted(larger.isAccepted());
+        return true;
+    }
+
+private:
+    QPointF m_rest;
+    bool m_sending = false;
 };
 
 void openPage(QQuickWindow *window, const QString &page) {
@@ -204,6 +241,8 @@ int main(int argc, char *argv[]) {
     app.setWindowIcon(QIcon::fromTheme(QStringLiteral("coolpilot"), QIcon(QStringLiteral(":/coolpilot.svg"))));
     useOwnFont();
     QQuickStyle::setStyle(QStringLiteral("Basic"));
+    // Before the pages are made: each one reads it once.
+    app.styleHints()->setWheelScrollLines(qRound(app.styleHints()->wheelScrollLines() * SCROLL_FACTOR));
 
     Theme theme;
     Client client(options->socket);
@@ -234,6 +273,8 @@ int main(int argc, char *argv[]) {
         Qt::ConnectionType(Qt::QueuedConnection | Qt::SingleShotConnection));
     WindowWatcher watcher(&dashboard, &client);
     window->installEventFilter(&watcher);
+    FasterTouchpad touchpad;
+    window->installEventFilter(&touchpad);
     lookHook(window);
     QObject::connect(&instance, &Instance::shown, window, [window](const QString &asked) {
         if (!asked.isEmpty()) openPage(window, asked);
